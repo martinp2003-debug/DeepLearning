@@ -1,0 +1,14 @@
+import { registerLayers } from '../registry'
+import { convLayers } from './conv'
+import { poolingLayers } from './pooling'
+import { classicLayers } from './classic'
+import { recurrentLayers } from './recurrent'
+import { transformerLayers } from './transformer'
+
+let done = false
+/** Idempotent: registers every built-in layer once. */
+export function registerBuiltinLayers(): void {
+  if (done) return
+  done = true
+  registerLayers([...convLayers, ...poolingLayers, ...classicLayers, ...recurrentLayers, ...transformerLayers])
+}
