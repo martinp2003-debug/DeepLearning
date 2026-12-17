@@ -25,8 +25,8 @@ export function spatialNames(dims: number): string[] {
 
 export function convParams(): ParamDef[] {
   return [
-    { key: 'out_channels', label: 'out_channels', kind: 'int', default: 64, min: 1, help: 'Nombre de filtres (C_out)' },
-    { key: 'kernel_size', label: 'kernel_size', kind: 'ints', default: 3, min: 1, help: 'k ou k1,k2' },
+    { key: 'out_channels', label: 'out_channels', kind: 'int', default: 64, min: 1, help: 'Number of filters (C_out)' },
+    { key: 'kernel_size', label: 'kernel_size', kind: 'ints', default: 3, min: 1, help: 'k, or one value per dimension: k1,k2' },
     { key: 'stride', label: 'stride', kind: 'ints', default: 1, min: 1 },
     { key: 'padding', label: 'padding', kind: 'ints', default: 0, min: 0 },
     { key: 'dilation', label: 'dilation', kind: 'ints', default: 1, min: 1 },

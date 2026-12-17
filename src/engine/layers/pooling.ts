@@ -49,7 +49,7 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
   const type = `${kind}Pool${dims}d`
   const isMax = kind === 'Max'
   const params: ParamDef[] = [
-    { key: 'kernel_size', label: 'kernel_size', kind: 'ints', default: 2, min: 1, help: 'k ou k1,k2' },
+    { key: 'kernel_size', label: 'kernel_size', kind: 'ints', default: 2, min: 1, help: 'k, or one value per dimension: k1,k2' },
     { key: 'stride', label: 'stride', kind: 'ints', default: 2, min: 1 },
     { key: 'padding', label: 'padding', kind: 'ints', default: 0, min: 0, help: 'At most ⌊k/2⌋' },
   ]
