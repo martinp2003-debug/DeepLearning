@@ -128,6 +128,7 @@ export default function App() {
               selectedId={selectedId}
               dispatch={dispatch}
               onSelect={setSelectedId}
+              canUndo={!!state.undo}
             />
           </aside>
           <main className="flex min-h-0 min-w-0 flex-col">

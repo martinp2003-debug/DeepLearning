@@ -24,3 +24,32 @@ describe('inputLabels', () => {
     expect(errors.input[1]).toMatch(/Input L/)
   })
 })
+
+describe('reset / clear / undo', () => {
+  it('reset restores the loaded architecture for any model, clear removes layers, undo brings edits back', async () => {
+    const { reducer, initState, draftFromArchitecture } = await import('./draft')
+    const { presets } = await import('@/presets')
+    const lstm = presets.find((p) => p.id === 'lstm-stacked')!
+    let s = initState()
+    s = reducer(s, { type: 'load', draft: draftFromArchitecture(lstm.architecture), calculate: true })
+    const loaded = s.committed!.result.totalTrainable
+    const id = s.draft.layers[0].id
+    s = reducer(s, { type: 'setParam', id, key: 'hidden_size', value: '7' })
+    s = reducer(s, { type: 'calculate' })
+    expect(s.committed!.result.totalTrainable).not.toBe(loaded)
+
+    s = reducer(s, { type: 'reset' })
+    expect(s.committed!.result.totalTrainable).toBe(loaded)
+    expect(s.draft.layers[0].params.hidden_size).not.toBe('7')
+
+    s = reducer(s, { type: 'undoReset' })
+    expect(s.draft.layers[0].params.hidden_size).toBe('7')
+    expect(s.undo).toBeUndefined()
+
+    s = reducer(s, { type: 'clearLayers' })
+    expect(s.draft.layers).toEqual([])
+    expect(s.draft.input.length).toBeGreaterThan(0)
+    s = reducer(s, { type: 'undoReset' })
+    expect(s.draft.layers.length).toBe(lstm.architecture.layers.length)
+  })
+})

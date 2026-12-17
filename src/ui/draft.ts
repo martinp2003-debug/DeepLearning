@@ -47,6 +47,10 @@ export interface Committed {
 
 export interface State {
   draft: Draft
+  /** The architecture as last loaded (preset or import): what "Reset" restores. */
+  origin: Draft
+  /** Draft before the last Reset / Clear, so it can be undone. Not persisted. */
+  undo?: Draft
   dtype: DType
   committed: Committed | null
   errors: ErrorMap
@@ -171,6 +175,9 @@ export type Action =
   | { type: 'moveLayer'; id: string; dir: -1 | 1 }
   | { type: 'changeType'; id: string; layerType: string }
   | { type: 'load'; draft: Draft; calculate?: boolean }
+  | { type: 'reset' }
+  | { type: 'clearLayers' }
+  | { type: 'undoReset' }
 
 function withoutError(errors: ErrorMap, id: string, key: string): ErrorMap {
   if (!errors.layers[id]?.[key]) return errors
@@ -229,9 +236,15 @@ export function reducer(s: State, a: Action): State {
         { ...s.errors, layers: { ...s.errors.layers, [a.id]: {} } },
       )
     case 'load': {
-      const next = { ...s, draft: a.draft, errors: emptyErrors() }
+      const next = { ...s, draft: a.draft, origin: a.draft, undo: undefined, errors: emptyErrors() }
       return a.calculate ? calculate(next) : next
     }
+    case 'reset':
+      return calculate({ ...s, draft: s.origin, undo: d, errors: emptyErrors() })
+    case 'clearLayers':
+      return calculate({ ...s, draft: { ...d, layers: [] }, undo: d, errors: emptyErrors() })
+    case 'undoReset':
+      return s.undo ? calculate({ ...s, draft: s.undo, undo: undefined, errors: emptyErrors() }) : s
   }
 }
 
@@ -241,35 +254,42 @@ export const STORAGE_KEY = 'nn-dims:v1'
 
 export function initState(): State {
   let draft = draftFromArchitecture(referenceCnn)
+  let origin = draft
   let dtype: DType = 'fp32'
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const p = JSON.parse(raw)
       const dr = p?.draft
-      if (dr && Array.isArray(dr.input) && Array.isArray(dr.layers) && (dr.framework === 'pytorch' || dr.framework === 'keras')) {
-        draft = {
-          name: typeof dr.name === 'string' ? dr.name : undefined,
-          framework: dr.framework,
-          input: dr.input.map(String),
-          layers: dr.layers.map((l: DraftLayer) => ({
-            id: String(l.id),
-            type: String(l.type),
-            params: { ...l.params },
-          })),
-        }
-      }
+      if (isDraft(dr)) draft = normalizeDraft(dr)
+      if (isDraft(p?.origin)) origin = normalizeDraft(p.origin)
+      else origin = draft
       if (typeof p?.dtype === 'string' && ['fp64', 'fp32', 'fp16', 'bf16', 'int8'].includes(p.dtype)) dtype = p.dtype
     }
   } catch {
     /* corrupted storage: fall back to the default preset */
   }
-  return calculate({ draft, dtype, committed: null, errors: emptyErrors() })
+  return calculate({ draft, origin, dtype, committed: null, errors: emptyErrors() })
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function isDraft(dr: any): boolean {
+  return !!dr && Array.isArray(dr.input) && Array.isArray(dr.layers) && (dr.framework === 'pytorch' || dr.framework === 'keras')
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeDraft(dr: any): Draft {
+  return {
+    name: typeof dr.name === 'string' ? dr.name : undefined,
+    framework: dr.framework,
+    input: dr.input.map(String),
+    layers: dr.layers.map((l: DraftLayer) => ({ id: String(l.id), type: String(l.type), params: { ...l.params } })),
+  }
 }
 
 export function saveState(s: State): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, draft: s.draft, dtype: s.dtype }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ v: 1, draft: s.draft, origin: s.origin, dtype: s.dtype }))
   } catch {
     /* quota or private mode: ignore */
   }

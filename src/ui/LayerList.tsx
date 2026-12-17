@@ -305,17 +305,49 @@ interface ListProps {
   selectedId: string | null
   dispatch: Dispatch<Action>
   onSelect: (id: string) => void
+  canUndo: boolean
 }
 
-export function LayerList({ layers, errors, results, stale, framework, selectedId, dispatch, onSelect }: ListProps) {
+export function LayerList({ layers, errors, results, stale, framework, selectedId, dispatch, onSelect, canUndo }: ListProps) {
   const [adding, setAdding] = useState(false)
   return (
     <section className="p-3" data-testid="layer-list">
       <div className="mb-2 flex items-baseline justify-between">
         <h2 className="font-hand text-[17px] leading-none">Layers</h2>
-        <span className="text-[11px] text-muted-foreground" data-testid="layer-count">
-          {layers.length} layer{layers.length === 1 ? '' : 's'}
-        </span>
+        <div className="flex items-baseline gap-3 text-[11px] text-muted-foreground">
+          <span data-testid="layer-count">
+            {layers.length} layer{layers.length === 1 ? '' : 's'}
+          </span>
+          <button
+            type="button"
+            data-testid="reset-architecture"
+            title="Restore the architecture as it was loaded (preset or import)"
+            className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+            onClick={() => dispatch({ type: 'reset' })}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            data-testid="clear-layers"
+            title="Remove every layer (keeps the input tensor)"
+            className="underline decoration-dotted underline-offset-2 hover:text-foreground"
+            onClick={() => dispatch({ type: 'clearLayers' })}
+          >
+            Clear
+          </button>
+          {canUndo && (
+            <button
+              type="button"
+              data-testid="undo-reset"
+              title="Bring back the layers as they were before Reset / Clear"
+              className="font-medium text-primary underline decoration-dotted underline-offset-2"
+              onClick={() => dispatch({ type: 'undoReset' })}
+            >
+              Undo
+            </button>
+          )}
+        </div>
       </div>
       {layers.length === 0 && (
         <p className="sketch border-dashed px-3 py-4 text-center text-muted-foreground shadow-none" data-testid="layers-empty">

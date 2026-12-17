@@ -181,3 +181,17 @@ test('"?" opens the keyboard shortcuts, but not while typing in a field', async 
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('shortcuts-popover')).toHaveCount(0)
 })
+
+test('reset restores the loaded preset, clear removes all layers, undo reverts', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.reload()
+  const params = page.getByTestId('summary-total-params')
+  await expect(params).toContainText('1 676 602')
+  await page.getByTestId('clear-layers').click()
+  await expect(page.getByTestId('layer-count')).toHaveText('0 layers')
+  await page.getByTestId('undo-reset').click()
+  await expect(page.getByTestId('layer-count')).toHaveText('9 layers')
+  await page.getByTestId('reset-architecture').click()
+  await expect(params).toContainText('1 676 602')
+})
