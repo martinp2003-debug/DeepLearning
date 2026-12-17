@@ -1,0 +1,4115 @@
+{
+ "torch_version": "2.15.0",
+ "cases": [
+  {
+   "name": "Conv1d basic",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     20
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv1d",
+      "params": {
+       "out_channels": 8,
+       "kernel_size": 3
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       8,
+       18
+      ],
+      "trainable": 80,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 80,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     8,
+     18
+    ]
+   }
+  },
+  {
+   "name": "Conv1d stride+padding+dilation",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     4,
+     31
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv1d",
+      "params": {
+       "out_channels": 6,
+       "kernel_size": 5,
+       "stride": 2,
+       "padding": 3,
+       "dilation": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       6,
+       15
+      ],
+      "trainable": 126,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 126,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     6,
+     15
+    ]
+   }
+  },
+  {
+   "name": "Conv2d odd kernel, same padding",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     32,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 16,
+       "kernel_size": 3,
+       "padding": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       16,
+       32,
+       32
+      ],
+      "trainable": 448,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 448,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     16,
+     32,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Conv2d even kernel",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     17,
+     17
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 5,
+       "kernel_size": 4,
+       "padding": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       5,
+       16,
+       16
+      ],
+      "trainable": 245,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 245,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     5,
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "name": "Conv2d stride 2 on odd size",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     33,
+     33
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 8,
+       "kernel_size": 3,
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       8,
+       16,
+       16
+      ],
+      "trainable": 224,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 224,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     8,
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "name": "Conv2d dilation 2",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     28,
+     28
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 4,
+       "kernel_size": 3,
+       "dilation": 2,
+       "padding": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       28,
+       28
+      ],
+      "trainable": 112,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 112,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     4,
+     28,
+     28
+    ]
+   }
+  },
+  {
+   "name": "Conv2d groups=4",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     8,
+     16,
+     16
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 16,
+       "kernel_size": 3,
+       "groups": 4
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       16,
+       14,
+       14
+      ],
+      "trainable": 304,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 304,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     16,
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "name": "Conv2d depthwise",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     12,
+     16,
+     16
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 12,
+       "kernel_size": 3,
+       "padding": 1,
+       "groups": 12
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       12,
+       16,
+       16
+      ],
+      "trainable": 120,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 120,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     12,
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "name": "Conv2d bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     16,
+     16
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 8,
+       "kernel_size": 3,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       8,
+       14,
+       14
+      ],
+      "trainable": 216,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 216,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     8,
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "name": "Conv2d tuple kernel/stride/padding",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     40,
+     30
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 7,
+       "kernel_size": [
+        3,
+        5
+       ],
+       "stride": [
+        2,
+        1
+       ],
+       "padding": [
+        1,
+        2
+       ],
+       "dilation": [
+        1,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       7,
+       20,
+       26
+      ],
+      "trainable": 322,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 322,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     7,
+     20,
+     26
+    ]
+   }
+  },
+  {
+   "name": "Conv3d basic",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     2,
+     8,
+     10,
+     12
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv3d",
+      "params": {
+       "out_channels": 4,
+       "kernel_size": 3,
+       "padding": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       8,
+       10,
+       12
+      ],
+      "trainable": 220,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 220,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     4,
+     8,
+     10,
+     12
+    ]
+   }
+  },
+  {
+   "name": "Conv3d tuple kernel, stride 2",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     2,
+     9,
+     10,
+     11
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv3d",
+      "params": {
+       "out_channels": 3,
+       "kernel_size": [
+        1,
+        3,
+        3
+       ],
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       3,
+       5,
+       4,
+       5
+      ],
+      "trainable": 57,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 57,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     3,
+     5,
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "name": "ConvTranspose2d stride 2",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     8,
+     7,
+     7
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "ConvTranspose2d",
+      "params": {
+       "out_channels": 4,
+       "kernel_size": 3,
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       15,
+       15
+      ],
+      "trainable": 292,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 292,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     4,
+     15,
+     15
+    ]
+   }
+  },
+  {
+   "name": "ConvTranspose2d stride 2 padding 1 output_padding 1",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     8,
+     7,
+     7
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "ConvTranspose2d",
+      "params": {
+       "out_channels": 4,
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1,
+       "output_padding": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       14,
+       14
+      ],
+      "trainable": 292,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 292,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     4,
+     14,
+     14
+    ]
+   }
+  },
+  {
+   "name": "ConvTranspose2d groups, dilation, no bias",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     6,
+     5,
+     6
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "ConvTranspose2d",
+      "params": {
+       "out_channels": 6,
+       "kernel_size": [
+        3,
+        4
+       ],
+       "stride": 2,
+       "padding": 1,
+       "dilation": 2,
+       "groups": 2,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       6,
+       11,
+       15
+      ],
+      "trainable": 216,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 216,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     6,
+     11,
+     15
+    ]
+   }
+  },
+  {
+   "name": "MaxPool1d basic",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     4,
+     21
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool1d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       10
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     4,
+     10
+    ]
+   }
+  },
+  {
+   "name": "MaxPool2d default stride",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     15,
+     15
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       3,
+       7,
+       7
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     3,
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "name": "MaxPool2d padding",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     14,
+     14
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       3,
+       7,
+       7
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     3,
+     7,
+     7
+    ]
+   }
+  },
+  {
+   "name": "MaxPool2d ceil_mode odd size",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     15,
+     15
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2,
+       "ceil_mode": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       3,
+       8,
+       8
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     3,
+     8,
+     8
+    ]
+   }
+  },
+  {
+   "name": "MaxPool2d ceil_mode last window in padding",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     1,
+     5,
+     5
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2,
+       "padding": 1,
+       "ceil_mode": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       1,
+       3,
+       3
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     1,
+     3,
+     3
+    ]
+   }
+  },
+  {
+   "name": "MaxPool2d ceil_mode, k3 s2 p1, size 6",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     1,
+     6,
+     6
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1,
+       "ceil_mode": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     1,
+     4,
+     4
+    ]
+   }
+  },
+  {
+   "name": "MaxPool2d dilation 2",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     1,
+     12,
+     12
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 1,
+       "dilation": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       1,
+       8,
+       8
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     1,
+     8,
+     8
+    ]
+   }
+  },
+  {
+   "name": "MaxPool3d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     2,
+     8,
+     9,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MaxPool3d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       2,
+       4,
+       4,
+       5
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     2,
+     4,
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "name": "AvgPool1d ceil_mode",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     2,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AvgPool1d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 2,
+       "ceil_mode": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       2,
+       5
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     2,
+     5
+    ]
+   }
+  },
+  {
+   "name": "AvgPool2d padding count_include_pad=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     11,
+     11
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AvgPool2d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1,
+       "count_include_pad": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       3,
+       6,
+       6
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     3,
+     6,
+     6
+    ]
+   }
+  },
+  {
+   "name": "AvgPool2d ceil_mode padding",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     1,
+     7,
+     7
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AvgPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2,
+       "padding": 1,
+       "ceil_mode": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       1,
+       4,
+       4
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     1,
+     4,
+     4
+    ]
+   }
+  },
+  {
+   "name": "AvgPool3d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     2,
+     6,
+     6,
+     6
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AvgPool3d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       2,
+       3,
+       3,
+       3
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     2,
+     3,
+     3,
+     3
+    ]
+   }
+  },
+  {
+   "name": "AdaptiveAvgPool1d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     4,
+     17
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AdaptiveAvgPool1d",
+      "params": {
+       "output_size": 5
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       4,
+       5
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     4,
+     5
+    ]
+   }
+  },
+  {
+   "name": "AdaptiveAvgPool2d 1x1",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     8,
+     13,
+     9
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AdaptiveAvgPool2d",
+      "params": {
+       "output_size": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       8,
+       1,
+       1
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     8,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "name": "AdaptiveAvgPool2d tuple",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     8,
+     13,
+     9
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AdaptiveAvgPool2d",
+      "params": {
+       "output_size": [
+        7,
+        3
+       ]
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       8,
+       7,
+       3
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     8,
+     7,
+     3
+    ]
+   }
+  },
+  {
+   "name": "AdaptiveAvgPool3d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     2,
+     9,
+     8,
+     7
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "AdaptiveAvgPool3d",
+      "params": {
+       "output_size": [
+        2,
+        2,
+        2
+       ]
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       2,
+       2,
+       2,
+       2
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     2,
+     2,
+     2,
+     2
+    ]
+   }
+  },
+  {
+   "name": "Linear on 2D",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     100
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Linear",
+      "params": {
+       "out_features": 30
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       30
+      ],
+      "trainable": 3030,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 3030,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     30
+    ]
+   }
+  },
+  {
+   "name": "Linear on 3D, bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     7,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Linear",
+      "params": {
+       "out_features": 10,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       7,
+       10
+      ],
+      "trainable": 640,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 640,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     7,
+     10
+    ]
+   }
+  },
+  {
+   "name": "Flatten default",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     4,
+     5
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Flatten",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       60
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     60
+    ]
+   }
+  },
+  {
+   "name": "Flatten start_dim=2",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     4,
+     5
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Flatten",
+      "params": {
+       "start_dim": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     3,
+     20
+    ]
+   }
+  },
+  {
+   "name": "Flatten start_dim=1 end_dim=2",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     4,
+     5
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Flatten",
+      "params": {
+       "start_dim": 1,
+       "end_dim": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       12,
+       5
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     12,
+     5
+    ]
+   }
+  },
+  {
+   "name": "Reshape",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     8
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Reshape",
+      "params": {
+       "shape": [
+        4,
+        6
+       ]
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       4,
+       6
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     4,
+     6
+    ]
+   }
+  },
+  {
+   "name": "BatchNorm1d on 2D",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     8,
+     50
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "BatchNorm1d",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       8,
+       50
+      ],
+      "trainable": 100,
+      "non_trainable": 100
+     }
+    ],
+    "total_trainable": 100,
+    "total_non_trainable": 100,
+    "output": [
+     8,
+     50
+    ]
+   }
+  },
+  {
+   "name": "BatchNorm1d on 3D",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     8,
+     16,
+     30
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "BatchNorm1d",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       8,
+       16,
+       30
+      ],
+      "trainable": 32,
+      "non_trainable": 32
+     }
+    ],
+    "total_trainable": 32,
+    "total_non_trainable": 32,
+    "output": [
+     8,
+     16,
+     30
+    ]
+   }
+  },
+  {
+   "name": "BatchNorm1d affine=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     8,
+     20
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "BatchNorm1d",
+      "params": {
+       "affine": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       8,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 40
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 40,
+    "output": [
+     8,
+     20
+    ]
+   }
+  },
+  {
+   "name": "BatchNorm1d track_running_stats=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     8,
+     20
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "BatchNorm1d",
+      "params": {
+       "track_running_stats": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       8,
+       20
+      ],
+      "trainable": 40,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 40,
+    "total_non_trainable": 0,
+    "output": [
+     8,
+     20
+    ]
+   }
+  },
+  {
+   "name": "BatchNorm2d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     16,
+     8,
+     8
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "BatchNorm2d",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       16,
+       8,
+       8
+      ],
+      "trainable": 32,
+      "non_trainable": 32
+     }
+    ],
+    "total_trainable": 32,
+    "total_non_trainable": 32,
+    "output": [
+     4,
+     16,
+     8,
+     8
+    ]
+   }
+  },
+  {
+   "name": "BatchNorm3d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     4,
+     5,
+     5,
+     5
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "BatchNorm3d",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       4,
+       5,
+       5,
+       5
+      ],
+      "trainable": 8,
+      "non_trainable": 8
+     }
+    ],
+    "total_trainable": 8,
+    "total_non_trainable": 8,
+    "output": [
+     2,
+     4,
+     5,
+     5,
+     5
+    ]
+   }
+  },
+  {
+   "name": "LayerNorm 1 dim",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LayerNorm",
+      "params": {
+       "normalized_dims": 1
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       10,
+       32
+      ],
+      "trainable": 64,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 64,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "LayerNorm 2 dims",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LayerNorm",
+      "params": {
+       "normalized_dims": 2
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       10,
+       32
+      ],
+      "trainable": 640,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 640,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "LayerNorm no affine",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LayerNorm",
+      "params": {
+       "normalized_dims": 1,
+       "elementwise_affine": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       10,
+       32
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "LayerNorm bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LayerNorm",
+      "params": {
+       "normalized_dims": 1,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       10,
+       32
+      ],
+      "trainable": 32,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 32,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Activations and Dropout",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     20
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l1",
+      "type": "Sigmoid",
+      "params": {}
+     },
+     {
+      "id": "l2",
+      "type": "Tanh",
+      "params": {}
+     },
+     {
+      "id": "l3",
+      "type": "GELU",
+      "params": {}
+     },
+     {
+      "id": "l4",
+      "type": "LeakyReLU",
+      "params": {
+       "negative_slope": 0.2
+      }
+     },
+     {
+      "id": "l5",
+      "type": "Softmax",
+      "params": {
+       "dim": -1
+      }
+     },
+     {
+      "id": "l6",
+      "type": "Dropout",
+      "params": {
+       "p": 0.3
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     20
+    ]
+   }
+  },
+  {
+   "name": "RNN basic",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "RNN",
+      "params": {
+       "hidden_size": 20
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       20
+      ],
+      "trainable": 640,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 640,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     20
+    ]
+   }
+  },
+  {
+   "name": "RNN relu, 2 layers, no bias",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "RNN",
+      "params": {
+       "hidden_size": 16,
+       "num_layers": 2,
+       "nonlinearity": "relu",
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       16
+      ],
+      "trainable": 928,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 928,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     16
+    ]
+   }
+  },
+  {
+   "name": "LSTM basic",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 20
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       20
+      ],
+      "trainable": 2560,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2560,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     20
+    ]
+   }
+  },
+  {
+   "name": "LSTM 3 layers",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 20,
+       "num_layers": 3
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       20
+      ],
+      "trainable": 9280,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 9280,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     20
+    ]
+   }
+  },
+  {
+   "name": "LSTM bidirectional 2 layers",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 20,
+       "num_layers": 2,
+       "bidirectional": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       40
+      ],
+      "trainable": 15040,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 15040,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     40
+    ]
+   }
+  },
+  {
+   "name": "LSTM bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 20,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       20
+      ],
+      "trainable": 2400,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2400,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     20
+    ]
+   }
+  },
+  {
+   "name": "LSTM proj_size",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 32,
+       "proj_size": 8
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       8
+      ],
+      "trainable": 2816,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2816,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     8
+    ]
+   }
+  },
+  {
+   "name": "LSTM proj_size, 2 layers, bidirectional",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 32,
+       "proj_size": 8,
+       "num_layers": 2,
+       "bidirectional": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       16
+      ],
+      "trainable": 12800,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 12800,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     16
+    ]
+   }
+  },
+  {
+   "name": "LSTM return_sequences=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 20,
+       "return_sequences": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 2560,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2560,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     20
+    ]
+   }
+  },
+  {
+   "name": "LSTM bidirectional return_sequences=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 20,
+       "bidirectional": true,
+       "return_sequences": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       40
+      ],
+      "trainable": 5120,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 5120,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     40
+    ]
+   }
+  },
+  {
+   "name": "GRU basic",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "GRU",
+      "params": {
+       "hidden_size": 20
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       20
+      ],
+      "trainable": 1920,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 1920,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     20
+    ]
+   }
+  },
+  {
+   "name": "GRU 2 layers bidirectional",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "GRU",
+      "params": {
+       "hidden_size": 20,
+       "num_layers": 2,
+       "bidirectional": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       12,
+       40
+      ],
+      "trainable": 11280,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 11280,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     12,
+     40
+    ]
+   }
+  },
+  {
+   "name": "GRU bias=false return_sequences=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     3,
+     12,
+     10
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "GRU",
+      "params": {
+       "hidden_size": 20,
+       "bias": false,
+       "return_sequences": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       3,
+       20
+      ],
+      "trainable": 1800,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 1800,
+    "total_non_trainable": 0,
+    "output": [
+     3,
+     20
+    ]
+   }
+  },
+  {
+   "name": "Embedding",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     4,
+     9
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Embedding",
+      "params": {
+       "num_embeddings": 1000,
+       "embedding_dim": 64
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       4,
+       9,
+       64
+      ],
+      "trainable": 64000,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 64000,
+    "total_non_trainable": 0,
+    "output": [
+     4,
+     9,
+     64
+    ]
+   }
+  },
+  {
+   "name": "MultiheadAttention",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MultiheadAttention",
+      "params": {
+       "num_heads": 8
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       64
+      ],
+      "trainable": 16640,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 16640,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     64
+    ]
+   }
+  },
+  {
+   "name": "MultiheadAttention bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "MultiheadAttention",
+      "params": {
+       "num_heads": 4,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       32
+      ],
+      "trainable": 4096,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 4096,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "FeedForward relu",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "FeedForward",
+      "params": {
+       "dim_feedforward": 256
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       64
+      ],
+      "trainable": 33088,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 33088,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     64
+    ]
+   }
+  },
+  {
+   "name": "FeedForward gelu bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "FeedForward",
+      "params": {
+       "dim_feedforward": 128,
+       "activation": "gelu",
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       64
+      ],
+      "trainable": 16384,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 16384,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     64
+    ]
+   }
+  },
+  {
+   "name": "TransformerEncoder 1 layer",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "TransformerEncoder",
+      "params": {
+       "num_layers": 1,
+       "nhead": 8,
+       "dim_feedforward": 256
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       64
+      ],
+      "trainable": 49984,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 49984,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     64
+    ]
+   }
+  },
+  {
+   "name": "TransformerEncoder 3 layers gelu norm_first",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "TransformerEncoder",
+      "params": {
+       "num_layers": 3,
+       "nhead": 4,
+       "dim_feedforward": 64,
+       "activation": "gelu",
+       "norm_first": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       32
+      ],
+      "trainable": 25632,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 25632,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "TransformerDecoder 1 layer",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "TransformerDecoder",
+      "params": {
+       "num_layers": 1,
+       "nhead": 8,
+       "dim_feedforward": 256
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       64
+      ],
+      "trainable": 66752,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 66752,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     64
+    ]
+   }
+  },
+  {
+   "name": "TransformerDecoder 2 layers",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     7,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "TransformerDecoder",
+      "params": {
+       "num_layers": 2,
+       "nhead": 2,
+       "dim_feedforward": 48
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       7,
+       32
+      ],
+      "trainable": 23584,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 23584,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     7,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Embedding -> Encoder -> Linear",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     12
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Embedding",
+      "params": {
+       "num_embeddings": 500,
+       "embedding_dim": 32
+      }
+     },
+     {
+      "id": "l1",
+      "type": "TransformerEncoder",
+      "params": {
+       "num_layers": 2,
+       "nhead": 4,
+       "dim_feedforward": 64
+      }
+     },
+     {
+      "id": "l2",
+      "type": "Linear",
+      "params": {
+       "out_features": 500
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       12,
+       32
+      ],
+      "trainable": 16000,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       12,
+       32
+      ],
+      "trainable": 17088,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       12,
+       500
+      ],
+      "trainable": 16500,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 49588,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     12,
+     500
+    ]
+   }
+  },
+  {
+   "name": "Reference CNN (preset)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     16,
+     3,
+     128,
+     128
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 64,
+       "kernel_size": 7,
+       "stride": 1,
+       "padding": 3
+      }
+     },
+     {
+      "id": "l1",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     },
+     {
+      "id": "l2",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 32,
+       "kernel_size": 5,
+       "stride": 1,
+       "padding": 0
+      }
+     },
+     {
+      "id": "l3",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     },
+     {
+      "id": "l4",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 16,
+       "kernel_size": 3,
+       "stride": 1,
+       "padding": 0
+      }
+     },
+     {
+      "id": "l5",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     },
+     {
+      "id": "l6",
+      "type": "Flatten",
+      "params": {}
+     },
+     {
+      "id": "l7",
+      "type": "Linear",
+      "params": {
+       "out_features": 512
+      }
+     },
+     {
+      "id": "l8",
+      "type": "Linear",
+      "params": {
+       "out_features": 10
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       16,
+       64,
+       128,
+       128
+      ],
+      "trainable": 9472,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       64,
+       64,
+       64
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       32,
+       60,
+       60
+      ],
+      "trainable": 51232,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       32,
+       30,
+       30
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       16,
+       28,
+       28
+      ],
+      "trainable": 4624,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       16,
+       14,
+       14
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       3136
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       512
+      ],
+      "trainable": 1606144,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       10
+      ],
+      "trainable": 5130,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 1676602,
+    "total_non_trainable": 0,
+    "output": [
+     16,
+     10
+    ]
+   }
+  },
+  {
+   "name": "LeNet-5",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     1,
+     32,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 6,
+       "kernel_size": 5
+      }
+     },
+     {
+      "id": "l1",
+      "type": "Tanh",
+      "params": {}
+     },
+     {
+      "id": "l2",
+      "type": "AvgPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     },
+     {
+      "id": "l3",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 16,
+       "kernel_size": 5
+      }
+     },
+     {
+      "id": "l4",
+      "type": "Tanh",
+      "params": {}
+     },
+     {
+      "id": "l5",
+      "type": "AvgPool2d",
+      "params": {
+       "kernel_size": 2,
+       "stride": 2
+      }
+     },
+     {
+      "id": "l6",
+      "type": "Flatten",
+      "params": {}
+     },
+     {
+      "id": "l7",
+      "type": "Linear",
+      "params": {
+       "out_features": 120
+      }
+     },
+     {
+      "id": "l8",
+      "type": "Linear",
+      "params": {
+       "out_features": 84
+      }
+     },
+     {
+      "id": "l9",
+      "type": "Linear",
+      "params": {
+       "out_features": 10
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       6,
+       28,
+       28
+      ],
+      "trainable": 156,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       6,
+       28,
+       28
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       6,
+       14,
+       14
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       16,
+       10,
+       10
+      ],
+      "trainable": 2416,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       16,
+       10,
+       10
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       16,
+       5,
+       5
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       400
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       120
+      ],
+      "trainable": 48120,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       84
+      ],
+      "trainable": 10164,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       1,
+       10
+      ],
+      "trainable": 850,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 61706,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     10
+    ]
+   }
+  },
+  {
+   "name": "MLP 784-256-128-10",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     32,
+     784
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Linear",
+      "params": {
+       "out_features": 256
+      }
+     },
+     {
+      "id": "l1",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l2",
+      "type": "Linear",
+      "params": {
+       "out_features": 128
+      }
+     },
+     {
+      "id": "l3",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l4",
+      "type": "Linear",
+      "params": {
+       "out_features": 10
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       32,
+       256
+      ],
+      "trainable": 200960,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       32,
+       256
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       32,
+       128
+      ],
+      "trainable": 32896,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       32,
+       128
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       32,
+       10
+      ],
+      "trainable": 1290,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 235146,
+    "total_non_trainable": 0,
+    "output": [
+     32,
+     10
+    ]
+   }
+  },
+  {
+   "name": "CNN with BatchNorm (ResNet-style stem)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     3,
+     64,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 16,
+       "kernel_size": 7,
+       "stride": 2,
+       "padding": 3,
+       "bias": false
+      }
+     },
+     {
+      "id": "l1",
+      "type": "BatchNorm2d",
+      "params": {}
+     },
+     {
+      "id": "l2",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l3",
+      "type": "MaxPool2d",
+      "params": {
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1
+      }
+     },
+     {
+      "id": "l4",
+      "type": "AdaptiveAvgPool2d",
+      "params": {
+       "output_size": 1
+      }
+     },
+     {
+      "id": "l5",
+      "type": "Flatten",
+      "params": {}
+     },
+     {
+      "id": "l6",
+      "type": "Linear",
+      "params": {
+       "out_features": 10
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       16,
+       32,
+       32
+      ],
+      "trainable": 2352,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       16,
+       32,
+       32
+      ],
+      "trainable": 32,
+      "non_trainable": 32
+     },
+     {
+      "output": [
+       2,
+       16,
+       32,
+       32
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       16,
+       16,
+       16
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       16,
+       1,
+       1
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       16
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       10
+      ],
+      "trainable": 170,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2554,
+    "total_non_trainable": 32,
+    "output": [
+     2,
+     10
+    ]
+   }
+  },
+  {
+   "name": "Stacked LSTM classifier",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     8,
+     20,
+     16
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 32,
+       "num_layers": 2,
+       "return_sequences": false
+      }
+     },
+     {
+      "id": "l1",
+      "type": "Linear",
+      "params": {
+       "out_features": 5
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       8,
+       32
+      ],
+      "trainable": 14848,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       8,
+       5
+      ],
+      "trainable": 165,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 15013,
+    "total_non_trainable": 0,
+    "output": [
+     8,
+     5
+    ]
+   }
+  },
+  {
+   "name": "BiLSTM classifier",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     8,
+     20,
+     16
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "LSTM",
+      "params": {
+       "hidden_size": 32,
+       "bidirectional": true,
+       "return_sequences": false
+      }
+     },
+     {
+      "id": "l1",
+      "type": "Linear",
+      "params": {
+       "out_features": 5
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       8,
+       64
+      ],
+      "trainable": 12800,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       8,
+       5
+      ],
+      "trainable": 325,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 13125,
+    "total_non_trainable": 0,
+    "output": [
+     8,
+     5
+    ]
+   }
+  },
+  {
+   "name": "Autoencoder with ConvTranspose2d",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     1,
+     28,
+     28
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 8,
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1
+      }
+     },
+     {
+      "id": "l1",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l2",
+      "type": "Conv2d",
+      "params": {
+       "out_channels": 16,
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1
+      }
+     },
+     {
+      "id": "l3",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l4",
+      "type": "ConvTranspose2d",
+      "params": {
+       "out_channels": 8,
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1,
+       "output_padding": 1
+      }
+     },
+     {
+      "id": "l5",
+      "type": "ReLU",
+      "params": {}
+     },
+     {
+      "id": "l6",
+      "type": "ConvTranspose2d",
+      "params": {
+       "out_channels": 1,
+       "kernel_size": 3,
+       "stride": 2,
+       "padding": 1,
+       "output_padding": 1
+      }
+     },
+     {
+      "id": "l7",
+      "type": "Sigmoid",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       8,
+       14,
+       14
+      ],
+      "trainable": 80,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       8,
+       14,
+       14
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       16,
+       7,
+       7
+      ],
+      "trainable": 1168,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       16,
+       7,
+       7
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       8,
+       14,
+       14
+      ],
+      "trainable": 1160,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       8,
+       14,
+       14
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       1,
+       28,
+       28
+      ],
+      "trainable": 73,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       2,
+       1,
+       28,
+       28
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2481,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     1,
+     28,
+     28
+    ]
+   }
+  }
+ ]
+}

@@ -79,6 +79,19 @@ Rules:
 
 The UI builds forms from `ParamDef`s, so no UI change is needed.
 
+## Validation against PyTorch
+
+`scripts/torch_ref.py` builds ~78 cases (single layers, edge cases such as `ceil_mode` with
+padding, dilation, groups, `proj_size`, bidirectional RNNs, Transformer stacks, and full models).
+Each case pairs an `Architecture` JSON with the equivalent real `torch` module, runs a forward pass
+on zeros, and records per-layer output shapes, trainable parameter counts and buffer counts
+(BatchNorm running stats) into `tests/fixtures/torch.json`. `src/engine/torch-fixtures.test.ts`
+replays every case through `runArchitecture` and compares everything.
+
+Regenerate (needs `torch`, no network): `python3 scripts/torch_ref.py`. The torch version used is
+stored in the JSON. If a case fails, check the official PyTorch docs to decide whether the engine or
+the fixture is wrong; never loosen the test. Keras formulas are not covered by these fixtures.
+
 ## Conventions
 
 - **Everything is in English**: code, comments, docs, UI text, error messages.
