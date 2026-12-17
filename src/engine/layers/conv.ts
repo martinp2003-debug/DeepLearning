@@ -40,7 +40,7 @@ export function rankHint(type: string, dims: number, input: Shape): string {
   const fit = input.length - 2
   const family = type.replace(/\dd$/, '')
   if (fit >= 1 && fit <= 3 && fit !== dims && family !== 'ConvTranspose') return ` Use ${family}${fit}d for this shape.`
-  if (input.length === 2) return ` The channel and spatial dimensions are gone: place it before Flatten, or add a Reshape.`
+  if (input.length === 2) return ` The spatial dimensions are missing: give the input tensor ${dims + 2} dimensions, or place this layer before Flatten.`
   return ''
 }
 
