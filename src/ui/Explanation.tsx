@@ -31,12 +31,17 @@ function StepMath({ step }: { step: ExplainStep }) {
   )
 }
 
-export const Explanation = memo(function Explanation({ res }: { res: LayerResult }) {
+export const Explanation = memo(function Explanation({ res, onOpenInside }: { res: LayerResult; onOpenInside?: (id: string) => void }) {
   return (
     <div className="max-w-[60rem] space-y-3 px-4 py-3" data-testid={`explain-${res.id}`}>
       <p className="font-mono text-[12px] tabular-nums">
         <span className="text-muted-foreground">in</span> {shapeStr(res.input)} <span className="mx-1 text-muted-foreground">→</span>
         <span className="text-muted-foreground">out</span> <strong>{shapeStr(res.output)}</strong>
+        {res.internals && onOpenInside && (
+          <button type="button" className="btn ml-3 h-6 font-hand text-[14px]" data-testid={`explain-inside-${res.id}`} onClick={() => onOpenInside(res.id)}>
+            Look inside this layer ↗
+          </button>
+        )}
       </p>
       {res.error && <p className="text-destructive">{res.error}</p>}
       {res.warnings.map((w, i) => (

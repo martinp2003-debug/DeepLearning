@@ -1,0 +1,135 @@
+import { memo, useMemo, type KeyboardEvent } from 'react'
+import type { InternalGraph, InternalNode } from '@/engine'
+import { fillFor } from './kinds'
+import { SLICE_OFFSET, layoutGraph, paramText, shapesText, type GraphLayout } from './layout'
+import { roughEdge, roughRect } from './sketchSvg'
+import { subscriptRuns } from './text'
+
+const HAND = 'var(--font-hand)'
+const MONO = 'var(--font-mono)'
+
+/** SVG text with subscripts drawn as smaller, lowered runs. */
+export function SubText({ label, x, y, size, anchor = 'middle', weight }: { label: string; x: number; y: number; size: number; anchor?: 'middle' | 'start' | 'end'; weight?: number }) {
+  const runs = subscriptRuns(label)
+  let shifted = false
+  return (
+    <text x={x} y={y} textAnchor={anchor} fontFamily={HAND} fontSize={size} fill="var(--foreground)" fontWeight={weight}>
+      {runs.map((r, i) => {
+        const dy = r.sub && !shifted ? size * 0.28 : !r.sub && shifted ? -size * 0.28 : 0
+        shifted = r.sub
+        return (
+          <tspan key={i} dy={dy || undefined} fontSize={r.sub ? size * 0.72 : undefined}>
+            {r.text}
+          </tspan>
+        )
+      })}
+    </text>
+  )
+}
+
+interface Props {
+  graph: InternalGraph
+  /** Scale applied to the layout (fit to the container). */
+  scale: number
+  selectedId: string | null
+  onSelect: (id: string) => void
+  onHover: (id: string | null) => void
+  onOpen: (node: InternalNode) => void
+  layout?: GraphLayout
+}
+
+export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, onSelect, onHover, onOpen, layout: given }: Props) {
+  const layout = useMemo(() => given ?? layoutGraph(graph), [graph, given])
+  const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
+  const onKey = (e: KeyboardEvent, n: InternalNode) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      if (n.detail && (e.key === 'Enter' || selectedId === n.id)) onOpen(n)
+      else onSelect(n.id)
+    }
+  }
+  return (
+    <svg
+      width={layout.width * scale}
+      height={layout.height * scale}
+      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      role="group"
+      aria-label={`${graph.title}: flow diagram`}
+      data-testid={`inside-graph-${graph.id}`}
+      style={{ display: 'block', overflow: 'visible' }}
+    >
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {layout.edges.map((e, i) => {
+          const { d, head } = roughEdge(e.points, `${graph.id}:${e.from}>${e.to}:${i}`, layout.dir === 'TB')
+          const active = selectedId !== null && (e.from === selectedId || e.to === selectedId)
+          const color = e.kind === 'residual' ? 'var(--inside-residual)' : active ? 'var(--primary)' : 'var(--muted-foreground)'
+          return (
+            <g key={i} stroke={color} strokeWidth={active ? 2 : 1.4} data-edge={`${e.from}>${e.to}`}>
+              <path d={d} strokeDasharray={e.kind === 'state' ? '5 4' : e.kind === 'residual' ? '9 4' : undefined} />
+              <path d={head} />
+            </g>
+          )
+        })}
+      </g>
+      {layout.nodes.map((b) => {
+        const n = byId.get(b.id)!
+        const sel = n.id === selectedId
+        const slices = n.heads && n.heads > 1 ? SLICE_OFFSET : 0
+        const x = b.x + 2 * slices
+        const y = b.y
+        const w = b.w - 2 * slices
+        const h = b.h - 2 * slices
+        const pt = paramText(n)
+        const shape = shapesText(n.shapes)
+        return (
+          <g
+            key={n.id}
+            role="button"
+            tabIndex={0}
+            data-testid={`inside-node-${n.id}`}
+            aria-pressed={sel}
+            aria-label={`${n.label}, output ${shape}${pt ? `, ${pt.replace('θ', 'parameters')}` : ''}${n.detail ? ', press Enter to open' : ''}`}
+            className="cursor-pointer outline-none [&:focus-visible>.focus-ring]:opacity-100"
+            onClick={() => onSelect(n.id)}
+            onDoubleClick={() => n.detail && onOpen(n)}
+            onKeyDown={(e) => onKey(e, n)}
+            onMouseEnter={() => onHover(n.id)}
+            onMouseLeave={() => onHover(null)}
+            onFocus={() => onSelect(n.id)}
+          >
+            <title>{n.detail ? `${n.label}: double-click to open` : n.label}</title>
+            {slices > 0 &&
+              [2, 1].map((k) => (
+                <g key={k}>
+                  <rect x={x - k * slices} y={y + k * slices} width={w} height={h} rx={6} fill={fillFor(n.kind)} opacity={0.75} />
+                  <path d={roughRect(x - k * slices, y + k * slices, w, h, `${graph.id}:${n.id}:s${k}`, 1)} stroke="var(--foreground)" strokeOpacity={0.45} strokeWidth={1.1} fill="none" />
+                </g>
+              ))}
+            <rect x={x} y={y} width={w} height={h} rx={6} fill={fillFor(n.kind)} />
+            <path d={roughRect(x, y, w, h, `${graph.id}:${n.id}`)} stroke={sel ? 'var(--primary)' : 'var(--foreground)'} strokeWidth={sel ? 2.4 : n.kind === 'block' ? 2 : 1.4} fill="none" />
+            <rect className="focus-ring" x={x - 4} y={y - 4} width={w + 8} height={h + 8} rx={9} fill="none" stroke="var(--ring)" strokeWidth={2} opacity={0} />
+            <SubText label={n.label} x={x + w / 2} y={y + 21} size={15} />
+            <text x={x + w / 2} y={y + 38} textAnchor="middle" fontFamily={MONO} fontSize={11.5} fill="var(--foreground)" style={{ fontVariantNumeric: 'tabular-nums' }}>
+              {shape}
+            </text>
+            {!pt && slices > 0 && (
+              <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
+                h = {n.heads} heads
+              </text>
+            )}
+            {pt && (
+              <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
+                {pt}
+              </text>
+            )}
+            {n.kind === 'block' && (
+              <text x={x + w - 6} y={y + h - 5} textAnchor="end" fontFamily={HAND} fontSize={11} fill="var(--primary)">
+                open ↗
+              </text>
+            )}
+          </g>
+        )
+      })}
+    </svg>
+  )
+})

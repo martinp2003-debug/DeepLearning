@@ -10,6 +10,7 @@ const SHORTCUTS: [keys: string[], what: string][] = [
   [['Alt', '↑ / ↓'], 'Move the focused layer up / down'],
   [['Enter'], 'In “Add a layer”: add the first match'],
   [['Enter', 'Space'], 'On a table row: show / hide the math'],
+  [['Enter'], 'Inside view: open the focused sub-block'],
   [['?'], 'Show this list'],
   [['Esc'], 'Close a menu or dialog'],
 ]

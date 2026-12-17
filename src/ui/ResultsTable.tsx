@@ -12,12 +12,14 @@ interface Props {
   dtype: DType
   selectedId: string | null
   onSelect: (id: string) => void
+  /** Open the inside view of a composite layer (LSTM, attention…). */
+  onOpenInside?: (id: string) => void
 }
 
 const TH = 'sticky top-0 z-10 bg-card px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground border-b-[1.5px] border-border whitespace-nowrap'
 const TD = 'px-2 py-1 whitespace-nowrap font-mono tabular-nums'
 
-export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
+export function ResultsTable({ result, dtype, selectedId, onSelect, onOpenInside }: Props) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   if (!result)
     return (
@@ -92,6 +94,22 @@ export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
                   >
                     {l.type}
                   </span>
+                  {l.internals && !bad && !skipped && onOpenInside && (
+                    <button
+                      type="button"
+                      className="ml-1.5 rounded-[4px_6px_5px_7px] border border-dashed border-primary/70 px-1.5 font-hand text-[13px] leading-[18px] text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                      data-testid={`inside-open-${l.id}`}
+                      title="See what happens inside this layer"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onSelect(l.id)
+                        onOpenInside(l.id)
+                      }}
+                      onKeyDown={(e) => e.stopPropagation()}
+                    >
+                      Inside ↗
+                    </button>
+                  )}
                 </td>
                 <td className={`${TD} border-b border-border/60`}>{shapeStr(l.input)}</td>
                 <td className={`${TD} border-b border-border/60`}>{bad ? 'error' : shapeStr(l.output)}</td>
@@ -120,7 +138,7 @@ export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
               {isOpen && (
                 <tr>
                   <td colSpan={9} className="border-b border-border bg-muted/40">
-                    <Explanation res={l} />
+                    <Explanation res={l} onOpenInside={onOpenInside} />
                   </td>
                 </tr>
               )}
