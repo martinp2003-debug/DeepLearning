@@ -46,7 +46,12 @@ export const UnrolledDiagram = memo(function UnrolledDiagram({ info, scale, sele
       </g>
       {lay.arrows.map((a, i) =>
         a.label ? (
-          <SubText key={i} label={a.label} x={(a.from.x + a.to.x) / 2 + (a.kind === 'up' ? 0 : 0)} y={(a.from.y + a.to.y) / 2 - 6} size={12.5} />
+          a.kind === 'up' ? (
+            // Beside the arrow, just above the cell it leaves (the arrow is short).
+            <SubText key={i} label={a.label} x={a.from.x + 5} y={a.from.y - 5} size={12.5} anchor="start" />
+          ) : (
+            <SubText key={i} label={a.label} x={(a.from.x + a.to.x) / 2} y={(a.from.y + a.to.y) / 2 - 6} size={12.5} />
+          )
         ) : null,
       )}
       {lay.gaps.map((g, i) => (

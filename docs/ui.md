@@ -77,9 +77,9 @@ GRU, attention, FFN, Transformer encoder/decoder, Embedding). It reads the last 
   tensors (with slices such as `in_proj_weight[0:256, :]`). `block` boxes ("open ↗") open their own
   diagram with double-click or Enter; a breadcrumb and "← Back" return.
 - **Layout** (`layout.ts`, pure, unit-tested): layered DAG layout; sources sit next to their first
-  consumer; long chains wrap into bands cut where only one edge crosses; `bestLayout` keeps whichever of
-  left→right, top→bottom or wrapped (2–3 bands) shows the graph largest in the dialog (zoom 50–150 %,
-  scroll beyond).
+  consumer; long chains wrap into bands cut where only one edge crosses; `bestLayout` keeps one left→right row
+  while it fits at ≥ 75 %, else whichever of top→bottom or wrapped (2–3 bands) shows the graph largest
+  (zoom 50–150 %, scroll beyond).
 - **RNN family:** "One cell | Unrolled" toggle; stacked layers have a "Layer l" picker (`I_l` differs).
   Unrolled (`UnrolledDiagram.tsx`): time steps as columns (1, 2, 3, …, L), layers × directions as rows,
   forward/backward rows staggered so vertical arrows never cross a cell, `⊕ concat (N, 2·H)` between

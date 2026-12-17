@@ -322,10 +322,12 @@ export function fitScale(l: { width: number; height: number }, w: number, h: num
 /** The orientation that shows the graph biggest in a w×h box (LR on ties). */
 export function bestLayout(g: InternalGraph, w: number, h: number): GraphLayout {
   const fit = (l: GraphLayout) => Math.min(w / l.width, h / l.height, 1.5)
-  // Candidates in order of preference; a later one must be clearly (8 %) bigger to win.
-  const candidates = [layoutGraph(g, 'LR'), layoutGraph(g, 'TB'), layoutGraph(g, 'LR', 2), layoutGraph(g, 'LR', 3)]
-  let best = candidates[0]
-  for (const c of candidates.slice(1)) if (fit(c) > fit(best) * 1.08) best = c
+  // One left→right row reads best: keep it while it is legible (≥ 75 %). Otherwise try the others in
+  // order of preference; a later one must be clearly (8 %) bigger to win.
+  const lr = layoutGraph(g, 'LR')
+  if (fit(lr) >= 0.75) return lr
+  let best = lr
+  for (const c of [layoutGraph(g, 'TB'), layoutGraph(g, 'LR', 2), layoutGraph(g, 'LR', 3)]) if (fit(c) > fit(best) * 1.08) best = c
   return best
 }
 
