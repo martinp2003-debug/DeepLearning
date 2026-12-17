@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { getLayerDef, importArchitecture, parsePyTorch, type PyTorchImport } from '@/engine'
+import { getLayerDef, importArchitecture, parsePyTorch, type PyTorchImport, type Unsupported } from '@/engine'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
-import { draftFromArchitecture, draftFromLayers, type Draft } from './draft'
+import { draftFromArchitecture, draftFromLayers, inputLabels, type Draft } from './draft'
+import { fitsRank } from './layerSearch'
 
 interface BaseProps {
   open: boolean
@@ -29,7 +30,7 @@ export function ImportJsonDialog({ open, onOpenChange, onApply }: BaseProps & { 
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-xl gap-2 p-4" data-testid="import-json-dialog">
+      <DialogContent className="gap-2 p-4 sm:max-w-xl" data-testid="import-json-dialog">
         <DialogHeader>
           <DialogTitle className="font-hand text-lg font-normal">Import JSON</DialogTitle>
           <DialogDescription>Choose a file exported from NN Dims, or paste its content. It replaces the current network.</DialogDescription>
@@ -74,21 +75,39 @@ export function ImportJsonDialog({ open, onOpenChange, onApply }: BaseProps & { 
   )
 }
 
-export function ImportPyTorchDialog({ open, onOpenChange, onApply }: BaseProps & { onApply: (layers: Draft['layers'], input: number[] | null) => void }) {
+interface PyTorchProps extends BaseProps {
+  /** Input tensor of the current network: the starting value when the code does not give one. */
+  currentInput: string[]
+  onApply: (layers: Draft['layers'], input: string[], skipped: Unsupported[]) => void
+}
+
+const splitShape = (s: string) => s.split(/[^\d]+/).filter(Boolean)
+
+export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply }: PyTorchProps) {
   const [code, setCode] = useState('')
   const [parsed, setParsed] = useState<PyTorchImport | null>(null)
-  const analyze = () => setParsed(parsePyTorch(code))
+  const [shape, setShape] = useState('')
+  const analyze = () => {
+    const p = parsePyTorch(code)
+    setParsed(p)
+    setShape((p.inputHint?.map(String) ?? currentInput).join(', '))
+  }
   const unknownTypes = parsed?.layers.filter((l) => !getLayerDef(l.type)).map((l) => l.type) ?? []
+  const known = parsed?.layers.filter((l) => getLayerDef(l.type)) ?? []
+  const dims = splitShape(shape)
+  const first = known[0]?.type
+  const misfit = first !== undefined && dims.length > 0 && !fitsRank(first, dims.length)
+  const ready = known.length > 0 && dims.length > 0
   const apply = () => {
     if (!parsed) return
-    onApply(draftFromLayers(parsed.layers.filter((l) => getLayerDef(l.type))), parsed.inputHint)
+    onApply(draftFromLayers(known), dims, parsed.unsupported)
     setParsed(null)
     setCode('')
     onOpenChange(false)
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl gap-2 p-4" data-testid="import-pytorch-dialog">
+      <DialogContent className="gap-2 p-4 sm:max-w-2xl" data-testid="import-pytorch-dialog">
         <DialogHeader>
           <DialogTitle className="font-hand text-lg font-normal">Import PyTorch code</DialogTitle>
           <DialogDescription>
@@ -116,7 +135,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, onApply }: BaseProps &
                   {' '}· input <span className="font-mono">({parsed.inputHint.join(', ')})</span> from the <span className="font-mono whitespace-nowrap"># input:</span> comment
                 </>
               ) : (
-                <span className="text-muted-foreground"> · no <span className="font-mono"># input: (N, C, H, W)</span> comment: the current input is kept</span>
+                <span className="text-muted-foreground"> · the code does not give the input shape: check it below</span>
               )}
             </p>
             {unknownTypes.length > 0 && <p className="text-destructive">Not available in this app (will be skipped): {unknownTypes.join(', ')}</p>}
@@ -150,11 +169,32 @@ export function ImportPyTorchDialog({ open, onOpenChange, onApply }: BaseProps &
             )}
           </div>
         )}
+        {parsed && known.length > 0 && (
+          <div>
+            <label htmlFor="import-pytorch-input" className="mb-0.5 block text-[12px]">
+              Input shape, batch size first{' '}
+              {dims.length > 0 && <span className="font-mono text-muted-foreground">({inputLabels(dims.length, first).join(', ')})</span>}
+            </label>
+            <input
+              id="import-pytorch-input"
+              data-testid="import-pytorch-input"
+              className="field w-64"
+              value={shape}
+              autoComplete="off"
+              aria-invalid={misfit || dims.length === 0 || undefined}
+              aria-describedby="import-pytorch-input-note"
+              onChange={(e) => setShape(e.target.value)}
+            />
+            <p id="import-pytorch-input-note" className="mt-0.5 text-[12px] text-destructive" data-testid="import-pytorch-input-note">
+              {misfit && `${first} cannot read a tensor with ${dims.length} ${dims.length === 1 ? 'dimension' : 'dimensions'}: enter the shape used in your exercise.`}
+            </p>
+          </div>
+        )}
         <DialogFooter>
           <button type="button" className="btn" data-testid="import-pytorch-analyze" disabled={!code.trim()} onClick={analyze}>
-            Analyze code
+            Read the code
           </button>
-          <button type="button" className="btn-primary" data-testid="import-pytorch-apply" disabled={!parsed || parsed.layers.length === unknownTypes.length} onClick={apply}>
+          <button type="button" className="btn-primary" data-testid="import-pytorch-apply" disabled={!ready} onClick={apply}>
             Replace the network and calculate
           </button>
         </DialogFooter>

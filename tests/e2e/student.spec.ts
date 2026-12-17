@@ -79,6 +79,29 @@ test('journey 3: the explanation says why Keras counts an LSTM differently', asy
   await expect(note).toContainText('PyTorch counts 198 656 parameters here, 1 024 more')
 })
 
+test('journey 5: import without an input shape, with one unsupported line', async ({ page }) => {
+  await seed(page, [], ['16', '64'])
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-pytorch-item').click()
+  await page.getByTestId('import-pytorch-text').fill(`class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.conv = nn.Conv2d(3, 8, 3)
+        self.norm = nn.GroupNorm(2, 8)
+        self.flat = nn.Flatten()
+        self.fc = nn.Linear(8 * 30 * 30, 10)`)
+  await page.getByTestId('import-pytorch-analyze').click()
+  await expect(page.getByTestId('import-pytorch-input')).toHaveValue('16, 64')
+  await expect(page.getByTestId('import-pytorch-input-note')).toContainText('Conv2d cannot read a tensor with 2 dimensions')
+  await page.getByTestId('import-pytorch-input').fill('(1, 3, 32, 32)')
+  await expect(page.getByTestId('import-pytorch-input-note')).toHaveText('')
+  await page.getByTestId('import-pytorch-apply').click()
+  await expect(page.getByTestId('summary-output-shape')).toHaveText('(1, 10)')
+  await expect(page.getByTestId('import-skipped')).toContainText('nn.GroupNorm(2, 8)')
+  await page.getByTestId('import-skipped-dismiss').click()
+  await expect(page.getByTestId('import-skipped')).toHaveCount(0)
+})
+
 test('journey 6: field errors link to their field and disappear once fixed', async ({ page }) => {
   await seed(page, [conv('a'), conv('b'), conv('c'), conv('d'), linear('e')])
   await page.getByTestId('param-a-kernel_size').fill('abc')

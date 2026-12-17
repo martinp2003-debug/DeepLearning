@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { exportArchitecture } from '@/engine'
+import { exportArchitecture, type Unsupported } from '@/engine'
 import { presets } from '@/presets'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -22,6 +22,7 @@ export default function App() {
   const [tab, setTab] = useState<string>('table')
   const [dialog, setDialog] = useState<'json' | 'pytorch' | null>(null)
   const [insideId, setInsideId] = useState<string | null>(null)
+  const [skipped, setSkipped] = useState<Unsupported[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
 
@@ -105,6 +106,7 @@ export default function App() {
           onToggleTheme={toggleTheme}
           onPreset={(id) => {
             const p = presets.find((x) => x.id === id)
+            setSkipped([])
             if (p) dispatch({ type: 'load', draft: draftFromArchitecture(p.architecture), calculate: true })
           }}
           onImportJson={() => setDialog('json')}
@@ -143,6 +145,25 @@ export default function App() {
                       <button type="button" className="text-left underline decoration-dotted underline-offset-2 hover:decoration-solid" data-testid={`error-link-${e.fieldId}`} onClick={() => goToField(e.fieldId)}>
                         {e.message}
                       </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {skipped.length > 0 && (
+              <div role="status" data-testid="import-skipped" className="border-b-[1.5px] border-amber-500/70 bg-amber-300/20 px-3 py-2 text-amber-900 dark:text-amber-200">
+                <div className="flex items-start gap-2">
+                  <p className="flex-1 font-medium">
+                    {skipped.length === 1 ? 'One line of your code was' : `${skipped.length} lines of your code were`} skipped. If it matters, add the missing {skipped.length === 1 ? 'layer' : 'layers'} by hand:
+                  </p>
+                  <button type="button" className="underline decoration-dotted underline-offset-2" data-testid="import-skipped-dismiss" onClick={() => setSkipped([])}>
+                    Dismiss
+                  </button>
+                </div>
+                <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
+                  {skipped.map((u, i) => (
+                    <li key={i} className="font-mono text-[12px] break-all">
+                      <span className="opacity-80">line {u.line}:</span> {u.text}
                     </li>
                   ))}
                 </ul>
@@ -199,13 +220,15 @@ export default function App() {
           </div>
         )}
         <InsideView layer={insideLayer} dtype={state.dtype} onClose={() => setInsideId(null)} />
-        <ImportJsonDialog open={dialog === 'json'} onOpenChange={(o) => setDialog(o ? 'json' : null)} onApply={(d) => { dispatch({ type: 'load', draft: d, calculate: true }); flash('Architecture imported') }} />
+        <ImportJsonDialog open={dialog === 'json'} onOpenChange={(o) => setDialog(o ? 'json' : null)} onApply={(d) => { setSkipped([]); dispatch({ type: 'load', draft: d, calculate: true }); flash('Architecture imported') }} />
         <ImportPyTorchDialog
           open={dialog === 'pytorch'}
           onOpenChange={(o) => setDialog(o ? 'pytorch' : null)}
-          onApply={(layers, input) => {
-            dispatch({ type: 'load', draft: { ...state.draft, layers, input: input ? input.map(String) : state.draft.input, name: undefined }, calculate: true })
-            flash('PyTorch code imported')
+          currentInput={state.draft.input}
+          onApply={(layers, input, unsupported) => {
+            dispatch({ type: 'load', draft: { ...state.draft, layers, input, name: undefined }, calculate: true })
+            setSkipped(unsupported)
+            flash(`${layers.length} ${layers.length === 1 ? 'layer' : 'layers'} imported`)
           }}
         />
       </div>
