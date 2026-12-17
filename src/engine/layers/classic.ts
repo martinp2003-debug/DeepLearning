@@ -265,7 +265,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
     ],
     compute(input, p, ctx: ComputeContext): ComputeResult {
       if (!ranks.includes(input.length)) {
-        throw new DimensionError(`${type} attend un tensor ${expected} (rank ${ranks.join(' or ')}), got rank ${input.length} ${JSON.stringify(input)}`)
+        throw new DimensionError(`${type} expects a tensor ${expected} (rank ${ranks.join(' or ')}), got rank ${input.length} ${JSON.stringify(input)}`)
       }
       const C = input[1]
       const affine = p.affine as boolean

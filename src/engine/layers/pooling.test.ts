@@ -29,7 +29,7 @@ describe('MaxPool2d', () => {
     const r = run([1, 1, 7, 7], 'MaxPool2d', { kernel_size: 2, stride: 2, padding: 1, ceil_mode: true })
     expect(r.output).toEqual([1, 1, 4, 4])
     const steps = r.layers[0].explain[0].steps
-    expect(steps.some((s) => s.label.startsWith('Dernière fenêtre') && /retirée/.test(s.result ?? ''))).toBe(true)
+    expect(steps.some((s) => s.label.startsWith('Last window') && /dropped/.test(s.result ?? ''))).toBe(true)
   })
 
   it('ceil_mode keeps the window when it starts inside the padded input (L=8,k=3,s=2,p=1 -> 5)', () => {
