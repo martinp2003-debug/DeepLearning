@@ -50,7 +50,7 @@ function baseParams(kind: Kind): ParamDef[] {
   if (kind === 'LSTM') {
     return [
       ...common,
-      { key: 'proj_size', label: 'proj_size', kind: 'int', default: 0, min: 0, help: 'Hidden state projection (PyTorch only)' },
+      { key: 'proj_size', label: 'proj_size', kind: 'int', default: 0, min: 0, help: 'Hidden state projection (PyTorch only)', visible: (_p, ctx) => ctx.framework === 'pytorch' },
       tail,
     ]
   }
@@ -62,6 +62,7 @@ function baseParams(kind: Kind): ParamDef[] {
       kind: 'bool',
       default: true,
       help: 'Keras only: true → bias (2, 3H)',
+      visible: (_p, ctx) => ctx.framework === 'keras',
     },
     tail,
   ]

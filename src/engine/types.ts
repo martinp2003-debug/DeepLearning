@@ -39,7 +39,7 @@ export interface ParamDef {
   /** Short help shown as tooltip. */
   help?: string
   /** Only show this param when the predicate holds (e.g. hide `proj_size` for GRU). */
-  visible?: (params: Record<string, ParamValue>) => boolean
+  visible?: (params: Record<string, ParamValue>, ctx: ComputeContext) => boolean
 }
 
 export type LayerCategory = 'conv' | 'classic' | 'recurrent' | 'transformer'
