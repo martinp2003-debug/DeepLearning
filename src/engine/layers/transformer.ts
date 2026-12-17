@@ -9,6 +9,7 @@
  * Torch's nn.TransformerEncoder/Decoder without final `norm` adds no params beyond the layers.
  */
 import { group, n, shapeTex } from '../tex'
+import { embeddingInternals, ffnInternals, mhaInternals, stackInternals } from './transformer-internals'
 import {
   DimensionError,
   type ComputeResult,
@@ -52,6 +53,12 @@ function normGroups(prefix: string, E: number): ParamGroup[] {
 }
 
 const mhaCount = (E: number, bias: boolean) => 4 * E * E + (bias ? 4 * E : 0)
+/** Name → ParamGroup lookup for the internals builders. */
+const lookup = (gs: ParamGroup[]) => {
+  const m = new Map(gs.map((g) => [g.name, g]))
+  return (name: string) => m.get(name)
+}
+
 const ffnCount = (E: number, F: number, bias: boolean) => 2 * E * F + (bias ? F + E : 0)
 
 /* ---------------- Embedding ---------------- */
@@ -85,7 +92,8 @@ const embedding: LayerDef = {
         steps: [{ label: 'Embedding table', formula: 'V \\times E', substitution: `${n(V)} \\times ${n(E)}`, result: n(V * E) }],
       },
     ]
-    return { output, params: [group('weight', 'weight', [V, E])], explain }
+    const table = group('weight', 'weight', [V, E])
+    return { output, params: [table], explain, internals: embeddingInternals(N, L, V, E, table) }
   },
 }
 
@@ -141,7 +149,9 @@ const mha: LayerDef = {
       },
       { title: 'Parameters', steps: mhaSteps(E, h, bias) },
     ]
-    return { output: [...input], params: mhaGroups('', E, bias), explain }
+    const params = mhaGroups('', E, bias)
+    const [N, L] = input
+    return { output: [...input], params, explain, internals: mhaInternals(N, L, E, h, lookup(params)) }
   },
 }
 
@@ -167,7 +177,8 @@ const feedForward: LayerDef = {
       { title: 'Dimensions', steps: [{ label: 'Output', formula: '(N, L, E) \\to (N, L, F) \\to (N, L, E)', result: shapeTex(input) }] },
       { title: 'Parameters', steps: ffnSteps(E, F, bias) },
     ]
-    return { output: [...input], params, explain }
+    const internals = ffnInternals(input[0], input[1], E, F, String(p.activation ?? 'relu'), lookup(params))
+    return { output: [...input], params, explain, internals }
   },
 }
 
@@ -271,7 +282,11 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
         },
         { title: 'Parameters', steps },
       ]
-      return { output: [...input], params, explain }
+      const internals = stackInternals(
+        { decoder: dec, N: input[0], L: input[1], E, h, F, activation: String(p.activation ?? 'relu'), normFirst: Boolean(p.norm_first), numLayers: layers },
+        lookup(params),
+      )
+      return { output: [...input], params, explain, internals }
     },
   }
 }
