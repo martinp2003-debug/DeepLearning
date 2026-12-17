@@ -54,7 +54,7 @@ step, extra clicks. *Polish*: small roughness.
 
 | # | Journey | What happened | Fix |
 |---|---|---|---|
-| P1 | 8 | Outdated shapes on the cards have a contrast of 2.4:1 (light) and 3.0:1 (dark). | Full muted colour (≥ 4.5:1). |
+| P1 | 8 | Outdated shapes on the cards have a contrast of 2.4:1 (light) and 3.0:1 (dark). | Full muted colour (≥ 4.5:1). The inactive tab label (4.2:1 in light) too. |
 | P2 | 1 | Pooling layers use the convolution colour although the palette has a pooling green. | Pooling category in the UI. |
 | P3 | – | The browser requests a missing favicon (404 in the console). | Inline SVG icon. |
 
