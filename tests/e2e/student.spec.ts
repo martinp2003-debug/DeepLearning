@@ -28,6 +28,8 @@ async function add(page: Page, query: string) {
 
 test('journey 1: build the reference CNN from scratch and match the preset', async ({ page }) => {
   await page.goto('/')
+  await expect(page.getByTestId('intro')).toBeVisible()
+  await page.getByTestId('intro-dismiss').click()
   await page.getByTestId('clear-layers').click()
 
   for (const [out, k, p] of [['64', '7', '3'], ['32', '5', '0'], ['16', '3', '0']]) {
@@ -55,6 +57,8 @@ test('journey 1: build the reference CNN from scratch and match the preset', asy
   await page.getByTestId('presets-menu').click()
   await page.getByTestId('preset-reference-cnn').click()
   await expect(summary(page)).toHaveText('1 676 602')
+  await page.reload()
+  await expect(page.getByTestId('intro')).toHaveCount(0)
 })
 
 test('journey 2: the explanation shows what the last change did', async ({ page }) => {

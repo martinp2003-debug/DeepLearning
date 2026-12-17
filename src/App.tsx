@@ -11,6 +11,7 @@ import { Topbar } from '@/ui/Topbar'
 import { ImportJsonDialog, ImportPyTorchDialog } from '@/ui/dialogs'
 import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErrors, reducer, saveState } from '@/ui/draft'
 import { useTheme } from '@/ui/theme'
+import { Intro } from '@/ui/Intro'
 import { InsideView } from '@/ui/inside/InsideView'
 
 const Network3D = lazy(() => import('@/ui/viz3d/Network3D'))
@@ -201,6 +202,7 @@ export default function App() {
                   </span>
                 )}
               </div>
+              <Intro />
               <TabsContent value="table" className="results-panel min-h-0 overflow-auto">
                 <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
               </TabsContent>
