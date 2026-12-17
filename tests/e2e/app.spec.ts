@@ -121,3 +121,63 @@ test('3D view: every layer keeps a visible label', async ({ page }) => {
   await expect(labels).toHaveCount(4) // input + 3 layers
   for (const l of await labels.all()) await expect(l).toBeVisible()
 })
+
+const CNN_CODE = `# input: (16, 3, 128, 128)
+model = nn.Sequential(
+    nn.Conv2d(3, 64, kernel_size=7, padding=3),
+    nn.MaxPool2d(2),
+    nn.Conv2d(64, 32, 5),
+    nn.MaxPool2d(2),
+    nn.Conv2d(32, 16, 3),
+    nn.MaxPool2d(2),
+    MyBlock(16),
+    nn.Flatten(),
+    nn.Linear(16 * 14 * 14, 512),
+    nn.Linear(512, 10),
+)`
+
+test('PyTorch import: lists unsupported lines, applies, calculates', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('import-menu').click()
+  await page.getByTestId('import-pytorch-item').click()
+  await page.getByTestId('import-pytorch-text').fill(CNN_CODE)
+  await page.getByTestId('import-pytorch-analyze').click()
+  await expect(page.getByTestId('import-pytorch-report')).toContainText('9 layers recognized')
+  await expect(page.getByTestId('import-pytorch-unsupported')).toContainText('line 9')
+  await expect(page.getByTestId('import-pytorch-unsupported')).toContainText('MyBlock')
+  await page.getByTestId('import-pytorch-apply').click()
+  await expect(page.getByTestId('import-pytorch-dialog')).toHaveCount(0)
+  await expect(page.locator('[data-testid^="layer-row-"]')).toHaveCount(9)
+  await expect(page.getByTestId('input-dim-3')).toHaveValue('128')
+  await expect(page.getByTestId('summary-total-params')).toHaveText('1 676 602')
+  await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
+})
+
+test('JSON import: invalid JSON shows an error, a valid export round-trips', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('import-menu').click()
+  await page.getByTestId('import-json-item').click()
+  await page.getByTestId('import-json-text').fill('{ not json')
+  await page.getByTestId('import-json-apply').click()
+  await expect(page.getByTestId('import-json-errors')).toBeVisible()
+  const json = JSON.stringify({ version: 1, framework: 'pytorch', input: [8, 100], layers: [{ id: 'e', type: 'Embedding', params: { num_embeddings: 1000, embedding_dim: 32 } }] })
+  await page.getByTestId('import-json-text').fill(json)
+  await page.getByTestId('import-json-apply').click()
+  await expect(page.getByTestId('import-json-dialog')).toHaveCount(0)
+  await expect(page.getByTestId('summary-output-shape')).toHaveText('(8, 100, 32)')
+  // Input dims are labelled for token ids, not channels.
+  await expect(page.locator('label[for="input-dim-1"]')).toHaveText('L')
+})
+
+test('"?" opens the keyboard shortcuts, but not while typing in a field', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('param-c1-out_channels').focus()
+  await page.keyboard.press('?')
+  await expect(page.getByTestId('shortcuts-popover')).toHaveCount(0)
+  await page.getByTestId('param-c1-out_channels').blur()
+  await page.keyboard.press('?')
+  await expect(page.getByTestId('shortcuts-popover')).toBeVisible()
+  await expect(page.getByTestId('shortcuts-popover')).toContainText('Calculate')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('shortcuts-popover')).toHaveCount(0)
+})

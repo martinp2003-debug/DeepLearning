@@ -107,11 +107,11 @@ export default function App() {
           }}
         />
         <SummaryStrip result={result} dtype={state.dtype} dirty={dirty} />
-        <div className="grid min-h-0 flex-1 grid-cols-[420px_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 grid-cols-[clamp(380px,30vw,460px)_minmax(0,1fr)]">
           <aside className="min-h-0 overflow-y-auto border-r-[1.5px] border-border bg-background" data-testid="left-panel">
             {state.errors.list.length > 0 && (
               <div role="alert" data-testid="parse-errors" className="m-3 mb-0 rounded-[6px_8px_7px_9px] border-[1.5px] border-destructive bg-destructive/10 p-2 text-destructive">
-                <p className="font-medium">Cannot calculate — fix these fields:</p>
+                <p className="font-medium">Cannot calculate: fix the fields outlined in red.</p>
                 <ul className="list-disc pl-4">
                   {state.errors.list.map((e, i) => (
                     <li key={i}>{e}</li>
@@ -119,7 +119,7 @@ export default function App() {
                 </ul>
               </div>
             )}
-            <InputEditor input={state.draft.input} errors={state.errors.input} dispatch={dispatch} />
+            <InputEditor input={state.draft.input} firstLayerType={state.draft.layers[0]?.type} errors={state.errors.input} dispatch={dispatch} />
             <LayerList
               layers={state.draft.layers}
               errors={state.errors.layers}
@@ -133,10 +133,17 @@ export default function App() {
           </aside>
           <main className="flex min-h-0 min-w-0 flex-col">
             <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="min-h-0 flex-1 gap-0">
-              <TabsList className="m-2 w-fit">
-                <TabsTrigger value="table" data-testid="tab-table">Table</TabsTrigger>
-                <TabsTrigger value="3d" data-testid="tab-3d">3D view</TabsTrigger>
-              </TabsList>
+              <div className="flex items-center gap-3 px-3 py-2">
+                <TabsList className="h-8 w-fit">
+                  <TabsTrigger value="table" data-testid="tab-table" className="px-3 font-hand text-[15px] font-normal">Table</TabsTrigger>
+                  <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
+                </TabsList>
+                <p className="text-[12px] text-muted-foreground" data-testid="results-hint">
+                  {tab === 'table'
+                    ? 'Click a row to see how its shape and parameters are derived.'
+                    : 'Drag to orbit · scroll to zoom · click a block to select its layer.'}
+                </p>
+              </div>
               <TabsContent value="table" className="min-h-0 overflow-auto">
                 <ResultsTable result={result} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} />
               </TabsContent>

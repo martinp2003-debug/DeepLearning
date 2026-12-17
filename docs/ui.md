@@ -22,6 +22,7 @@
 3. Last computed results stay visible until the next Calculate. An "Uncalculated changes"
    indicator shows when draft ≠ committed.
 4. Keyboard: Tab order follows visual order; Enter in a field does nothing destructive.
+   `?` (outside a text field) opens the keyboard-shortcuts popover (`src/ui/Shortcuts.tsx`).
 5. Draft autosaved to `localStorage` (debounced, key `nn-dims:v1`).
 6. Light and dark mode (class `dark` on `<html>`, persisted).
 7. Fields with parse errors get a red outline after Calculate; the error lists them.
@@ -37,6 +38,9 @@
 - Pastel layer-category colors (Excalidraw palette): conv `#a5d8ff`, pooling `#b2f2bb`,
   classic `#ffec99`, recurrent `#ffc9c9`, transformer `#d0bfff`.
 - Dense: 28–32px rows, 13px base text, minimal padding. No gratuitous animation.
+- Layer cards are tinted with their category colour (`--tint`); the table shows the type as a pastel chip (`--chip`).
+- Input dimension letters follow the rank and the first layer: (N, L) for an Embedding, (N, L, F) for
+  recurrent/transformer inputs, (N, C, …) otherwise (`inputLabels()` in `src/ui/draft.ts`).
 
 ## 3D view (`src/ui/viz3d/`, lazy-loaded)
 
@@ -52,5 +56,6 @@ export default function Network3D(props: Network3DProps): JSX.Element
 
 Each layer output = a box sized by log-scaled (C, H, W) (or (L, F) for sequences), colored by
 category, sketchy edges (rough outlines on paper), labels with the shape. Orbit controls,
-click selects the layer (syncs the table). Imported with `React.lazy` so Three.js is only
+click selects the layer (syncs the table). Labels are never hidden: colliding ones are
+staggered below the network with a dashed leader line (`viz3d/labels.ts`, pure and unit-tested). Imported with `React.lazy` so Three.js is only
 loaded when the tab opens.

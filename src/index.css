@@ -82,6 +82,10 @@
     --chart-5: #d0bfff;
     --radius: 0.5rem;
     --shadow-offset: 2px 2px 0 rgb(0 0 0 / 0.08);
+    /* Share of the pastel category colour mixed into a layer card. */
+    --tint: 18%;
+    /* Category chip strength in the results table. */
+    --chip: 70%;
 }
 
 .dark {
@@ -104,6 +108,8 @@
     --input: #3d3d44;
     --ring: #a8a5ff;
     --shadow-offset: 2px 2px 0 rgb(0 0 0 / 0.5);
+    --tint: 8%;
+    --chip: 28%;
 }
 
 @layer base {
@@ -152,7 +158,36 @@ body { font-size: 13px; }
   .btn-ghost { justify-content: center; padding: 0; border-radius: 5px; color: var(--muted-foreground); }
   .btn-ghost:hover:not(:disabled) { background: var(--accent); color: var(--foreground); }
   .btn:focus-visible, .btn-primary:focus-visible, .btn-ghost:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .btn, .btn-primary { transition: transform 80ms ease-out, box-shadow 80ms ease-out, background-color 120ms; }
+  /* Pressed: the sheet of paper sinks into its own offset shadow. */
+  .btn:active:not(:disabled), .btn-primary:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: none; }
+  .calc-button[data-dirty] { box-shadow: var(--shadow-offset), 0 0 0 2px color-mix(in oklab, #f59e0b 65%, transparent); }
+  input[type='checkbox']:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 }
+
+/* Floating surfaces (menus, dialogs, popovers, tooltips) share the sketch look instead of shadcn's soft ring.
+   Unlayered on purpose: it must win over the components' utility classes. */
+[data-slot='dropdown-menu-content'],
+[data-slot='dialog-content'],
+.sketch-pop {
+  border: 1.5px solid var(--border);
+  border-radius: 7px 10px 8px 11px;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 0.1);
+}
+.dark [data-slot='dropdown-menu-content'],
+.dark [data-slot='dialog-content'],
+.dark .sketch-pop {
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 0.55);
+}
+
+/* A plain dim behind dialogs: no frosted glass. */
+[data-slot='dialog-overlay'] { backdrop-filter: none !important; background: rgb(18 18 20 / 0.28); }
+.dark [data-slot='dialog-overlay'] { background: rgb(0 0 0 / 0.6); }
+
+/* Browser surfaces in the palette. */
+::selection { background: color-mix(in oklab, var(--primary) 28%, transparent); }
+html { caret-color: var(--primary); color-scheme: light; scrollbar-color: var(--border) transparent; }
+html.dark { color-scheme: dark; }
 @theme inline {
   --font-hand: 'Excalifont', 'Comic Shanns', 'Segoe Print', cursive;
 }
