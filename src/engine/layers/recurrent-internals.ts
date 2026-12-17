@@ -113,7 +113,7 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
   const kerasBias = keras && c.bias && !(cell === 'GRU' && s.resetAfter) ? c.bias : undefined
 
   if (cell === 'RNN' || cell === 'LSTM') {
-    nodes.push(node('sum', cell === 'LSTM' ? (kerasBias ? '+ b → gate pre-activations' : '+ → gate pre-activations') : kerasBias ? '+ b' : '+',
+    nodes.push(node('sum', cell === 'LSTM' ? (kerasBias ? '+ b (all 4 gates)' : '+ (all 4 gates)') : kerasBias ? '+ b' : '+',
       'elementwise', [[N, GH]], owned(kerasBias && whole(kerasBias)),
       keras ? `z = x_t W + h_{t-1} U${kerasBias ? ' + b' : ''}` : `z = W_{ih}x_t${c.bih ? ' + b_{ih}' : ''} + W_{hh}h_{t-1}${c.bhh ? ' + b_{hh}' : ''}`,
       keras ? 'Keras adds a single bias vector.' : 'PyTorch has two bias vectors (b_ih and b_hh); they are simply added.'))
@@ -123,20 +123,18 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
 
   if (cell === 'RNN') {
     const act = s.nonlinearity === 'relu' ? 'relu' : 'tanh'
-    nodes.push(node('act', act, 'activation', [[N, H]], [], `h_t = \\${act === 'relu' ? 'operatorname{relu}' : 'tanh'}(z)`, 'The new hidden state.'))
-    nodes.push(node('h_out', 'h_t', 'output', [[N, H]], [], 'h_t', 'Goes to step t+1 and up to the next layer / the output.'))
-    e('sum', 'act')
-    e('act', 'h_out', 'state')
+    nodes.push(node('h_out', `h_t = ${act}(z)`, 'output', [[N, H]], [], `h_t = \\${act === 'relu' ? 'operatorname{relu}' : 'tanh'}(z)`, 'The new hidden state: goes to step t+1 and up to the next layer / the output.'))
+    e('sum', 'h_out')
   } else if (cell === 'LSTM') {
     nodes.push(node('split', 'split into 4 gates', 'split', [[N, H], [N, H], [N, H], [N, H]], [],
       `z = [\\,z_i \\mid z_f \\mid z_g \\mid z_o\\,],\\ \\ z_\\ast \\in \\mathbb{R}^{N \\times ${n(H)}}`,
       `The ${n(GH)} columns are cut into 4 blocks of H = ${n(H)}.`))
     e('sum', 'split')
     const gates: [string, string, 'gate' | 'activation', string, string][] = [
-      ['i', 'input gate i · σ', 'gate', 'i = \\sigma(z_i)', 'How much of the candidate to write (0…1).'],
-      ['f', 'forget gate f · σ', 'gate', 'f = \\sigma(z_f)', 'How much of the old cell state to keep (0…1).'],
-      ['g', 'candidate g · tanh', 'activation', 'g = \\tanh(z_g)', 'New content proposed for the cell state (−1…1).'],
-      ['o', 'output gate o · σ', 'gate', 'o = \\sigma(z_o)', 'How much of the cell state to expose as h_t.'],
+      ['i', 'input gate σ', 'gate', 'i = \\sigma(z_i)', 'How much of the candidate to write (0…1).'],
+      ['f', 'forget gate σ', 'gate', 'f = \\sigma(z_f)', 'How much of the old cell state to keep (0…1).'],
+      ['g', 'candidate tanh', 'activation', 'g = \\tanh(z_g)', 'New content proposed for the cell state (−1…1).'],
+      ['o', 'output gate σ', 'gate', 'o = \\sigma(z_o)', 'How much of the cell state to expose as h_t.'],
     ]
     for (const [id, label, kind, f, note] of gates) {
       nodes.push(node(id, label, kind, [[N, H]], [], f, note))
@@ -145,22 +143,18 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
     nodes.push(node('c_prev', 'c_{t-1}', 'state', [[N, H]], [], `c_{t-1} \\in \\mathbb{R}^{N \\times ${n(H)}}`, 'Cell state from the previous time step (zeros at t = 1).'))
     nodes.push(node('fc', 'f ⊙ c_{t-1}', 'elementwise', [[N, H]], [], 'f \\odot c_{t-1}', 'Element-wise product: forget part of the memory.'))
     nodes.push(node('ig', 'i ⊙ g', 'elementwise', [[N, H]], [], 'i \\odot g', 'Element-wise product: what gets written.'))
-    nodes.push(node('c', 'c_t = f⊙c + i⊙g', 'elementwise', [[N, H]], [], 'c_t = f \\odot c_{t-1} + i \\odot g', 'The new cell state: the long-term memory.'))
-    nodes.push(node('tanhc', 'tanh(c_t)', 'activation', [[N, H]], [], '\\tanh(c_t)', 'Squash the cell state to (−1, 1).'))
-    nodes.push(node('c_next', 'c_t', 'state', [[N, H]], [], 'c_t', 'Carried to step t+1 (never leaves the layer).'))
-    nodes.push(node('h', s.proj ? 'o ⊙ tanh(c_t)' : 'h_t = o ⊙ tanh(c_t)', 'elementwise', [[N, H]], [], `${s.proj ? '\\tilde h_t' : 'h_t'} = o \\odot \\tanh(c_t)`, 'Element-wise product: the gated output.'))
+    nodes.push(node('c', '+ → c_t', 'elementwise', [[N, H]], [], 'c_t = f \\odot c_{t-1} + i \\odot g', 'The new cell state: the long-term memory.'))
+    nodes.push(node('c_next', 'c_t → t+1', 'state', [[N, H]], [], 'c_t', 'Carried to step t+1 (never leaves the layer).'))
+    nodes.push(node('h', s.proj ? 'o ⊙ tanh(c_t)' : 'h_t = o ⊙ tanh(c_t)', s.proj ? 'elementwise' : 'output', [[N, H]], [], `${s.proj ? '\\tilde h_t' : 'h_t'} = o \\odot \\tanh(c_t)`,
+      s.proj ? 'tanh squashes c_t to (−1, 1); the output gate decides what to expose.' : 'tanh squashes c_t to (−1, 1); the output gate decides what to expose. Goes to step t+1 and up to the next layer / the output.'))
     e('f', 'fc'); e('c_prev', 'fc', 'state'); e('i', 'ig'); e('g', 'ig')
-    e('fc', 'c'); e('ig', 'c'); e('c', 'tanhc'); e('c', 'c_next', 'state'); e('tanhc', 'h'); e('o', 'h')
+    e('fc', 'c'); e('ig', 'c'); e('c', 'h'); e('c', 'c_next', 'state'); e('o', 'h')
     if (s.proj && c.whr) {
-      nodes.push(node('proj', 'W_hr · (projection)', 'linear', [[N, Hout]], [whole(c.whr)],
+      nodes.push(node('proj', 'h_t = W_hr·h̃ (proj)', 'linear', [[N, Hout]], [whole(c.whr)],
         `h_t = W_{hr}\\,\\tilde h_t,\\quad W_{hr} \\in \\mathbb{R}^{${n(s.proj)} \\times ${n(H)}}`,
-        `proj_size: h_t is projected from H = ${n(H)} down to ${n(s.proj)}.`))
+        `proj_size: h_t is projected from H = ${n(H)} down to ${n(s.proj)}. Goes to step t+1 and up.`))
       e('h', 'proj')
-      e('proj', 'h_out', 'state')
-    } else {
-      e('h', 'h_out', 'state')
     }
-    nodes.push(node('h_out', 'h_t', 'output', [[N, Hout]], [], 'h_t', 'Goes to step t+1 and up to the next layer / the output.'))
   } else {
     // GRU
     const ra = keras ? s.resetAfter : true
@@ -180,8 +174,8 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
       e('hh', 'split_h')
     }
     const kb = (k: 'r' | 'z' | 'n') => (kerasBias ? [slice(kerasBias, bcol(k), [H])] : [])
-    nodes.push(node('r', 'reset gate r · σ', 'gate', [[N, H]], kb('r'), `r = \\sigma(a_r + u_r${kerasBias ? ' + b_r' : ''})`, 'How much of h_{t-1} the candidate may use.'))
-    nodes.push(node('z', 'update gate z · σ', 'gate', [[N, H]], kb('z'), `z = \\sigma(a_z + u_z${kerasBias ? ' + b_z' : ''})`, 'How much of the old state to keep.'))
+    nodes.push(node('r', 'reset gate σ', 'gate', [[N, H]], kb('r'), `r = \\sigma(a_r + u_r${kerasBias ? ' + b_r' : ''})`, 'How much of h_{t-1} the candidate may use.'))
+    nodes.push(node('z', 'update gate σ', 'gate', [[N, H]], kb('z'), `z = \\sigma(a_z + u_z${kerasBias ? ' + b_z' : ''})`, 'How much of the old state to keep.'))
     for (const g of ['r', 'z']) {
       e('split_i', g)
       e('split_h', g)
@@ -190,7 +184,7 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
       nodes.push(node('rn', `r ⊙ u_${nm}`, 'elementwise', [[N, H]], [], `r \\odot u_${nm}`,
         'reset_after: the reset gate scales the recurrent part after the matrix product.'))
       e('r', 'rn'); e('split_h', 'rn')
-      nodes.push(node('n', `candidate ${nm} · tanh`, 'activation', [[N, H]], [], `${nm} = \\tanh(a_${nm} + r \\odot u_${nm})`, 'New content proposed for the hidden state.'))
+      nodes.push(node('n', 'candidate tanh', 'activation', [[N, H]], [], `${nm} = \\tanh(a_${nm} + r \\odot u_${nm})`, 'New content proposed for the hidden state.'))
       e('split_i', 'n'); e('rn', 'n')
     } else {
       nodes.push(node('rh', 'r ⊙ h_{t-1}', 'elementwise', [[N, H]], [], 'r \\odot h_{t-1}', 'reset_after=False: reset the state before the matrix product.'))
@@ -198,14 +192,12 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
       nodes.push(node('hu', '(r⊙h_{t-1})·U_h', 'linear', [[N, H]], [slice(c.whh, cols('n'), [H, H])],
         `(r \\odot h_{t-1})\\,U_h,\\quad U_h \\in \\mathbb{R}^{${n(H)} \\times ${n(H)}}`, 'The last H columns of the recurrent kernel.'))
       e('rh', 'hu')
-      nodes.push(node('n', 'candidate h · tanh', 'activation', [[N, H]], kb('n'), `\\tilde h = \\tanh(a_h + (r \\odot h_{t-1}) U_h${kerasBias ? ' + b_h' : ''})`, 'New content proposed for the hidden state.'))
+      nodes.push(node('n', 'candidate tanh', 'activation', [[N, H]], kb('n'), `\\tilde h = \\tanh(a_h + (r \\odot h_{t-1}) U_h${kerasBias ? ' + b_h' : ''})`, 'New content proposed for the hidden state.'))
       e('split_i', 'n'); e('hu', 'n')
     }
-    nodes.push(node('h', 'h_t = (1−z)⊙n + z⊙h_{t-1}', 'elementwise', [[N, H]], [], `h_t = (1 - z) \\odot ${ra ? nm : '\\tilde h'} + z \\odot h_{t-1}`,
-      'Interpolate between the old state and the candidate.'))
+    nodes.push(node('h', 'h_t = (1−z)⊙n + z⊙h', 'output', [[N, H]], [], `h_t = (1 - z) \\odot ${ra ? nm : '\\tilde h'} + z \\odot h_{t-1}`,
+      'Interpolate between the old state and the candidate. Goes to step t+1 and up to the next layer / the output.'))
     e('z', 'h'); e('n', 'h'); e('h_prev', 'h', 'state')
-    nodes.push(node('h_out', 'h_t', 'output', [[N, H]], [], 'h_t', 'Goes to step t+1 and up to the next layer / the output.'))
-    e('h', 'h_out', 'state')
   }
 
   const perDir = nodes.reduce((a, x) => a + total(x.params), 0)
