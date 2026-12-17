@@ -111,3 +111,13 @@ test('dark mode toggle', async ({ page }) => {
   await page.reload()
   await expect(html).toHaveClass(/dark/)
 })
+
+test('3D view: every layer keeps a visible label', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('presets-menu').click()
+  await page.getByTestId('preset-transformer-decoder').click()
+  await page.getByTestId('tab-3d').click()
+  const labels = page.locator('[data-testid^="label3d-"]')
+  await expect(labels).toHaveCount(4) // input + 3 layers
+  for (const l of await labels.all()) await expect(l).toBeVisible()
+})

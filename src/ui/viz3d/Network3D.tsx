@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { fmt, type RunResult } from '@/engine'
 import { computeLayout, shapeLabel, type Block, type BlockKind, type Layout } from './layout'
+import { placeLabels } from './labels'
 import { sketchArrow, sketchBoxEdges } from './sketch'
 
 export interface Network3DProps {
@@ -46,6 +47,8 @@ class Scene3D {
   readonly camera = new THREE.PerspectiveCamera(38, 1, 0.1, 500)
   readonly controls: OrbitControls
   readonly overlay: HTMLDivElement
+  private readonly leaderSvg: SVGSVGElement
+  private readonly leaders: SVGPathElement
   private content: THREE.Group | null = null
   private views: BlockView[] = []
   private bounds = new THREE.Box3()
@@ -74,6 +77,16 @@ class Scene3D {
     this.overlay = document.createElement('div')
     Object.assign(this.overlay.style, { position: 'absolute', inset: '0', overflow: 'hidden', pointerEvents: 'none' })
     host.appendChild(this.overlay)
+    // Leader lines for labels moved away from their block (outside `overlay`, which is cleared on rebuild).
+    this.leaderSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+    Object.assign(this.leaderSvg.style, { position: 'absolute', inset: '0', width: '100%', height: '100%', pointerEvents: 'none', overflow: 'visible' })
+    this.leaders = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    this.leaders.setAttribute('fill', 'none')
+    this.leaders.setAttribute('stroke-width', '1')
+    this.leaders.setAttribute('stroke-dasharray', '3 3')
+    this.leaders.setAttribute('opacity', '0.55')
+    this.leaderSvg.appendChild(this.leaders)
+    host.insertBefore(this.leaderSvg, this.overlay)
 
     this.controls = new OrbitControls(this.camera, canvas)
     this.controls.enableDamping = false // damping needs a continuous loop
@@ -144,8 +157,9 @@ class Scene3D {
     this.scene.add(group)
     this.content = group
 
+    // Extend below the ground: room for the (possibly staggered) labels.
     this.bounds.set(
-      new THREE.Vector3(layout.min[0], -1.2, layout.min[2]),
+      new THREE.Vector3(layout.min[0], -2.2, layout.min[2]),
       new THREE.Vector3(layout.max[0], layout.max[1], layout.max[2]),
     )
     if (fit) this.fitPending = true
@@ -155,6 +169,7 @@ class Scene3D {
 
   private makeLabel(block: Block, color: string): HTMLDivElement {
     const el = document.createElement('div')
+    el.dataset.testid = `label3d-${block.id}`
     Object.assign(el.style, {
       position: 'absolute',
       left: '0',
@@ -165,6 +180,10 @@ class Scene3D {
       color,
       willChange: 'transform',
       visibility: 'hidden',
+      // Paper-coloured backing keeps the text readable when it lies over a block or an arrow.
+      background: `color-mix(in srgb, ${THEMES[this.theme].bg} 82%, transparent)`,
+      padding: '1px 4px',
+      borderRadius: '4px',
     })
     const type = document.createElement('div')
     type.textContent = block.type
@@ -219,7 +238,7 @@ class Scene3D {
       v.strokeMat.color.set(selected ? t.accent : t.stroke)
       v.label.style.fontWeight = selected ? '700' : '400'
       v.label.style.color = selected ? t.accent : t.stroke
-      v.label.dataset.priority = selected ? '2' : hovered ? '1' : '0'
+      v.label.dataset.priority = selected ? '1' : '0' // hover never reshuffles labels
     }
   }
 
@@ -297,33 +316,45 @@ class Scene3D {
     this.updateLabels()
   }
 
-  /** Project labels to screen; drop the ones that would overlap (selected/hovered win). */
+  /** Project labels to screen and place them without overlap; none is ever hidden (selected/hovered win the best slot). */
   private updateLabels(): void {
     const p = new THREE.Vector3()
+    const project = (x: number, y: number, z: number) => {
+      p.set(x, y, z).project(this.camera)
+      return { x: (p.x * 0.5 + 0.5) * this.width, y: (-p.y * 0.5 + 0.5) * this.height, inFront: p.z < 1 && p.z > -1 }
+    }
     const items = this.views.map((v) => {
       const b = v.block
-      p.set(b.x, 0, b.z + b.d / 2).project(this.camera)
-      const visible = p.z < 1 && p.z > -1
+      const below = project(b.x, 0, b.z + b.d / 2)
+      // Topmost on-screen point of the box (its back top edge, seen from above).
+      const top = Math.min(project(b.x, b.y + b.h / 2, b.z + b.d / 2).y, project(b.x, b.y + b.h / 2, b.z - b.d / 2).y)
+      const above = { x: below.x, y: top }
       return {
-        v,
-        visible,
-        x: (p.x * 0.5 + 0.5) * this.width,
-        y: (-p.y * 0.5 + 0.5) * this.height + (b.marker ? 30 : 6),
+        visible: below.inFront,
+        below: { x: below.x, y: below.y + (b.marker ? 24 : 0) },
+        above: { x: above.x, y: above.y },
         w: v.label.offsetWidth,
         h: v.label.offsetHeight,
         prio: Number(v.label.dataset.priority ?? 0),
       }
     })
-    const placed: { l: number; r: number; t: number; b: number }[] = []
-    const order = [...items].sort((a, b) => b.prio - a.prio)
-    for (const it of order) {
-      const rect = { l: it.x - it.w / 2 - 3, r: it.x + it.w / 2 + 3, t: it.y, b: it.y + it.h }
-      const hit = placed.some((q) => rect.l < q.r && rect.r > q.l && rect.t < q.b && rect.b > q.t)
-      const show = it.visible && (it.prio > 0 || !hit)
-      if (show) placed.push(rect)
-      it.v.label.style.visibility = show ? 'visible' : 'hidden'
-      it.v.label.style.transform = `translate(${Math.round(it.x - it.w / 2)}px, ${Math.round(it.y)}px)`
-    }
+    const shown = items.filter((it) => it.visible)
+    const placements = placeLabels(shown)
+    const leaders: string[] = []
+    let k = 0
+    items.forEach((it, i) => {
+      const label = this.views[i].label
+      if (!it.visible) {
+        label.style.visibility = 'hidden'
+        return
+      }
+      const pl = placements[k++]
+      label.style.visibility = 'visible'
+      label.style.transform = `translate(${Math.round(pl.x)}px, ${Math.round(pl.y)}px)`
+      if (pl.leader) leaders.push(`M${pl.leader.from.x.toFixed(1)} ${pl.leader.from.y.toFixed(1)}L${pl.leader.to.x.toFixed(1)} ${pl.leader.to.y.toFixed(1)}`)
+    })
+    this.leaders.setAttribute('d', leaders.join(''))
+    this.leaders.setAttribute('stroke', THEMES[this.theme].stroke)
   }
 
   /* ---------- pointer interaction ---------- */
@@ -377,6 +408,7 @@ class Scene3D {
     this.renderer.forceContextLoss()
     canvas.remove()
     this.overlay.remove()
+    this.leaderSvg.remove()
   }
 }
 
