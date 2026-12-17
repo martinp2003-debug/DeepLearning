@@ -35,7 +35,7 @@ export interface Draft {
 export interface ErrorMap {
   input: Record<number, string>
   layers: Record<string, Record<string, string>>
-  /** Flat human-readable list (French). */
+  /** Flat human-readable list. */
   list: string[]
 }
 
@@ -93,7 +93,7 @@ export const draftKey = coreKey
 export function buildArchitecture(d: Draft): { arch: Architecture | null; errors: ErrorMap } {
   const errors = emptyErrors()
   const input: number[] = []
-  const names = inputLabels(d.input.length)
+  const names = inputLabels(d.input.length, d.layers[0]?.type)
   d.input.forEach((raw, i) => {
     const s = raw.trim()
     const v = Number(s)
@@ -122,11 +122,29 @@ export function buildArchitecture(d: Draft): { arch: Architecture | null; errors
   return { arch: { version: 1, name: d.name, framework: d.framework, input, layers }, errors }
 }
 
-export function inputLabels(n: number): string[] {
+/** Full names of the input dimension letters (shown as tooltips). */
+export const DIM_NAMES: Record<string, string> = {
+  N: 'batch size',
+  C: 'channels',
+  D: 'depth',
+  H: 'height',
+  W: 'width',
+  L: 'sequence length',
+  F: 'features',
+}
+
+/**
+ * Letters for the input dimensions, from the rank and the first layer:
+ * (N, L) token ids for an Embedding, (N, L, F) for recurrent/transformer inputs,
+ * channels-first (N, C, …) otherwise.
+ */
+export function inputLabels(n: number, firstLayerType?: string): string[] {
+  const def = firstLayerType ? getLayerDef(firstLayerType) : undefined
+  const sequence = def?.category === 'recurrent' || def?.category === 'transformer'
   const base: Record<number, string[]> = {
     1: ['N'],
-    2: ['N', 'F'],
-    3: ['N', 'C', 'L'],
+    2: def?.type === 'Embedding' ? ['N', 'L'] : ['N', 'F'],
+    3: sequence ? ['N', 'L', 'F'] : ['N', 'C', 'L'],
     4: ['N', 'C', 'H', 'W'],
     5: ['N', 'C', 'D', 'H', 'W'],
   }

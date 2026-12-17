@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type Dispatch, type KeyboardEvent } from 'react'
+import { Fragment, memo, useMemo, useState, type Dispatch, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, Copy, Plus, Search, X } from 'lucide-react'
 import { fmt, getLayerDef, listLayerDefs, parseParams, shapeStr, type Framework, type ParamValue, type LayerDef, type LayerResult } from '@/engine'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -23,21 +23,23 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
   const id = `param-${layerId}-${def.key}`
   const set = (v: string | boolean) => dispatch({ type: 'setParam', id: layerId, key: def.key, value: v })
   const label = (
-    <label htmlFor={id} className="mb-0.5 block truncate font-mono text-[10px] text-muted-foreground" title={def.label}>
-      {def.label}
+    <label htmlFor={id} className="mb-0.5 block text-[11px] leading-tight text-muted-foreground">
+      {breakable(def.label)}
     </label>
   )
   let control
   if (def.kind === 'bool') {
     control = (
-      <input
-        id={id}
-        data-testid={id}
-        type="checkbox"
-        className="size-4 accent-primary"
-        checked={value === true || value === 'true'}
-        onChange={(e) => set(e.target.checked)}
-      />
+      <span className="flex h-[1.625rem] items-center">
+        <input
+          id={id}
+          data-testid={id}
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={value === true || value === 'true'}
+          onChange={(e) => set(e.target.checked)}
+        />
+      </span>
     )
   } else if (def.kind === 'enum') {
     control = (
@@ -65,7 +67,7 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
     )
   }
   const wrap = (
-    <div className={`flex flex-col ${def.kind === 'enum' ? 'w-24' : 'w-[4.25rem]'}`}>
+    <div className="flex min-w-0 flex-col">
       {def.help ? (
         <Tooltip>
           <TooltipTrigger render={<span className="block" />}>{label}</TooltipTrigger>
@@ -79,6 +81,21 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
   )
   return wrap
 })
+
+/** Lets long kwarg names (dim_feedforward) wrap after an underscore instead of being cut. */
+function breakable(name: string) {
+  const parts = name.split('_')
+  return parts.map((p, i) => (
+    <Fragment key={i}>
+      {p}
+      {i < parts.length - 1 && (
+        <>
+          _<wbr />
+        </>
+      )}
+    </Fragment>
+  ))
+}
 
 /* ---------- one layer row ---------- */
 
@@ -123,10 +140,15 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, stal
       data-layer-type={layer.type}
       onKeyDown={onKeyDown}
       onFocusCapture={() => onSelect(layer.id)}
-      className={`sketch bg-card p-2 ${selected ? 'ring-2 ring-primary/50' : ''} ${res?.error && !stale ? 'border-destructive!' : ''}`}
+      className={`sketch p-2 ${selected ? 'ring-2 ring-primary/50' : ''} ${res?.error && !stale ? 'border-destructive!' : ''}`}
+      style={{ background: `color-mix(in oklab, ${cat.color} var(--tint), var(--card))` }}
     >
       <div className="flex items-center gap-1.5">
-        <span className="flex size-6 shrink-0 items-center justify-center rounded-[5px_7px_6px_8px] border-[1.5px] border-black/30 font-mono text-[11px] font-semibold tabular-nums text-[#1e1e1e]" style={{ background: cat.color }}>
+        <span
+          title={cat.label}
+          className="flex size-6 shrink-0 items-center justify-center rounded-[5px_7px_6px_8px] border-[1.5px] border-black/30 font-mono text-[11px] font-semibold tabular-nums text-[#1e1e1e]"
+          style={{ background: cat.color }}
+        >
           {index + 1}
         </span>
         <select
@@ -155,7 +177,7 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, stal
         </div>
       </div>
       {visibleDefs.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap items-end gap-x-2 gap-y-1.5">
+        <div className="mt-2 grid grid-cols-4 items-end gap-x-2 gap-y-2">
           {visibleDefs.map((p) => (
             <ParamField key={p.key} layerId={layer.id} def={p} value={layer.params[p.key]} error={errors?.[p.key]} dispatch={dispatch} />
           ))}
@@ -163,7 +185,8 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, stal
       )}
       <div
         data-testid={`layer-shape-${layer.id}`}
-        className={`mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 font-mono text-[11px] tabular-nums ${stale || !hasRes ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}
+        title={stale && hasRes ? 'Result of the last Calculate: press Calculate to update it' : undefined}
+        className={`mt-2 flex flex-wrap items-baseline justify-between gap-x-3 border-t border-dashed border-border pt-1.5 font-mono text-[11px] tabular-nums ${stale || !hasRes ? 'text-muted-foreground/60' : 'text-muted-foreground'}`}
       >
         {res?.error && !stale ? (
           <span className="text-destructive">{res.error}</span>
@@ -172,12 +195,11 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, stal
             <span>
               {shapeStr(res.input)} → <span className={stale ? '' : 'text-foreground'}>{shapeStr(res.output)}</span>
             </span>
-            <span>{fmt(res.trainable)} p.</span>
+            <span>{fmt(res.trainable)} params</span>
           </>
         ) : (
-          <span>{res ? '—' : 'not computed'}</span>
+          <span className="font-sans italic">{res ? '—' : 'New layer: press Calculate to see its shapes'}</span>
         )}
-        {stale && hasRes && <span className="w-full font-sans text-[10px] italic">not computed</span>}
       </div>
     </div>
   )
@@ -290,10 +312,17 @@ export function LayerList({ layers, errors, results, stale, framework, selectedI
   return (
     <section className="p-3" data-testid="layer-list">
       <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="font-hand text-base leading-none">Layers</h2>
-        <span className="text-[11px] text-muted-foreground">{layers.length} layer{layers.length > 1 ? 's' : ''} · Alt+↑/↓ to move</span>
+        <h2 className="font-hand text-[17px] leading-none">Layers</h2>
+        <span className="text-[11px] text-muted-foreground" data-testid="layer-count">
+          {layers.length} layer{layers.length === 1 ? '' : 's'}
+        </span>
       </div>
-      <div className="flex flex-col gap-1.5">
+      {layers.length === 0 && (
+        <p className="sketch border-dashed px-3 py-4 text-center text-muted-foreground shadow-none" data-testid="layers-empty">
+          No layers yet. Add one below, or start from an example in <strong className="font-medium text-foreground">Presets</strong>.
+        </p>
+      )}
+      <div className="flex flex-col gap-2">
         {layers.map((l, i) => (
           <LayerRow
             key={l.id}

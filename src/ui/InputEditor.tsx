@@ -1,21 +1,23 @@
 import { memo, type Dispatch } from 'react'
 import { Plus, X } from 'lucide-react'
 import { fmt } from '@/engine'
-import { inputLabels, type Action, type ErrorMap } from './draft'
+import { DIM_NAMES, inputLabels, type Action, type ErrorMap } from './draft'
 
 interface Props {
   input: string[]
+  /** Type of the first layer: picks sensible dimension letters ((N, L) for an Embedding…). */
+  firstLayerType?: string
   errors: ErrorMap['input']
   dispatch: Dispatch<Action>
 }
 
-export const InputEditor = memo(function InputEditor({ input, errors, dispatch }: Props) {
-  const labels = inputLabels(input.length)
+export const InputEditor = memo(function InputEditor({ input, firstLayerType, errors, dispatch }: Props) {
+  const labels = inputLabels(input.length, firstLayerType)
   const elems = input.reduce((acc, s) => acc * (Number.isInteger(Number(s)) && s.trim() !== '' ? Number(s) : NaN), 1)
   return (
     <section className="border-b-[1.5px] border-border p-3" data-testid="input-editor">
       <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="font-hand text-base leading-none">Input tensor</h2>
+        <h2 className="font-hand text-[17px] leading-none">Input tensor</h2>
         <span className="font-mono text-[11px] tabular-nums text-muted-foreground" data-testid="input-elements">
           {Number.isFinite(elems) ? `${fmt(elems)} elements` : '—'}
         </span>
@@ -24,9 +26,8 @@ export const InputEditor = memo(function InputEditor({ input, errors, dispatch }
         {input.map((v, i) => (
           // index key is correct here: dims are positional, not reorderable
           <div key={i} className="group relative flex flex-col">
-            <label htmlFor={`input-dim-${i}`} className="mb-0.5 text-[10px] font-medium text-muted-foreground">
+            <label htmlFor={`input-dim-${i}`} title={DIM_NAMES[labels[i]]} className="mb-0.5 font-mono text-[10.5px] font-semibold text-muted-foreground">
               {labels[i]}
-              {i === 0 && <span className="ml-0.5 opacity-60">(batch)</span>}
             </label>
             <input
               id={`input-dim-${i}`}
@@ -53,10 +54,19 @@ export const InputEditor = memo(function InputEditor({ input, errors, dispatch }
             )}
           </div>
         ))}
-        <button type="button" className="btn-ghost h-7 px-1.5" data-testid="input-dim-add" onClick={() => dispatch({ type: 'addDim' })} title="Add a dimension">
+        <button type="button" className="btn-ghost size-[1.625rem]" data-testid="input-dim-add" onClick={() => dispatch({ type: 'addDim' })} aria-label="Add a dimension" title="Add a dimension">
           <Plus className="size-3.5" />
         </button>
       </div>
+      <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="input-dims-legend">
+        {labels.map((l, i) => (
+          <span key={i}>
+            {i > 0 && ' · '}
+            <span className="font-mono font-semibold">{l}</span> {DIM_NAMES[l] ?? 'dimension'}
+          </span>
+        ))}
+        {labels.includes('C') && ', channels first'}
+      </p>
     </section>
   )
 })
