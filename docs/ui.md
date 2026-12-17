@@ -4,9 +4,9 @@
 
 ```
 ┌─ Topbar: app name · Presets · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
-├─ Summary strip: final shape · total params · model memory (MB + MiB) · activations · #layers · Precision ▾ · ● dirty ─┤
+├─ Summary strip: final shape · total params · model memory (MB + MiB) · activations · #layers · Precision ▾ ─┤
 ├──────── Left panel (≈ 420px, scroll) ────────┬──────────── Right panel ─────────────────────────┤
-│ Input tensor: N, C, H, W… (add/remove dims)  │ Tabs: [Table] [3D view]                          │
+│ Input tensor: N, C, H, W… (add/remove dims)  │ Tabs: [Table] [3D view]            ● out of date │
 │ Layer list:                                  │ Table: # · type · input · output · weights ·      │
 │   [#] [type ▾] [params inline…] [⧉ ↑ ↓ ✕]     │   biases · total · cumulative · activations       │
 │ + Add layer (searchable, grouped by category)│   row click → expandable KaTeX explanation        │
@@ -19,13 +19,19 @@
 2. Inputs are **uncontrolled-by-engine**: their value is the raw draft string. Never reformat
    while typing; empty fields are allowed while editing. Never steal focus, never move caret.
    Use stable React keys (layer `id`), never index keys.
-3. Last computed results stay visible until the next Calculate. An "Uncalculated changes"
-   indicator shows when draft ≠ committed.
+3. Last computed results stay visible until the next Calculate. A "Results are out of date" badge
+   shows in the results toolbar (fixed height: it never moves the page) when draft ≠ committed.
 4. Keyboard: Tab order follows visual order; Enter in a field does nothing destructive.
    `?` (outside a text field) opens the keyboard-shortcuts popover (`src/ui/Shortcuts.tsx`).
 5. Draft autosaved to `localStorage` (debounced, key `nn-dims:v1`).
 6. Light and dark mode (class `dark` on `<html>`, persisted).
-7. Fields with parse errors get a red outline after Calculate; the error lists them.
+7. After a failed Calculate, faulty fields get a red outline and their message on the layer card. A sticky
+   list links to each field and updates as fields are fixed (`listErrors()` in `draft.ts` derives it).
+   The first problem is scrolled into view; focus and caret never move.
+8. Adding or duplicating a layer focuses the first field of the new row, content selected. Deleting
+   focuses the neighbour. **Shift+Enter** in a layer field opens "Add a layer".
+9. Undo covers Clear, Reset and Delete, one level. Undoing after new edits keeps those edits behind
+   "Back to my edits". Undo of a deletion does not calculate.
 
 ## Visual direction — "Excalidraw-like, dev-tool dense"
 
@@ -41,6 +47,18 @@
 - Layer cards are tinted with their category colour (`--tint`); the table shows the type as a pastel chip (`--chip`).
 - Input dimension letters follow the rank and the first layer: (N, L) for an Embedding, (N, L, F) for
   recurrent/transformer inputs, (N, C, …) otherwise (`inputLabels()` in `src/ui/draft.ts`).
+
+## Helping a first-time student
+
+- **First visit:** `Intro.tsx` shows three steps until dismissed (`nn-dims:intro`), and only without a saved network.
+- **Add a layer** (`layerSearch.ts`, pure): matches are ordered by the rank of the current tensor (an image
+  gets Conv2d before Conv1d), an exact name always wins, Keras and lecture names work (`dense`, `fc`). ↑ ↓ choose, Enter adds.
+- **Help** (`glossary.ts`): one sentence per hyperparameter, on hovering its label. A unit test fails if one is missing.
+- **Explanation** (`explain.ts`): symbol legend, effect of the last change ("Since the previous Calculate"),
+  and why the other framework counts differently. The comparison figures are computed with the main run, on Calculate.
+- **Warnings** (`warnings.ts`): engine notes shown on the card and in the table. Linear on a (N, L, F) sequence is
+  not flagged; Linear on a feature map is.
+- **Import:** the dialog asks for the input shape; skipped lines stay listed next to the layers until dismissed.
 
 ## 3D view (`src/ui/viz3d/`, lazy-loaded)
 

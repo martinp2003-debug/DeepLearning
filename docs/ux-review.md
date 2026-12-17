@@ -15,6 +15,8 @@ exam soon. Journeys:
 **Severity.** *Blocker*: wrong answer, lost work, or the student is stuck. *Friction*: hesitation, hidden
 step, extra clicks. *Polish*: small roughness.
 
+**Status.** Every finding in the tables below is fixed. See *Not fixed* for what was left out and why.
+
 ## Blockers
 
 | # | Journey | What happened | Fix |
@@ -55,3 +57,18 @@ step, extra clicks. *Polish*: small roughness.
 | P1 | 8 | Outdated shapes on the cards have a contrast of 2.4:1 (light) and 3.0:1 (dark). | Full muted colour (≥ 4.5:1). |
 | P2 | 1 | Pooling layers use the convolution colour although the palette has a pooling green. | Pooling category in the UI. |
 | P3 | – | The browser requests a missing favicon (404 in the console). | Inline SVG icon. |
+
+## Not fixed
+
+| Journey | What remains | Why |
+|---|---|---|
+| 5 | `forward()` is not followed: a `pool` called twice, `F.relu` or `torch.flatten` are missing from the imported network. They are listed as skipped lines, except the second use of a module. | Needs a data-flow reader in `src/engine/io/pytorch.ts`: a feature, not a UI fix. Most course code is written this way, so it is the best next step. |
+| 5 | `nn.Linear(512, num_classes)` is skipped even when `num_classes=10` is a default argument. | Same parser work. |
+| 5 | When the code says `nn.Linear(28800, …)` but the computed size differs, only a collapsed note mentions the declared size. | Needs the declared sizes in the import result. Would catch most missing Flatten or pooling layers. |
+| 8 | Below about 1270 px the table scrolls sideways (Cumulative, Activations). | Dropping columns would hide figures that exercises ask for. |
+| 8 | No phone layout. | Outside the stated range (1024 px and up). |
+
+## Tests
+
+`tests/e2e/student.spec.ts` replays journeys 1, 2, 3, 5, 6, 7 and 8, plus undo. `layerSearch.test.ts`,
+`messages.test.ts` and `labels.test.ts` cover search order, message wording and labels.
