@@ -8,7 +8,7 @@
  * Cross-checked against real torch modules (see transformer.test.ts).
  * Torch's nn.TransformerEncoder/Decoder without final `norm` adds no params beyond the layers.
  */
-import { group, n, shapeTex } from '../tex'
+import { group, n, rankMismatch, sequenceHint, shapeTex } from '../tex'
 import { embeddingInternals, ffnInternals, mhaInternals, stackInternals } from './transformer-internals'
 import {
   DimensionError,
@@ -23,13 +23,13 @@ import {
 
 function requireRank3(type: string, input: Shape): void {
   if (input.length !== 3) {
-    throw new DimensionError(`${type} expects a rank-3 tensor (N, L, E), got rank ${input.length} ${JSON.stringify(input)}`)
+    throw new DimensionError(rankMismatch(type, '3', '(N, L, E)', input) + sequenceHint(input))
   }
 }
 
 function checkHeads(E: number, h: number): void {
   if (E % h !== 0) {
-    throw new DimensionError(`embed_dim E (${E}) must be divisible by num_heads (${h}) : E mod h = ${E % h}`)
+    throw new DimensionError(`The embedding size E = ${E} must be divisible by the number of heads h = ${h}, because each head gets d_k = E / h features. Change the number of heads, or the embedding size of the previous layer.`)
   }
 }
 
@@ -75,7 +75,7 @@ const embedding: LayerDef = {
   compute(input, p): ComputeResult {
     if (input.length !== 2) {
       throw new DimensionError(
-        `Embedding expects rank-2 indices (N, L), got rank ${input.length} ${JSON.stringify(input)}`,
+        rankMismatch('Embedding', '2', 'of token ids (N, L)', input) + ' It is usually the first layer.',
       )
     }
     const [N, L] = input

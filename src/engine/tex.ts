@@ -30,6 +30,18 @@ export function shapeStr(s: Shape | number[] | null): string {
   return s ? `(${s.join(', ')})` : '—'
 }
 
+/** "Conv1d expects a rank-3 tensor (N, C, L), but receives (16, 3, 128, 128) (rank 4)." */
+export function rankMismatch(type: string, rank: string, names: string, input: Shape): string {
+  return `${type} expects a rank-${rank} tensor ${names}, but receives ${shapeStr(input)} (rank ${input.length}).`
+}
+
+/** Way out of a rank error for layers that read sequences. */
+export function sequenceHint(input: Shape): string {
+  if (input.length === 2) return ' Token ids (N, L) need an Embedding layer first; after an RNN, turn return_sequences on.'
+  if (input.length === 4) return ' Use a Reshape layer to turn the image features into a sequence.'
+  return ''
+}
+
 /** Product of numbers in TeX: [3,64,7,7] -> "3 \times 64 \times 7 \times 7". */
 export function prodTex(xs: number[]): string {
   return xs.length === 0 ? '1' : xs.map(n).join(' \\times ')

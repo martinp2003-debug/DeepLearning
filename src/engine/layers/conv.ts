@@ -6,7 +6,7 @@
  *   weight: (C_out, C_in / groups, *kernel), bias: (C_out)
  * Keras Conv2D counts the same parameters (kernel_h·kernel_w·C_in/groups·filters + filters).
  */
-import { expand, group, n, prodTex, product, shapeTex } from '../tex'
+import { expand, group, n, prodTex, product, rankMismatch, shapeTex } from '../tex'
 import {
   DimensionError,
   type ComputeResult,
@@ -35,6 +35,33 @@ export function convParams(): ParamDef[] {
   ]
 }
 
+/** Way out of a rank error: the sibling layer that fits this tensor (Conv1d → Conv2d), or where to put this one. */
+export function rankHint(type: string, dims: number, input: Shape): string {
+  const fit = input.length - 2
+  const family = type.replace(/\dd$/, '')
+  if (fit >= 1 && fit <= 3 && fit !== dims && family !== 'ConvTranspose') return ` Use ${family}${fit}d for this shape.`
+  if (input.length === 2) return ` The channel and spatial dimensions are gone: place it before Flatten, or add a Reshape.`
+  return ''
+}
+
+/** The window does not fit in the padded input, so there is no output position at all. */
+export function windowTooLarge(dim: string, what: 'kernel' | 'window', len: number, k: number, p: number, d: number): string {
+  const span = d * (k - 1) + 1
+  const spanTxt = d > 1 ? `covers ${span} (kernel_size ${k}, dilation ${d})` : `is ${k}`
+  const lenTxt = p > 0 ? `${len} + 2·${p} = ${len + 2 * p}` : String(len)
+  return `The ${what} does not fit: along ${dim} it ${spanTxt}, but the input is only ${lenTxt}. Reduce kernel_size${d > 1 ? ' or dilation' : ''}, or increase padding.`
+}
+
+/** Actionable message for `groups`, listing the values that work (few enough to read). */
+export function checkGroups(Cin: number, Cout: number, g: number): void {
+  const bad = Cin % g !== 0 ? (['in_channels', Cin] as const) : Cout % g !== 0 ? (['out_channels', Cout] as const) : null
+  if (!bad) return
+  const ok: number[] = []
+  for (let d = 1; d <= Math.min(Cin, Cout) && ok.length < 8; d++) if (Cin % d === 0 && Cout % d === 0) ok.push(d)
+  const list = ok.length === 1 ? 'groups = 1' : `groups = ${ok.join(', ')}${ok.length === 8 ? '…' : ''}`
+  throw new DimensionError(`groups = ${g} must divide ${bad[0]} = ${bad[1]}. Values that work here: ${list}.`)
+}
+
 /** Output length of one spatial dim for a convolution / pooling window. */
 export function convOutLen(len: number, k: number, s: number, p: number, d: number, ceil = false): number {
   const num = len + 2 * p - d * (k - 1) - 1
@@ -52,7 +79,7 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
     compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
       if (input.length !== dims + 2) {
         throw new DimensionError(
-          `${type} expects a rank-${dims + 2} tensor (N, C, ${spatialNames(dims).join(', ')}), got rank ${input.length} ${JSON.stringify(input)}`,
+          rankMismatch(type, String(dims + 2), `(N, C, ${spatialNames(dims).join(', ')})`, input) + rankHint(type, dims, input),
         )
       }
       const [N, Cin, ...spatial] = input
@@ -62,15 +89,14 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
       const s = expand(p.stride, dims, 'stride')
       const pad = expand(p.padding, dims, 'padding')
       const dil = expand(p.dilation, dims, 'dilation')
-      if (Cin % g !== 0) throw new DimensionError(`in_channels (${Cin}) must be divisible by groups (${g})`)
-      if (Cout % g !== 0) throw new DimensionError(`out_channels (${Cout}) must be divisible by groups (${g})`)
+      checkGroups(Cin, Cout, g)
 
       const names = spatialNames(dims)
       const out = spatial.map((len, i) => convOutLen(len, k[i], s[i], pad[i], dil[i]))
       out.forEach((o, i) => {
         if (o < 1) {
           throw new DimensionError(
-            `${names[i]} output = ${o} < 1: effective kernel ${dil[i] * (k[i] - 1) + 1} is larger than padded input ${spatial[i] + 2 * pad[i]}`,
+            windowTooLarge(names[i], 'kernel', spatial[i], k[i], pad[i], dil[i]),
           )
         }
       })
@@ -151,7 +177,7 @@ const convTranspose2d: LayerDef = {
   compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
     if (input.length !== 4) {
       throw new DimensionError(
-        `ConvTranspose2d expects a rank-4 tensor (N, C, H, W), got rank ${input.length} ${JSON.stringify(input)}`,
+        rankMismatch('ConvTranspose2d', '4', '(N, C, H, W)', input) + rankHint('ConvTranspose2d', 2, input),
       )
     }
     const [N, Cin, ...spatial] = input
@@ -162,8 +188,7 @@ const convTranspose2d: LayerDef = {
     const pad = expand(p.padding, 2, 'padding')
     const dil = expand(p.dilation, 2, 'dilation')
     const op = expand(p.output_padding, 2, 'output_padding')
-    if (Cin % g !== 0) throw new DimensionError(`in_channels (${Cin}) must be divisible by groups (${g})`)
-    if (Cout % g !== 0) throw new DimensionError(`out_channels (${Cout}) must be divisible by groups (${g})`)
+    checkGroups(Cin, Cout, g)
     const names = spatialNames(2)
     op.forEach((o, i) => {
       if (o >= Math.max(s[i], dil[i])) {

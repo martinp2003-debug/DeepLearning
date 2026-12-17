@@ -12,7 +12,7 @@
  * Gates G: RNN 1, LSTM 4, GRU 3.
  * Cross-checked against real torch modules (see recurrent.test.ts).
  */
-import { fmt, group, n, shapeTex } from '../tex'
+import { fmt, group, n, rankMismatch, sequenceHint, shapeTex } from '../tex'
 import { recurrentInternals, type CellParams } from './recurrent-internals'
 import {
   DimensionError,
@@ -79,7 +79,7 @@ function makeRecurrent(kind: Kind): LayerDef {
     params: baseParams(kind),
     compute(input: Shape, p: Record<string, ParamValue>, ctx: ComputeContext): ComputeResult {
       if (input.length !== 3) {
-        throw new DimensionError(`${kind} expects a rank-3 tensor (N, L, F), got rank ${input.length} ${JSON.stringify(input)}`)
+        throw new DimensionError(rankMismatch(kind, '3', '(N, L, F)', input) + sequenceHint(input))
       }
       const [N, L, F] = input
       const H = p.hidden_size as number
