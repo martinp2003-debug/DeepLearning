@@ -18,13 +18,16 @@ src/
     run.ts                runArchitecture(): shape propagation + param totals
     memory.ts             dtypes, bytes, MB (10^6) vs MiB (2^20)
     tex.ts                KaTeX string helpers (n(), shapeTex(), prodTex(), expand())
+    internals.ts          helpers for the "inside view" model (whole(), slice(), param totals)
     layers/
       index.ts            registerBuiltinLayers()
       conv.ts             Conv1d/2d/3d (REFERENCE IMPLEMENTATION), ConvTranspose2d
       pooling.ts          Max/Avg pool 1d/2d/3d, AdaptiveAvgPool 1d/2d/3d
       classic.ts          Linear, Flatten, Reshape, Dropout, activations, BatchNorm, LayerNorm
       recurrent.ts        RNN, LSTM, GRU
+      recurrent-internals.ts   inside view of RNN/LSTM/GRU (cell graph per layer + unrolled metadata)
       transformer.ts      Embedding, MultiheadAttention, TransformerEncoder/Decoder, FeedForward
+      transformer-internals.ts inside view of attention, FFN, encoder/decoder layers, Embedding
       *.test.ts           Vitest, colocated
     io/
       json.ts             import/export Architecture as JSON
@@ -34,6 +37,7 @@ src/
   components/ui/          shadcn components (generated, edit sparingly)
   ui/                     React application
     viz3d/                Three.js view (lazy-loaded)
+    inside/               "Inside" dialog: SVG flow diagrams of a layer's internals (layout.ts is pure)
   App.tsx, main.tsx, index.css
 scripts/torch_ref.py      generates tests/fixtures/torch.json from real PyTorch models
 tests/
@@ -78,6 +82,38 @@ Rules:
 5. Add colocated Vitest tests, citing the PyTorch/Keras doc formula in a comment.
 
 The UI builds forms from `ParamDef`s, so no UI change is needed.
+
+## Internals: the inside view of a composite layer
+
+`compute()` may return `internals?: Internals` (types in `types.ts`); `runArchitecture` copies it to
+`LayerResult.internals`. The UI shows it in the "Inside" dialog. Simple layers return nothing.
+
+```
+Internals
+├─ graphs: InternalGraph[]        several = alternatives the UI lets you pick (one per stacked RNN layer)
+│   ├─ nodes: InternalNode[]      id, label, kind, shapes (batch included), formula (KaTeX), note,
+│   │                             params: InternalParam[] (tensor name, optional slice, shape, count),
+│   │                             heads? (drawn as stacked slices), detail? (a sub-graph: kind 'block')
+│   ├─ edges: {from, to, kind?: 'data' | 'residual' | 'state'}
+│   ├─ repeat, repeatLabel        identical copies with their own weights (× D directions, × N layers)
+│   ├─ facts?                     numeric call-outs, e.g. d_k = E / h = 32
+│   └─ attention?                 score matrix (N, h, L, S) and its element count (bytes = UI concern)
+└─ unrolled?: UnrolledRecurrent   RNNs: per layer I_l, per direction tensors and totals, output formula
+```
+
+**Invariant (tested in `internals.test.ts`):** every parameter of the layer is owned by exactly one
+node of one graph copy. `internalsParamTotal(i)` = Σ graphs `repeat` × Σ nodes (own params + the
+detail graph) = the layer's `trainable + nonTrainable`, and the slices of each tensor add up to its
+`ParamGroup`. Param names are those of the first copy (`weight_ih_l0`, `layers.0.self_attn.…`).
+
+To add internals to a layer:
+1. Build the `ParamGroup`s as usual, then describe the computation as nodes in data-flow order:
+   inputs (`input`/`state`), operations, outputs. Give each node its output shape(s) and a one-line
+   KaTeX formula; attach params with `whole(group)` or `slice(group, '[0:E, :]', [E, E])`.
+2. Wrap a self-contained part (attention, FFN) in a `block` node whose `detail` is its own graph.
+3. Use `repeat` instead of duplicating identical copies; use one graph per copy only when shapes
+   differ (stacked RNN layers: `I_0 = F`, `I_l = D·H_out`).
+4. Add the layer to the cases in `internals.test.ts`. The UI needs no change.
 
 ## Validation against PyTorch
 

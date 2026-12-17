@@ -59,3 +59,30 @@ category, sketchy edges (rough outlines on paper), labels with the shape. Orbit 
 click selects the layer (syncs the table). Labels are never hidden: colliding ones are
 staggered below the network with a dashed leader line (`viz3d/labels.ts`, pure and unit-tested). Imported with `React.lazy` so Three.js is only
 loaded when the tab opens.
+
+## Inside view (`src/ui/inside/`)
+
+A large dialog that shows what happens inside a composite layer (`LayerResult.internals`: RNN, LSTM,
+GRU, attention, FFN, Transformer encoder/decoder, Embedding). It reads the last committed
+`RunResult`: opening it never computes.
+
+- **Open:** the dashed "Inside ↗" chip in the table row, "Look inside this layer" in the expanded
+  explanation, or in the 3D view the "Open inside view" button for the selected block (or double-click
+  the block). **Esc** or ✕ closes it. Focus starts on the dialog, not on a node.
+- **Diagram** (`GraphDiagram.tsx`): hand-drawn SVG, boxes filled by node kind (`kinds.ts`, mixed into
+  the card colour with `--inside-fill`, so light and dark both work), label in the handwritten font
+  with subscripts (`h_{t-1}`, `W_ih`; `text.ts`), output shape in monospace, `θ` = parameters owned.
+  Attention-head tensors are drawn as stacked slices. Dashed grey = value from/to another time step,
+  dashed orange = residual. Hover/click/focus a box → right panel: formula (KaTeX), note, owned
+  tensors (with slices such as `in_proj_weight[0:256, :]`). `block` boxes ("open ↗") open their own
+  diagram with double-click or Enter; a breadcrumb and "← Back" return.
+- **Layout** (`layout.ts`, pure, unit-tested): layered DAG layout; sources sit next to their first
+  consumer; long chains wrap into bands cut where only one edge crosses; `bestLayout` keeps whichever of
+  left→right, top→bottom or wrapped (2–3 bands) shows the graph largest in the dialog (zoom 50–150 %,
+  scroll beyond).
+- **RNN family:** "One cell | Unrolled" toggle; stacked layers have a "Layer l" picker (`I_l` differs).
+  Unrolled (`UnrolledDiagram.tsx`): time steps as columns (1, 2, 3, …, L), layers × directions as rows,
+  forward/backward rows staggered so vertical arrows never cross a cell, `⊕ concat (N, 2·H)` between
+  bidirectional layers, and the output (every step, or `[→h_L ; ←h_1]`).
+- **Attention:** facts row with `d_k = E / h` and the score matrix `(N, h, L, S)`: elements and bytes in
+  the selected precision.
