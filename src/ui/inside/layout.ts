@@ -315,13 +315,13 @@ function crosses(p0: Pt, p1: Pt, n: RBox): boolean {
 }
 
 /** Fit scale of a layout in a w×h box (clamped), used to pick LR or TB. */
-export function fitScale(l: { width: number; height: number }, w: number, h: number, min = 0.5, max = 1.25): number {
+export function fitScale(l: { width: number; height: number }, w: number, h: number, min = 0.5, max = 1.5): number {
   return Math.max(min, Math.min(max, w / l.width, h / l.height))
 }
 
 /** The orientation that shows the graph biggest in a w×h box (LR on ties). */
 export function bestLayout(g: InternalGraph, w: number, h: number): GraphLayout {
-  const fit = (l: GraphLayout) => Math.min(w / l.width, h / l.height, 1.25)
+  const fit = (l: GraphLayout) => Math.min(w / l.width, h / l.height, 1.5)
   // Candidates in order of preference; a later one must be clearly (8 %) bigger to win.
   const candidates = [layoutGraph(g, 'LR'), layoutGraph(g, 'TB'), layoutGraph(g, 'LR', 2), layoutGraph(g, 'LR', 3)]
   let best = candidates[0]
