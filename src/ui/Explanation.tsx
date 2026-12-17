@@ -1,5 +1,7 @@
 import { memo } from 'react'
-import { fmt, shapeStr, type ExplainStep, type LayerResult } from '@/engine'
+import { fmt, shapeStr, type ExplainStep, type Framework, type LayerResult } from '@/engine'
+import type { LayerFigures } from './draft'
+import { changeNote, frameworkNote, symbolsFor } from './explain'
 import { Tex } from './Tex'
 
 /** A substitution may already end with a relation (e.g. `(16, 64) \to`): do not add "=" after it. */
@@ -31,9 +33,43 @@ function StepMath({ step }: { step: ExplainStep }) {
   )
 }
 
-export const Explanation = memo(function Explanation({ res, onOpenInside }: { res: LayerResult; onOpenInside?: (id: string) => void }) {
+/** Prose with its figures in the number font, so grouped digits (197 632) read as one number. */
+function MonoNumbers({ text }: { text: string }) {
   return (
-    <div className="max-w-[60rem] space-y-3 px-4 py-3" data-testid={`explain-${res.id}`}>
+    <>
+      {text.split(/(\d+(?:\s\d{3})*)/).map((t, i) =>
+        i % 2 ? (
+          <span key={i} className="font-mono text-[12px] tabular-nums">
+            {t}
+          </span>
+        ) : (
+          t
+        ),
+      )}
+    </>
+  )
+}
+
+interface Props {
+  res: LayerResult
+  previous?: LayerFigures
+  other?: LayerFigures
+  framework: Framework
+  onOpenInside?: (id: string) => void
+}
+
+export const Explanation = memo(function Explanation({ res, previous, other, framework, onOpenInside }: Props) {
+  const change = changeNote(res, previous)
+  const versus = frameworkNote(res, other, framework)
+  const symbols = res.explain.length > 0 ? symbolsFor(res.type) : []
+  if (!res.error && res.input === null)
+    return (
+      <p className="px-4 py-3 text-muted-foreground" data-testid={`explain-${res.id}`}>
+        Nothing to explain yet: an earlier layer has an error.
+      </p>
+    )
+  return (
+    <div className="sticky left-0 w-[min(60rem,100cqw)] space-y-3 px-4 py-3" data-testid={`explain-${res.id}`}>
       <p className="font-mono text-[12px] tabular-nums">
         <span className="text-muted-foreground">in</span> {shapeStr(res.input)} <span className="mx-1 text-muted-foreground">→</span>
         <span className="text-muted-foreground">out</span> <strong>{shapeStr(res.output)}</strong>
@@ -43,6 +79,16 @@ export const Explanation = memo(function Explanation({ res, onOpenInside }: { re
           </button>
         )}
       </p>
+      {change && (
+        <p data-testid={`explain-change-${res.id}`}>
+          <span className="font-medium">Since the previous Calculate:</span> <span className="font-mono text-[12px] tabular-nums">{change}</span>
+        </p>
+      )}
+      {versus && (
+        <p className="max-w-[46rem]" data-testid={`explain-framework-${res.id}`}>
+          <span className="font-medium">PyTorch vs Keras:</span> <MonoNumbers text={versus} />
+        </p>
+      )}
       {res.error && <p className="text-destructive">{res.error}</p>}
       {res.warnings.map((w, i) => (
         <p key={i} className="text-amber-700 dark:text-amber-300">
@@ -52,7 +98,7 @@ export const Explanation = memo(function Explanation({ res, onOpenInside }: { re
       {res.explain.map((sec) => (
         <section key={sec.title}>
           <h4 className="mb-1.5 font-hand text-[16px] leading-none">{sec.title}</h4>
-          <dl className="grid grid-cols-[minmax(9rem,15rem)_minmax(0,1fr)] gap-x-4 gap-y-1.5">
+          <dl className="grid grid-cols-[minmax(6rem,15rem)_minmax(0,3fr)] gap-x-4 gap-y-1.5">
             {sec.steps.map((st, i) => (
               <div key={i} className="contents">
                 <dt className="pt-0.5 text-[12px] leading-snug text-muted-foreground">{TEX_LABEL.test(st.label) ? <Tex tex={st.label} /> : st.label}</dt>
@@ -64,6 +110,15 @@ export const Explanation = memo(function Explanation({ res, onOpenInside }: { re
           </dl>
         </section>
       ))}
+      {symbols.length > 0 && (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground" data-testid={`explain-symbols-${res.id}`}>
+          {symbols.map(([tex, meaning]) => (
+            <span key={tex}>
+              <Tex tex={tex} /> = {meaning}
+            </span>
+          ))}
+        </p>
+      )}
       {res.params.length > 0 && (
         <section>
           <h4 className="mb-1.5 font-hand text-[16px] leading-none">Parameter tensors</h4>

@@ -9,7 +9,7 @@ import { ResultsTable } from '@/ui/ResultsTable'
 import { SummaryStrip } from '@/ui/SummaryStrip'
 import { Topbar } from '@/ui/Topbar'
 import { ImportJsonDialog, ImportPyTorchDialog } from '@/ui/dialogs'
-import { buildArchitecture, draftFromArchitecture, draftKey, initState, reducer, saveState } from '@/ui/draft'
+import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErrors, reducer, saveState } from '@/ui/draft'
 import { useTheme } from '@/ui/theme'
 import { InsideView } from '@/ui/inside/InsideView'
 
@@ -55,10 +55,30 @@ export default function App() {
   // Reads the last committed result: the inside view never triggers a computation.
   const insideLayer = (insideId && results.get(insideId)) || null
 
+  const fieldErrors = useMemo(() => listErrors(state.draft, state.errors), [state.draft, state.errors])
+
+  const goToField = (fieldId: string) => {
+    const el = document.getElementById(fieldId)
+    el?.focus()
+    if (el instanceof HTMLInputElement) el.select()
+    el?.closest('[data-layer-type]')?.scrollIntoView({ block: 'center' })
+  }
+  const goToLayer = (id: string) => {
+    setSelectedId(id)
+    document.querySelector(`[data-testid="layer-row-${id}"]`)?.scrollIntoView({ block: 'center' })
+  }
+  // After an explicit Calculate, bring the first problem into view. Focus and caret stay where they are.
+  useEffect(() => {
+    if (state.attempt === 0) return
+    const failed = state.committed?.result.errors[0]?.id
+    const target = fieldErrors[0] ? document.getElementById(fieldErrors[0].fieldId) : failed ? document.querySelector(`[data-testid="layer-row-${failed}"]`) : null
+    target?.scrollIntoView({ block: 'center' })
+  }, [state.attempt]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const currentArchitecture = () => {
     const { arch, errors } = buildArchitecture(state.draft)
     if (!arch) {
-      flash('Cannot export: ' + errors.list[0])
+      flash('Cannot export: ' + listErrors(state.draft, errors)[0].message)
       return null
     }
     return arch
@@ -109,15 +129,21 @@ export default function App() {
             }
           }}
         />
-        <SummaryStrip result={result} dtype={state.dtype} dirty={dirty} onDtype={(dtype) => dispatch({ type: 'setDtype', dtype })} />
+        <SummaryStrip result={result} dtype={state.dtype} onGoToLayer={goToLayer} onDtype={(dtype) => dispatch({ type: 'setDtype', dtype })} />
         <div className="grid min-h-0 flex-1 grid-cols-[clamp(380px,30vw,460px)_minmax(0,1fr)]">
           <aside className="min-h-0 overflow-y-auto border-r-[1.5px] border-border bg-background" data-testid="left-panel">
-            {state.errors.list.length > 0 && (
-              <div role="alert" data-testid="parse-errors" className="m-3 mb-0 rounded-[6px_8px_7px_9px] border-[1.5px] border-destructive bg-destructive/10 p-2 text-destructive">
-                <p className="font-medium">Cannot calculate: fix the fields outlined in red.</p>
-                <ul className="list-disc pl-4">
-                  {state.errors.list.map((e, i) => (
-                    <li key={i}>{e}</li>
+            {fieldErrors.length > 0 && (
+              <div role="alert" data-testid="parse-errors" className="sticky top-0 z-20 border-b-[1.5px] border-destructive bg-[color-mix(in_oklab,var(--destructive)_10%,var(--background))] px-3 py-2 text-destructive">
+                <p className="font-medium">
+                  Cannot calculate: {fieldErrors.length === 1 ? 'one field needs' : `${fieldErrors.length} fields need`} fixing. The table still shows the previous results.
+                </p>
+                <ul className="mt-0.5 max-h-28 overflow-y-auto">
+                  {fieldErrors.map((e) => (
+                    <li key={e.fieldId}>
+                      <button type="button" className="text-left underline decoration-dotted underline-offset-2 hover:decoration-solid" data-testid={`error-link-${e.fieldId}`} onClick={() => goToField(e.fieldId)}>
+                        {e.message}
+                      </button>
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -132,7 +158,8 @@ export default function App() {
               selectedId={selectedId}
               dispatch={dispatch}
               onSelect={setSelectedId}
-              canUndo={!!state.undo}
+              undo={state.undo}
+              inputRank={state.draft.input.length}
             />
           </aside>
           <main className="flex min-h-0 min-w-0 flex-col">
@@ -142,14 +169,19 @@ export default function App() {
                   <TabsTrigger value="table" data-testid="tab-table" className="px-3 font-hand text-[15px] font-normal">Table</TabsTrigger>
                   <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
                 </TabsList>
-                <p className="text-[12px] text-muted-foreground" data-testid="results-hint">
+                <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground" data-testid="results-hint">
                   {tab === 'table'
-                    ? 'Click a row to see how its shape and parameters are derived.'
+                    ? 'Click a row to see the formulas behind its shape and parameters.'
                     : 'Drag to orbit · scroll to zoom · click a block to select its layer.'}
                 </p>
+                {dirty && (
+                  <span data-testid="dirty-indicator" role="status" className="flex shrink-0 items-center gap-1.5 rounded-[6px_8px_7px_9px] border-[1.5px] border-amber-500/70 bg-amber-300/20 px-2 py-0.5 text-[12px] text-amber-900 dark:text-amber-200">
+                    <span className="size-2 rounded-full bg-amber-500" /> Results are out of date: press Calculate
+                  </span>
+                )}
               </div>
-              <TabsContent value="table" className="min-h-0 overflow-auto">
-                <ResultsTable result={result} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+              <TabsContent value="table" className="results-panel min-h-0 overflow-auto">
+                <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
               </TabsContent>
               <TabsContent value="3d" className="min-h-0 overflow-hidden">
                 {result && (

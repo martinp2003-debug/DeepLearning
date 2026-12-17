@@ -5,7 +5,8 @@ import { num } from './format'
 interface Props {
   result: RunResult | null
   dtype: DType
-  dirty: boolean
+  /** Select and show the layer that stopped the calculation. */
+  onGoToLayer: (id: string) => void
   onDtype: (dtype: DType) => void
 }
 
@@ -22,7 +23,9 @@ function Stat({ label, testid, children }: { label: string; testid?: string; chi
   )
 }
 
-export function SummaryStrip({ result, dtype, dirty, onDtype }: Props) {
+export function SummaryStrip({ result, dtype, onGoToLayer, onDtype }: Props) {
+  const failure = result?.errors[0]
+  const partial = failure ? ' (partial)' : ''
   const params = result ? result.totalTrainable + result.totalNonTrainable : 0
   const act = result ? result.totalActivationElements + result.inputElements : 0
   const modelBytes = bytesFor(params, dtype)
@@ -33,11 +36,19 @@ export function SummaryStrip({ result, dtype, dirty, onDtype }: Props) {
       <div className="flex min-w-0 flex-col">
         <span className={LABEL}>Output shape</span>
         <span className="truncate font-mono text-[15px] font-semibold tabular-nums" data-testid="summary-output-shape">
-          {result ? shapeStr(result.output) : '—'}
+          {failure && failure.index >= 0 ? (
+            <button type="button" className="font-sans text-[13px] font-medium text-destructive underline decoration-dotted underline-offset-2" data-testid="summary-error" onClick={() => onGoToLayer(failure.id)}>
+              Stopped at layer {failure.index + 1}
+            </button>
+          ) : result ? (
+            shapeStr(result.output)
+          ) : (
+            '—'
+          )}
         </span>
       </div>
       <div className="flex flex-col">
-        <span className={LABEL}>Trainable params</span>
+        <span className={LABEL}>Trainable params{partial}</span>
         <span className="font-mono text-[15px] font-semibold tabular-nums" data-testid="summary-total-params">
           {result ? fmt(result.totalTrainable) : '—'}
           {result && result.totalNonTrainable > 0 && (
@@ -49,7 +60,7 @@ export function SummaryStrip({ result, dtype, dirty, onDtype }: Props) {
       </div>
       <Tooltip>
         <TooltipTrigger render={<div className="cursor-help underline decoration-border decoration-dotted underline-offset-4" data-testid="summary-memory-wrap" />}>
-          <Stat label={`Model memory (${DTYPE_LABEL[dtype]})`} testid="summary-model-memory">
+          <Stat label={`Model memory (${DTYPE_LABEL[dtype]})${partial}`} testid="summary-model-memory">
             {result ? both(modelBytes) : '—'}
           </Stat>
         </TooltipTrigger>
@@ -100,13 +111,6 @@ export function SummaryStrip({ result, dtype, dirty, onDtype }: Props) {
           ))}
         </select>
       </label>
-      <div className="ml-auto flex items-center">
-        {dirty && (
-          <span data-testid="dirty-indicator" role="status" className="flex items-center gap-1.5 rounded-[6px_8px_7px_9px] border-[1.5px] border-amber-500/70 bg-amber-300/20 px-2 py-0.5 text-[12px] text-amber-900 dark:text-amber-200">
-            <span className="size-2 rounded-full bg-amber-500" /> Not calculated yet: showing the last results
-          </span>
-        )}
-      </div>
     </div>
   )
 }
