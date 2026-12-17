@@ -13,7 +13,7 @@ export function runArchitecture(arch: Architecture): RunResult {
   const layers: LayerResult[] = []
   const errors: RunResult['errors'] = []
   let current: number[] | null = validateInput(arch.input) ? [...arch.input] : null
-  if (!current) errors.push({ index: -1, id: 'input', message: 'Entrée invalide : dimensions entières ≥ 1 attendues' })
+  if (!current) errors.push({ index: -1, id: 'input', message: 'Invalid input: integer dimensions ≥ 1 expected' })
 
   let cumulative = 0
   let totals = { trainable: 0, nonTrainable: 0, weights: 0, biases: 0, act: 0 }
@@ -38,7 +38,7 @@ export function runArchitecture(arch: Architecture): RunResult {
     }
     const def = getLayerDef(layer.type)
     if (!def) {
-      base.error = `Type de couche inconnu : ${layer.type}`
+      base.error = `Unknown layer type: ${layer.type}`
     } else if (current) {
       const { params, errors: perr } = parseParams(def, layer.params)
       const firstErr = Object.values(perr)[0]
@@ -48,7 +48,7 @@ export function runArchitecture(arch: Architecture): RunResult {
         try {
           const r = def.compute(current, params, ctx)
           if (r.output.some((d) => !Number.isInteger(d) || d < 1)) {
-            throw new DimensionError(`Dimension de sortie invalide ${JSON.stringify(r.output)}`)
+            throw new DimensionError(`Invalid output dimension ${JSON.stringify(r.output)}`)
           }
           const trainable = r.params.filter((g) => g.trainable)
           base.output = r.output

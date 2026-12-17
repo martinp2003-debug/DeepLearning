@@ -49,7 +49,7 @@ export function expand(v: number | number[] | unknown, dims: number, key: string
   if (Array.isArray(v)) {
     if (v.length === 1) return Array(dims).fill(v[0])
     if (v.length === dims) return v as number[]
-    throw new Error(`${key}: attendu 1 ou ${dims} valeurs, reçu ${v.length}`)
+    throw new Error(`${key}: expected 1 or ${dims} values, got ${v.length}`)
   }
-  throw new Error(`${key}: valeur invalide`)
+  throw new Error(`${key}: invalid value`)
 }

@@ -47,12 +47,12 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
     type,
     label: `Conv${dims}D`,
     category: 'conv',
-    description: `Convolution ${dims}D. Entrée (N, C_in, ${spatialNames(dims).join(', ')}).`,
+    description: `${dims}D convolution. Input (N, C_in, ${spatialNames(dims).join(', ')}).`,
     params: convParams(),
     compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
       if (input.length !== dims + 2) {
         throw new DimensionError(
-          `${type} attend un tenseur de rang ${dims + 2} (N, C, ${spatialNames(dims).join(', ')}), reçu rang ${input.length} ${JSON.stringify(input)}`,
+          `${type} expects a rank-${dims + 2} tensor (N, C, ${spatialNames(dims).join(', ')}), got rank ${input.length} ${JSON.stringify(input)}`,
         )
       }
       const [N, Cin, ...spatial] = input
@@ -62,15 +62,15 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
       const s = expand(p.stride, dims, 'stride')
       const pad = expand(p.padding, dims, 'padding')
       const dil = expand(p.dilation, dims, 'dilation')
-      if (Cin % g !== 0) throw new DimensionError(`in_channels (${Cin}) doit être divisible par groups (${g})`)
-      if (Cout % g !== 0) throw new DimensionError(`out_channels (${Cout}) doit être divisible par groups (${g})`)
+      if (Cin % g !== 0) throw new DimensionError(`in_channels (${Cin}) must be divisible by groups (${g})`)
+      if (Cout % g !== 0) throw new DimensionError(`out_channels (${Cout}) must be divisible by groups (${g})`)
 
       const names = spatialNames(dims)
       const out = spatial.map((len, i) => convOutLen(len, k[i], s[i], pad[i], dil[i]))
       out.forEach((o, i) => {
         if (o < 1) {
           throw new DimensionError(
-            `${names[i]} de sortie = ${o} < 1 : noyau effectif ${dil[i] * (k[i] - 1) + 1} plus grand que l'entrée paddée ${spatial[i] + 2 * pad[i]}`,
+            `${names[i]} output = ${o} < 1: effective kernel ${dil[i] * (k[i] - 1) + 1} is larger than padded input ${spatial[i] + 2 * pad[i]}`,
           )
         }
       })
@@ -97,27 +97,27 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
           steps: [
             ...dimSteps,
             {
-              label: 'Sortie',
+              label: 'Output',
               formula: `(N, C_{out}, ${names.map((x) => `${x}_{out}`).join(', ')})`,
               result: shapeTex([N, Cout, ...out]),
             },
           ],
         },
         {
-          title: 'Paramètres',
+          title: 'Parameters',
           steps: [
             {
-              label: 'Poids',
+              label: 'Weights',
               formula: `C_{out} \\times \\frac{C_{in}}{g} \\times ${k.map((_, i) => `k_{${i + 1}}`).join(' \\times ')}`,
               substitution: `${n(Cout)} \\times \\frac{${n(Cin)}}{${g}} \\times ${prodTex(k)}`,
               result: n(wCount),
             },
             p.bias
-              ? { label: 'Biais', formula: 'C_{out}', result: n(Cout) }
-              : { label: 'Biais', formula: '\\text{bias=False}', result: '0' },
+              ? { label: 'Bias', formula: 'C_{out}', result: n(Cout) }
+              : { label: 'Bias', formula: '\\text{bias=False}', result: '0' },
             {
               label: 'Total',
-              formula: '\\text{poids} + \\text{biais}',
+              formula: '\\text{weights} + \\text{bias}',
               substitution: `${n(wCount)} + ${p.bias ? n(Cout) : 0}`,
               result: n(wCount + (p.bias ? Cout : 0)),
             },

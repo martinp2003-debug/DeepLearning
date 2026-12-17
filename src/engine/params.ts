@@ -26,20 +26,20 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
     case 'bool':
       if (typeof raw === 'boolean') return { ok: true, value: raw }
       if (raw === 'true' || raw === 'false') return { ok: true, value: raw === 'true' }
-      return { ok: false, error: `${def.label} : booléen attendu` }
+      return { ok: false, error: `${def.label}: boolean expected` }
     case 'enum': {
       const s = String(raw)
       if (def.options?.includes(s)) return { ok: true, value: s }
-      return { ok: false, error: `${def.label} : valeur parmi ${def.options?.join(', ')}` }
+      return { ok: false, error: `${def.label}: must be one of ${def.options?.join(', ')}` }
     }
     case 'int':
     case 'float': {
       if (typeof raw === 'number') return checkRange(def, raw)
       const s = String(raw).trim().replace(',', '.')
-      if (s === '') return { ok: false, error: `${def.label} : champ vide` }
+      if (s === '') return { ok: false, error: `${def.label}: empty field` }
       const v = Number(s)
-      if (!Number.isFinite(v)) return { ok: false, error: `${def.label} : nombre invalide` }
-      if (def.kind === 'int' && !Number.isInteger(v)) return { ok: false, error: `${def.label} : entier attendu` }
+      if (!Number.isFinite(v)) return { ok: false, error: `${def.label}: invalid number` }
+      if (def.kind === 'int' && !Number.isInteger(v)) return { ok: false, error: `${def.label}: integer expected` }
       return checkRange(def, v)
     }
     case 'ints': {
@@ -51,9 +51,9 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
               .split(/[,;x×\s]+/)
               .filter((p) => p !== '')
               .map(Number)
-      if (parts.length === 0) return { ok: false, error: `${def.label} : champ vide` }
+      if (parts.length === 0) return { ok: false, error: `${def.label}: empty field` }
       for (const v of parts) {
-        if (!Number.isInteger(v)) return { ok: false, error: `${def.label} : entiers attendus` }
+        if (!Number.isInteger(v)) return { ok: false, error: `${def.label}: integers expected` }
         const r = checkRange(def, v)
         if (!r.ok) return r
       }
@@ -63,8 +63,8 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
 }
 
 function checkRange(def: ParamDef, v: number): ParseResult {
-  if (def.min !== undefined && v < def.min) return { ok: false, error: `${def.label} : doit être ≥ ${def.min}` }
-  if (def.max !== undefined && v > def.max) return { ok: false, error: `${def.label} : doit être ≤ ${def.max}` }
+  if (def.min !== undefined && v < def.min) return { ok: false, error: `${def.label}: must be ≥ ${def.min}` }
+  if (def.max !== undefined && v > def.max) return { ok: false, error: `${def.label}: must be ≤ ${def.max}` }
   return { ok: true, value: v }
 }
 

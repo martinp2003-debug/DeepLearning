@@ -10,7 +10,7 @@ export interface Preset {
 /** Reference CNN from the spec: 1 676 602 params, output (16, 10). */
 export const referenceCnn: Architecture = {
   version: 1,
-  name: 'CNN de référence',
+  name: 'Reference CNN',
   framework: 'pytorch',
   input: [16, 3, 128, 128],
   layers: [
@@ -28,5 +28,5 @@ export const referenceCnn: Architecture = {
 
 // TODO(io-presets worker): add the other presets listed in docs/layer-catalog.md
 export const presets: Preset[] = [
-  { id: 'reference-cnn', name: 'CNN de référence', description: '16×3×128×128 → 10 classes', architecture: referenceCnn },
+  { id: 'reference-cnn', name: 'Reference CNN', description: '16×3×128×128 → 10 classes', architecture: referenceCnn },
 ]

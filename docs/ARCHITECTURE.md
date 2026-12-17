@@ -67,10 +67,10 @@ Rules:
 
 1. Write a `LayerDef` (see `src/engine/layers/conv.ts`): `type` (stable JSON id), `label`,
    `category`, `params: ParamDef[]` with sensible defaults, and a pure `compute(input, params, ctx)`.
-2. `compute` validates the input rank/shape and throws `DimensionError` with a French,
-   actionable message. It returns `output`, `params: ParamGroup[]` (weight/bias/buffer with
+2. `compute` validates the input rank/shape and throws `DimensionError` with an
+   actionable English message. It returns `output`, `params: ParamGroup[]` (weight/bias/buffer with
    shape), and `explain: ExplainSection[]`.
-3. `explain` must contain at least a **Dimensions** section and a **Paramètres** section.
+3. `explain` must contain at least a **Dimensions** section and a **Parameters** section.
    Each `ExplainStep` = `formula` (general, symbolic) + `substitution` (numbers plugged in)
    + `result`. All strings are KaTeX. Use helpers from `tex.ts` (`n()` adds thin-space
    thousands separators).
@@ -81,7 +81,7 @@ The UI builds forms from `ParamDef`s, so no UI change is needed.
 
 ## Conventions
 
-- Code, identifiers and comments in English. **All user-facing text in French.**
+- **Everything is in English**: code, comments, docs, UI text, error messages.
 - Conventional commits: `feat(engine): …`, `feat(ui): …`, `test: …`, `docs: …`, `chore: …`.
 - Checks before committing: `pnpm tsc -b`, `pnpm vitest run`, `pnpm vite build`.
 - No new dependency without the coordinator's approval.

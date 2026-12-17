@@ -6,7 +6,7 @@
 ┌─ Topbar: app name · preset menu · import/export · PyTorch|Keras · dtype · theme · [Calculate ⌘↵] ─┐
 ├─ Summary strip: final shape · total params · model memory (dtype, MB + MiB) · #layers · ● dirty ──┤
 ├──────── Left panel (≈ 420px, scroll) ────────┬──────────── Right panel ─────────────────────────┤
-│ Input tensor: N, C, H, W… (add/remove dims)  │ Tabs: [Tableau] [Vue 3D]                          │
+│ Input tensor: N, C, H, W… (add/remove dims)  │ Tabs: [Table] [3D view]                          │
 │ Layer list:                                  │ Table: # · type · input · output · weights ·      │
 │   [#] [type ▾] [params inline…] [⧉ ↑ ↓ ✕]     │   biases · total · cumulative · activations       │
 │ + Add layer (searchable, grouped by category)│   row click → expandable KaTeX explanation        │
@@ -19,8 +19,8 @@
 2. Inputs are **uncontrolled-by-engine**: their value is the raw draft string. Never reformat
    while typing; empty fields are allowed while editing. Never steal focus, never move caret.
    Use stable React keys (layer `id`), never index keys.
-3. Last computed results stay visible until the next Calculate. A "modifications non
-   calculées" indicator shows when draft ≠ committed.
+3. Last computed results stay visible until the next Calculate. An "Uncalculated changes"
+   indicator shows when draft ≠ committed.
 4. Keyboard: Tab order follows visual order; Enter in a field does nothing destructive.
 5. Draft autosaved to `localStorage` (debounced, key `nn-dims:v1`).
 6. Light and dark mode (class `dark` on `<html>`, persisted).
