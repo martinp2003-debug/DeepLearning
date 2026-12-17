@@ -84,6 +84,144 @@ export interface ComputeResult {
   params: ParamGroup[]
   explain: ExplainSection[]
   warnings?: string[]
+  /** What happens inside a composite layer (RNN cell, attention…). See `internals.ts`. */
+  internals?: Internals
+}
+
+/* ---------- Internals: the "inside view" of a composite layer ---------- */
+
+/** What a node of an internals graph does. Drives its colour in the UI. */
+export type InternalKind =
+  | 'input'
+  | 'linear'
+  | 'lookup'
+  | 'gate'
+  | 'activation'
+  | 'elementwise'
+  | 'matmul'
+  | 'softmax'
+  | 'split'
+  | 'concat'
+  | 'norm'
+  | 'residual'
+  | 'state'
+  | 'output'
+  /** A sub-block with its own graph in `detail` (e.g. self-attention inside an encoder layer). */
+  | 'block'
+
+/**
+ * A parameter tensor (or a slice of one) owned by a node. `name` is the name of a `ParamGroup`
+ * of the layer (first copy when the graph repeats); `slice` marks a part of that tensor, e.g. the
+ * Q rows of `in_proj_weight`. Counts of all slices of one tensor add up to the ParamGroup count.
+ */
+export interface InternalParam {
+  name: string
+  slice?: string
+  shape: number[]
+  count: number
+}
+
+export interface InternalNode {
+  id: string
+  /** Short plain-text label, e.g. "forget gate f". */
+  label: string
+  kind: InternalKind
+  /** Output shape(s) of this step, batch included. */
+  shapes: Shape[]
+  /** One-line KaTeX formula. */
+  formula?: string
+  /** One plain-English sentence for students. */
+  note?: string
+  params: InternalParam[]
+  /** > 1: the tensor is split into this many attention heads (drawn as stacked slices). */
+  heads?: number
+  /** For `block` nodes: the graph inside. Its params count towards this node. */
+  detail?: InternalGraph
+}
+
+export interface InternalEdge {
+  from: string
+  to: string
+  /** `residual` = skip connection; `state` = value carried to/from another time step. */
+  kind?: 'data' | 'residual' | 'state'
+  label?: string
+}
+
+/** A numerical fact worth calling out next to a diagram, e.g. d_k = E / h = 32. */
+export interface InternalFact {
+  label: string
+  tex: string
+}
+
+/** Size of the attention score matrix of one attention block (bytes depend on the dtype: UI concern). */
+export interface AttentionInfo {
+  heads: number
+  dk: number
+  embed: number
+  /** Query length L and key/value length S. */
+  queryLength: number
+  keyLength: number
+  /** (N, h, L, S) */
+  scoreShape: Shape
+  scoreElements: number
+  masked: boolean
+  cross: boolean
+}
+
+export interface InternalGraph {
+  id: string
+  title: string
+  subtitle?: string
+  nodes: InternalNode[]
+  edges: InternalEdge[]
+  /** Identical copies with their own weights (directions, stacked layers). Param totals are × repeat. */
+  repeat: number
+  repeatLabel?: string
+  facts?: InternalFact[]
+  attention?: AttentionInfo
+}
+
+export type RecurrentCell = 'RNN' | 'LSTM' | 'GRU'
+
+/** One direction of one layer of an unrolled RNN. */
+export interface UnrolledDirection {
+  dir: 'forward' | 'backward'
+  params: InternalParam[]
+  total: number
+}
+
+export interface UnrolledLayer {
+  index: number
+  /** I_l: F for layer 0, D·H_out above. */
+  inputSize: number
+  directions: UnrolledDirection[]
+}
+
+/** Metadata for the "unrolled" view of an RNN / LSTM / GRU: layers × directions × time steps. */
+export interface UnrolledRecurrent {
+  cell: RecurrentCell
+  batch: number
+  seqLen: number
+  inputSize: number
+  hidden: number
+  /** proj_size if > 0, else hidden. */
+  hiddenOut: number
+  directions: 1 | 2
+  numLayers: number
+  /** LSTM only: a cell state c flows along time next to h. */
+  cellState: boolean
+  returnSequences: boolean
+  output: Shape
+  layers: UnrolledLayer[]
+  /** KaTeX: how the output is formed (D·H concatenation, last step…). */
+  outputFormula: string
+  outputNote: string
+}
+
+export interface Internals {
+  /** Main diagrams. Several = alternatives the UI lets the user pick (e.g. one per stacked RNN layer). */
+  graphs: InternalGraph[]
+  unrolled?: UnrolledRecurrent
 }
 
 /** Thrown by a layer when its input is incompatible with its hyperparameters. */
@@ -143,6 +281,7 @@ export interface LayerResult {
   explain: ExplainSection[]
   warnings: string[]
   error: string | null
+  internals?: Internals
 }
 
 export interface RunResult {

@@ -1,0 +1,77 @@
+import { expect, test, type Page } from '@playwright/test'
+
+async function loadPreset(page: Page, id: string) {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('nn-dims:theme')) localStorage.setItem('nn-dims:theme', 'light')
+  })
+  await page.goto('/')
+  await page.getByTestId('presets-menu').click()
+  await page.getByTestId(`preset-${id}`).click()
+}
+
+test('inside view: BiLSTM cell and unrolled view, Esc closes', async ({ page }) => {
+  await loadPreset(page, 'bilstm')
+  await page.getByTestId('inside-open-bilstm').click()
+  const dlg = page.getByTestId('inside-view')
+  await expect(dlg).toBeVisible()
+  await expect(dlg).toContainText('Inside LSTM')
+  await expect(page.getByTestId('inside-repeat')).toContainText('× 2 directions')
+  // Gate pre-activations (N, 4H) before the split into 4 gates of (N, H).
+  await expect(page.getByTestId('inside-node-sum')).toContainText('(32, 256)')
+  await expect(page.getByTestId('inside-node-split')).toContainText('4 × (32, 64)')
+  await expect(page.getByTestId('inside-node-x')).toContainText('(32, 128)')
+
+  // Clicking a node shows its formula and the tensors it owns.
+  await page.getByTestId('inside-node-ih').click()
+  const details = page.getByTestId('inside-node-details')
+  await expect(details).toContainText('weight_ih_l0')
+  await expect(details).toContainText('33 024')
+  await expect(details.locator('.katex').first()).toBeVisible()
+
+  await page.getByTestId('inside-view-unrolled').click()
+  await expect(page.getByTestId('inside-unrolled')).toBeVisible()
+  await expect(page.getByTestId('unrolled-y')).toContainText('(32, 128)')
+  await expect(page.getByTestId('inside-unrolled-panel')).toContainText('99 328')
+
+  await page.keyboard.press('Escape')
+  await expect(dlg).toHaveCount(0)
+  await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
+})
+
+test('inside view: Transformer encoder, drill into self-attention, Esc closes', async ({ page }) => {
+  await loadPreset(page, 'transformer-encoder')
+  // From the expanded explanation this time.
+  await page.getByTestId('result-row-encoder').click()
+  await page.getByTestId('explain-inside-encoder').click()
+  const dlg = page.getByTestId('inside-view')
+  await expect(dlg).toBeVisible()
+  await expect(page.getByTestId('inside-repeat')).toContainText('× 2 layers')
+  await expect(page.getByTestId('inside-node-norm1')).toContainText('(16, 64, 256)')
+  await expect(page.getByTestId('inside-param-sum')).toContainText('1 579 520')
+
+  // Keyboard: focus the self-attention block and press Enter to open it.
+  await page.getByTestId('inside-node-sa').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('inside-breadcrumb')).toContainText('Self-attention')
+  await expect(page.getByTestId('inside-node-qh')).toContainText('(16, 8, 64, 32)')
+  await expect(page.getByTestId('inside-node-scores')).toContainText('(16, 8, 64, 64)')
+  await expect(page.getByTestId('inside-facts')).toContainText('Head size')
+  await expect(page.getByTestId('inside-attention-size')).toContainText('524 288 elements')
+  await expect(page.getByTestId('inside-attention-size')).toContainText('2.097 MB in FP32')
+
+  await page.getByTestId('inside-back').click()
+  await expect(page.getByTestId('inside-node-ffn')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dlg).toHaveCount(0)
+})
+
+test('inside view opens from the selected block in the 3D view', async ({ page }) => {
+  await loadPreset(page, 'transformer-decoder')
+  await page.getByTestId('result-row-decoder').click() // selects the layer
+  await page.getByTestId('tab-3d').click()
+  await page.getByTestId('open-inside-3d').click()
+  await expect(page.getByTestId('inside-view')).toContainText('Inside TransformerDecoder')
+  await expect(page.getByTestId('inside-node-mem')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inside-view')).toHaveCount(0)
+})

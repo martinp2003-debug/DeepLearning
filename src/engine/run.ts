@@ -60,6 +60,7 @@ export function runArchitecture(arch: Architecture): RunResult {
           base.activationElements = product(r.output)
           base.explain = r.explain
           base.warnings = r.warnings ?? []
+          if (r.internals) base.internals = r.internals
         } catch (e) {
           base.error = e instanceof Error ? e.message : String(e)
         }

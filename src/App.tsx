@@ -11,6 +11,7 @@ import { Topbar } from '@/ui/Topbar'
 import { ImportJsonDialog, ImportPyTorchDialog } from '@/ui/dialogs'
 import { buildArchitecture, draftFromArchitecture, draftKey, initState, reducer, saveState } from '@/ui/draft'
 import { useTheme } from '@/ui/theme'
+import { InsideView } from '@/ui/inside/InsideView'
 
 const Network3D = lazy(() => import('@/ui/viz3d/Network3D'))
 
@@ -20,6 +21,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<string>('table')
   const [dialog, setDialog] = useState<'json' | 'pytorch' | null>(null)
+  const [insideId, setInsideId] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
 
@@ -50,6 +52,8 @@ export default function App() {
   const dirty = state.committed === null || state.committed.key !== draftKey(state.draft)
   const result = state.committed?.result ?? null
   const results = useMemo(() => new Map((result?.layers ?? []).map((l) => [l.id, l])), [result])
+  // Reads the last committed result: the inside view never triggers a computation.
+  const insideLayer = (insideId && results.get(insideId)) || null
 
   const currentArchitecture = () => {
     const { arch, errors } = buildArchitecture(state.draft)
@@ -145,12 +149,12 @@ export default function App() {
                 </p>
               </div>
               <TabsContent value="table" className="min-h-0 overflow-auto">
-                <ResultsTable result={result} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} />
+                <ResultsTable result={result} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
               </TabsContent>
               <TabsContent value="3d" className="min-h-0 overflow-hidden">
                 {result && (
                   <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
-                    <Network3D result={result} theme={theme} selectedId={selectedId} onSelect={setSelectedId} />
+                    <Network3D result={result} theme={theme} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
                   </Suspense>
                 )}
               </TabsContent>
@@ -162,6 +166,7 @@ export default function App() {
             {notice}
           </div>
         )}
+        <InsideView layer={insideLayer} dtype={state.dtype} onClose={() => setInsideId(null)} />
         <ImportJsonDialog open={dialog === 'json'} onOpenChange={(o) => setDialog(o ? 'json' : null)} onApply={(d) => { dispatch({ type: 'load', draft: d, calculate: true }); flash('Architecture imported') }} />
         <ImportPyTorchDialog
           open={dialog === 'pytorch'}

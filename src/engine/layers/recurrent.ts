@@ -13,6 +13,7 @@
  * Cross-checked against real torch modules (see recurrent.test.ts).
  */
 import { group, n, shapeTex } from '../tex'
+import { recurrentInternals, type CellParams } from './recurrent-internals'
 import {
   DimensionError,
   type ComputeContext,
@@ -114,25 +115,28 @@ function makeRecurrent(kind: Kind): LayerDef {
       const terms: string[] = []
       const dirNames = bi ? ['', '_reverse'] : ['']
       const kerasDir = bi ? ['forward', 'backward'] : ['']
+      const cells: CellParams[][] = []
 
       for (let l = 0; l < layers; l++) {
         const I = l === 0 ? F : D * Hout
+        cells.push([])
         for (let d = 0; d < D; d++) {
+          let cell: CellParams
           if (!keras) {
             const sfx = `_l${l}${dirNames[d]}`
-            params.push(group(`weight_ih${sfx}`, 'weight', [GH, I]))
-            params.push(group(`weight_hh${sfx}`, 'weight', [GH, Hout]))
-            if (proj > 0) params.push(group(`weight_hr${sfx}`, 'weight', [proj, H]))
+            cell = { wih: group(`weight_ih${sfx}`, 'weight', [GH, I]), whh: group(`weight_hh${sfx}`, 'weight', [GH, Hout]) }
+            if (proj > 0) cell.whr = group(`weight_hr${sfx}`, 'weight', [proj, H])
             if (useBias) {
-              params.push(group(`bias_ih${sfx}`, 'bias', [GH]))
-              params.push(group(`bias_hh${sfx}`, 'bias', [GH]))
+              cell.bih = group(`bias_ih${sfx}`, 'bias', [GH])
+              cell.bhh = group(`bias_hh${sfx}`, 'bias', [GH])
             }
           } else {
             const prefix = layers === 1 && !bi ? '' : `layer${l}${bi ? '.' + kerasDir[d] : ''}.`
-            params.push(group(`${prefix}kernel`, 'weight', [I, GH]))
-            params.push(group(`${prefix}recurrent_kernel`, 'weight', [H, GH]))
-            if (useBias) params.push(group(`${prefix}bias`, 'bias', kerasBiasShape))
+            cell = { wih: group(`${prefix}kernel`, 'weight', [I, GH]), whh: group(`${prefix}recurrent_kernel`, 'weight', [H, GH]) }
+            if (useBias) cell.bias = group(`${prefix}bias`, 'bias', kerasBiasShape)
           }
+          cells[l].push(cell)
+          for (const g of [cell.wih, cell.whh, cell.whr, cell.bih, cell.bhh, cell.bias]) if (g) params.push(g)
           const wIh = GH * I
           const wHh = GH * Hout
           const wHr = proj > 0 ? proj * H : 0
@@ -212,7 +216,23 @@ function makeRecurrent(kind: Kind): LayerDef {
           ],
         },
       ]
-      return { output, params, explain, warnings: warnings.length ? warnings : undefined }
+      const internals = recurrentInternals({
+        cell: kind,
+        keras,
+        N,
+        L,
+        F,
+        H,
+        proj,
+        D,
+        numLayers: layers,
+        nonlinearity: String(p.nonlinearity ?? 'tanh'),
+        resetAfter,
+        returnSequences: retSeq,
+        output,
+        cells,
+      })
+      return { output, params, explain, warnings: warnings.length ? warnings : undefined, internals }
     },
   }
 }

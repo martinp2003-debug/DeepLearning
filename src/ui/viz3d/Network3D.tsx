@@ -11,6 +11,8 @@ export interface Network3DProps {
   theme: 'light' | 'dark'
   selectedId: string | null
   onSelect: (layerId: string) => void
+  /** Double-click on a block, or the "Open inside view" button, for layers with internals. */
+  onOpenInside?: (layerId: string) => void
 }
 
 const FILL: Record<BlockKind, string> = {
@@ -61,6 +63,7 @@ class Scene3D {
   selectedId: string | null = null
   theme: 'light' | 'dark' = 'light'
   onSelect: (id: string) => void = () => {}
+  onOpen: (id: string) => void = () => {}
   private readonly ro: ResizeObserver
   private readonly raycaster = new THREE.Raycaster()
   private down: { x: number; y: number } | null = null
@@ -96,6 +99,7 @@ class Scene3D {
     canvas.addEventListener('pointerleave', this.onLeave)
     canvas.addEventListener('pointerdown', this.onDown)
     canvas.addEventListener('pointerup', this.onUp)
+    canvas.addEventListener('dblclick', this.onDbl)
 
     this.ro = new ResizeObserver(() => this.resize())
     this.ro.observe(host)
@@ -390,6 +394,11 @@ class Scene3D {
     if (id && !id.startsWith('__')) this.onSelect(id)
   }
 
+  private onDbl = (e: MouseEvent): void => {
+    const id = this.pick(e as PointerEvent)
+    if (id && !id.startsWith('__')) this.onOpen(id)
+  }
+
   /* ---------- teardown ---------- */
 
   dispose(): void {
@@ -401,6 +410,7 @@ class Scene3D {
     canvas.removeEventListener('pointerleave', this.onLeave)
     canvas.removeEventListener('pointerdown', this.onDown)
     canvas.removeEventListener('pointerup', this.onUp)
+    canvas.removeEventListener('dblclick', this.onDbl)
     this.controls.removeEventListener('change', this.requestRender)
     this.controls.dispose()
     this.clearContent()
@@ -412,7 +422,7 @@ class Scene3D {
   }
 }
 
-export default function Network3D({ result, theme, selectedId, onSelect }: Network3DProps) {
+export default function Network3D({ result, theme, selectedId, onSelect, onOpenInside }: Network3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<Scene3D | null>(null)
   const lastLayout = useRef<Layout | null>(null)
@@ -432,6 +442,12 @@ export default function Network3D({ result, theme, selectedId, onSelect }: Netwo
   useEffect(() => {
     if (sceneRef.current) sceneRef.current.onSelect = onSelect
   }, [onSelect])
+
+  const hasInside = useMemo(() => new Set(result.layers.filter((l) => l.internals && !l.error).map((l) => l.id)), [result])
+  useEffect(() => {
+    if (sceneRef.current) sceneRef.current.onOpen = (id) => hasInside.has(id) && onOpenInside?.(id)
+  }, [onOpenInside, hasInside])
+  const insideTarget = selectedId && hasInside.has(selectedId) && onOpenInside ? result.layers.find((l) => l.id === selectedId) : undefined
 
   // Rebuild blocks when the result or theme changes; re-fit the camera only for a new result.
   useEffect(() => {
@@ -480,6 +496,29 @@ export default function Network3D({ result, theme, selectedId, onSelect }: Netwo
       >
         Reset view
       </button>
+      {insideTarget && (
+        <button
+          type="button"
+          data-testid="open-inside-3d"
+          onClick={() => onOpenInside!(insideTarget.id)}
+          title="Or double-click the block"
+          style={{
+            position: 'absolute',
+            bottom: 10,
+            left: 10,
+            font: `14px ${HAND_FONT}`,
+            color: t.accent,
+            background: t.bg,
+            border: `1.5px dashed ${t.accent}`,
+            borderRadius: '6px 8px 7px 9px',
+            boxShadow: '2px 2px 0 rgb(0 0 0 / .08)',
+            padding: '3px 12px',
+            cursor: 'pointer',
+          }}
+        >
+          Open inside view: {insideTarget.type} ↗
+        </button>
+      )}
       {note && (
         <div
           role="status"

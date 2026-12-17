@@ -86,6 +86,9 @@
     --tint: 18%;
     /* Category chip strength in the results table. */
     --chip: 70%;
+    /* Pastel strength of the inside-view diagram nodes. */
+    --inside-fill: 80%;
+    --inside-residual: #e8590c;
 }
 
 .dark {
@@ -110,6 +113,8 @@
     --shadow-offset: 2px 2px 0 rgb(0 0 0 / 0.5);
     --tint: 8%;
     --chip: 28%;
+    --inside-fill: 30%;
+    --inside-residual: #ffa94d;
 }
 
 @layer base {
