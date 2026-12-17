@@ -94,7 +94,7 @@ export function Topbar(p: Props) {
         type="button"
         data-testid="calc-button"
         data-dirty={p.dirty || undefined}
-        title={p.dirty ? 'Some changes are not calculated yet' : 'Results are up to date'}
+        title={p.dirty ? 'Compute shapes, parameters and memory from your changes' : 'Results are up to date'}
         onClick={() => p.dispatch({ type: 'calculate' })}
         className="btn-primary calc-button ml-1 h-8 gap-2 px-3.5 text-[13px] font-medium"
       >

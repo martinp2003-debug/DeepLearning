@@ -8,8 +8,9 @@ export const MOD = isMac ? '⌘' : 'Ctrl'
 const SHORTCUTS: [keys: string[], what: string][] = [
   [[MOD, 'Enter'], 'Calculate'],
   [['Alt', '↑ / ↓'], 'Move the focused layer up / down'],
-  [['Enter'], 'In “Add a layer”: add the first match'],
-  [['Enter', 'Space'], 'On a table row: show / hide the math'],
+  [['Shift', 'Enter'], 'In a layer field: add a layer'],
+  [['↑ / ↓', 'Enter'], 'In “Add a layer”: choose and add'],
+  [['Enter', 'Space'], 'On a table row: show / hide the formulas'],
   [['Enter'], 'Inside view: open the focused sub-block'],
   [['?'], 'Show this list'],
   [['Esc'], 'Close a menu or dialog'],

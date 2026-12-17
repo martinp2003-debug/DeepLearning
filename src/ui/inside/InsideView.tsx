@@ -252,6 +252,11 @@ function Facts({ graph, dtype }: { graph: InternalGraph | null; dtype: DType }) 
           <span className="text-muted-foreground"> ({BYTES_PER_ELEMENT[dtype]} B each; grows as L·S)</span>
         </span>
       )}
+      {a && (
+        <p className="w-full text-[12px] text-muted-foreground" data-testid="inside-attention-symbols">
+          N = batch size · h = heads · L = {fmt(a.queryLength)} query positions · S = {fmt(a.keyLength)} key positions{a.cross ? '' : ' (same sequence, so S = L)'} · E = {fmt(a.embed)} features
+        </p>
+      )}
     </div>
   )
 }
@@ -310,7 +315,7 @@ function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalN
       )}
       {total > 0 && (
         <p className="font-mono text-[12px] tabular-nums">
-          θ = <strong>{fmt(total)}</strong>
+          Parameters θ = <strong>{fmt(total)}</strong>
           {node.detail && <span className="text-muted-foreground"> (inside the block)</span>}
         </p>
       )}
@@ -331,7 +336,7 @@ function GraphPanel({ graph, nested, layerTotal }: { graph: InternalGraph; neste
       <p className="text-muted-foreground">Hover or click a box to see its formula, its output shape and the parameters it owns. Boxes marked “open ↗” contain their own diagram (double-click or Enter).</p>
       <div className="font-mono text-[12px] tabular-nums" data-testid="inside-param-sum">
         <p>
-          θ in this diagram: <strong>{fmt(one)}</strong>
+          Parameters (θ) in this diagram: <strong>{fmt(one)}</strong>
         </p>
         {graph.repeat > 1 && (
           <p>

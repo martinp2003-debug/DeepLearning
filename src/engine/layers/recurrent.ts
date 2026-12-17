@@ -12,7 +12,7 @@
  * Gates G: RNN 1, LSTM 4, GRU 3.
  * Cross-checked against real torch modules (see recurrent.test.ts).
  */
-import { group, n, shapeTex } from '../tex'
+import { fmt, group, n, rankMismatch, sequenceHint, shapeTex } from '../tex'
 import { recurrentInternals, type CellParams } from './recurrent-internals'
 import {
   DimensionError,
@@ -79,7 +79,7 @@ function makeRecurrent(kind: Kind): LayerDef {
     params: baseParams(kind),
     compute(input: Shape, p: Record<string, ParamValue>, ctx: ComputeContext): ComputeResult {
       if (input.length !== 3) {
-        throw new DimensionError(`${kind} expects a rank-3 tensor (N, L, F), got rank ${input.length} ${JSON.stringify(input)}`)
+        throw new DimensionError(rankMismatch(kind, '3', '(N, L, F)', input) + sequenceHint(input))
       }
       const [N, L, F] = input
       const H = p.hidden_size as number
@@ -148,7 +148,7 @@ function makeRecurrent(kind: Kind): LayerDef {
         const projTex = proj > 0 ? ` + ${n(proj)} \\cdot ${n(H)}` : ''
         const projSub = proj > 0 ? ` + ${n(proj * H)}` : ''
         layerSteps.push({
-          label: `Layer ${l} (I_${l} = ${n(I)}${l > 0 ? `, i.e. D·H_{out} = ${D}\\cdot${n(Hout)}` : ', i.e. F'}), per direction`,
+          label: `Layer ${l} (I_${l} = ${fmt(I)}${l > 0 ? `, i.e. D·H_out = ${D}·${fmt(Hout)}` : ', i.e. F'}), per direction`,
           formula: `G\\,H\\,(I_${l} + H_{out})${projTex} + \\text{biases}`,
           substitution: `${G}\\cdot${n(H)}\\cdot(${n(I)} + ${n(Hout)})${projTex} + ${n(biasCount)} = ${n(GH * I)} + ${n(GH * Hout)}${projSub} + ${n(biasCount)}`,
           result: n(per),

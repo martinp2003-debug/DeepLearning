@@ -1,14 +1,22 @@
 import { Fragment, useState, type KeyboardEvent } from 'react'
-import { BYTES_PER_ELEMENT, DTYPE_LABEL, bytesFor, fmt, getLayerDef, shapeStr, toMB, type DType, type RunResult } from '@/engine'
+import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { BYTES_PER_ELEMENT, DTYPE_LABEL, bytesFor, fmt, shapeStr, toMB, type DType, type RunResult } from '@/engine'
 import { categoryOf } from './categories'
+import type { LayerFigures } from './draft'
 import { Explanation } from './Explanation'
 import { num } from './format'
+import { shownWarnings } from './warnings'
 
 /** Megabytes; tiny non-zero sizes read "< 0.01 MB" rather than a misleading "0 MB". */
 const mb = (x: number) => (x > 0 && x < 0.005 ? '< 0.01 MB' : `${num(x)} MB`)
 
 interface Props {
   result: RunResult | null
+  /** Figures before the last change, and with the other framework: shown in the explanation. */
+  previous?: Map<string, LayerFigures>
+  otherFramework?: Map<string, LayerFigures>
+  /** Layers on the left that the last calculation has not seen. */
+  pendingLayers: number
   dtype: DType
   selectedId: string | null
   onSelect: (id: string) => void
@@ -19,12 +27,18 @@ interface Props {
 const TH = 'sticky top-0 z-10 bg-card px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground border-b-[1.5px] border-border whitespace-nowrap'
 const TD = 'px-2 py-1 whitespace-nowrap font-mono tabular-nums'
 
-export function ResultsTable({ result, dtype, selectedId, onSelect, onOpenInside }: Props) {
+export function ResultsTable({ result, previous, otherFramework, pendingLayers, dtype, selectedId, onSelect, onOpenInside }: Props) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   if (!result)
     return (
       <p className="m-3 max-w-md text-muted-foreground" data-testid="results-empty">
         No result yet. Fix the fields outlined in red on the left, then press <strong className="font-medium text-foreground">Calculate</strong>.
+      </p>
+    )
+  if (result.layers.length === 0 && pendingLayers > 0)
+    return (
+      <p className="m-3 max-w-md text-muted-foreground" data-testid="results-empty">
+        Press <strong className="font-medium text-foreground">Calculate</strong> to see the shapes and parameters of your {pendingLayers === 1 ? 'layer' : `${pendingLayers} layers`}.
       </p>
     )
   if (result.layers.length === 0)
@@ -69,10 +83,11 @@ export function ResultsTable({ result, dtype, selectedId, onSelect, onOpenInside
       </thead>
       <tbody>
         {result.layers.map((l, i) => {
-          const cat = categoryOf(getLayerDef(l.type)?.category)
+          const cat = categoryOf(l.type)
           const isOpen = open.has(l.id)
           const bad = !!l.error
           const skipped = !bad && l.input === null
+          const notes = shownWarnings(result.layers, i)
           return (
             <Fragment key={l.id}>
               <tr
@@ -83,9 +98,14 @@ export function ResultsTable({ result, dtype, selectedId, onSelect, onOpenInside
                 onKeyDown={(e) => onKey(e, l.id)}
                 className={`cursor-pointer outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-primary/50 ${
                   bad ? 'bg-destructive/10 text-destructive' : ''
-                } ${skipped ? 'opacity-50' : ''} ${selectedId === l.id ? 'bg-primary/10' : ''}`}
+                } ${skipped ? 'text-muted-foreground' : ''} ${selectedId === l.id ? 'bg-primary/10' : ''}`}
               >
-                <td className={`${TD} border-b border-border/60`}>{i + 1}</td>
+                <td className={`${TD} border-b border-border/60`}>
+                  <span className="flex items-center gap-1">
+                    <ChevronRight className={`size-3 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`} aria-hidden />
+                    {i + 1}
+                  </span>
+                </td>
                 <td className="border-b border-border/60 px-2 py-1 whitespace-nowrap">
                   <span
                     title={cat.label}
@@ -131,14 +151,24 @@ export function ResultsTable({ result, dtype, selectedId, onSelect, onOpenInside
                 <tr data-testid={`result-error-${l.id}`} className="bg-destructive/10 text-destructive">
                   <td />
                   <td colSpan={8} className="border-b border-border/60 px-2 pb-1.5">
-                    {l.error}
+                    <span className="sticky left-2 block max-w-[min(60rem,calc(100cqw-3rem))]">{l.error}</span>
                   </td>
                 </tr>
               )}
+              {notes.map((w) => (
+                <tr key={w} data-testid={`result-warning-${l.id}`} className="bg-amber-300/15 text-amber-900 dark:text-amber-200">
+                  <td />
+                  <td colSpan={8} className="border-b border-border/60 px-2 py-1">
+                    <span className="sticky left-2 flex max-w-[min(60rem,calc(100cqw-3rem))] items-start gap-1.5">
+                      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {w}
+                    </span>
+                  </td>
+                </tr>
+              ))}
               {isOpen && (
                 <tr>
                   <td colSpan={9} className="border-b border-border bg-muted/40">
-                    <Explanation res={l} onOpenInside={onOpenInside} />
+                    <Explanation res={l} previous={previous?.get(l.id)} other={otherFramework?.get(l.id)} framework={result.framework} onOpenInside={onOpenInside} />
                   </td>
                 </tr>
               )}
@@ -148,7 +178,7 @@ export function ResultsTable({ result, dtype, selectedId, onSelect, onOpenInside
       </tbody>
       <tfoot>
         <tr className="font-semibold">
-          <td className={TD} colSpan={4}>Total</td>
+          <td className={TD} colSpan={4}>{result.ok ? 'Total' : 'Total before the error'}</td>
           <td className={`${TD} text-right`}>{fmt(result.totalWeights)}</td>
           <td className={`${TD} text-right`}>{fmt(result.totalBiases)}</td>
           <td className={`${TD} text-right`}>{fmt(result.totalTrainable)}</td>

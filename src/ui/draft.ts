@@ -13,6 +13,7 @@ import {
   type DType,
   type Framework,
   type LayerInstance,
+  type LayerResult,
   type ParamValue,
   type RunResult,
 } from '@/engine'
@@ -35,28 +36,50 @@ export interface Draft {
 export interface ErrorMap {
   input: Record<number, string>
   layers: Record<string, Record<string, string>>
-  /** Flat human-readable list. */
-  list: string[]
 }
+
+/** One faulty field, ready to be listed and linked to its input element. */
+export interface FieldError {
+  message: string
+  /** DOM id of the input. */
+  fieldId: string
+}
+
+/** What Undo brings back, and what it undoes. */
+export interface UndoPoint {
+  draft: Draft
+  label: 'clear' | 'reset' | 'delete' | 'edits'
+  /** The draft right after the undone action: tells whether Undo would discard newer work. */
+  after: Draft
+}
+
+/** Figures of one layer in another run (before the last change, or with the other framework). */
+export type LayerFigures = Pick<LayerResult, 'output' | 'trainable' | 'nonTrainable'>
 
 export interface Committed {
   key: string
   arch: Architecture
   result: RunResult
+  /** Figures of the previous Calculate on the same network, to show the effect of a change. */
+  previous?: Map<string, LayerFigures>
+  /** Figures of the same network counted the other framework's way. */
+  otherFramework: Map<string, LayerFigures>
 }
 
 export interface State {
   draft: Draft
   /** The architecture as last loaded (preset or import): what "Reset" restores. */
   origin: Draft
-  /** Draft before the last Reset / Clear, so it can be undone. Not persisted. */
-  undo?: Draft
+  /** Set by Reset, Clear and Delete. Not persisted. */
+  undo?: UndoPoint
   dtype: DType
   committed: Committed | null
   errors: ErrorMap
+  /** Incremented by every explicit Calculate, so the UI can react to it (scroll to the first error). */
+  attempt: number
 }
 
-export const emptyErrors = (): ErrorMap => ({ input: {}, layers: {}, list: [] })
+export const emptyErrors = (): ErrorMap => ({ input: {}, layers: {} })
 
 export const newId = () => 'l' + Math.random().toString(36).slice(2, 9)
 
@@ -102,13 +125,11 @@ export function buildArchitecture(d: Draft): { arch: Architecture | null; errors
     const s = raw.trim()
     const v = Number(s)
     if (s === '' || !Number.isInteger(v) || v < 1) {
-      errors.input[i] = `Input ${names[i]}: integer ≥ 1 expected`
-      errors.list.push(errors.input[i])
+      errors.input[i] = `Input ${names[i]}${s === '' ? ' is empty:' : `: “${s}” is not valid,`} enter a whole number ≥ 1`
     } else input.push(v)
   })
-  if (d.input.length === 0) errors.list.push('Input: at least one dimension')
   const layers: LayerInstance[] = []
-  d.layers.forEach((l, i) => {
+  d.layers.forEach((l) => {
     const def = getLayerDef(l.type)
     if (!def) {
       // Unknown type: let the engine report it on the row instead of blocking the whole run.
@@ -116,14 +137,21 @@ export function buildArchitecture(d: Draft): { arch: Architecture | null; errors
       return
     }
     const r = parseParams(def, l.params)
-    if (Object.keys(r.errors).length) {
-      errors.layers[l.id] = r.errors
-      for (const m of Object.values(r.errors)) errors.list.push(`Layer ${i + 1} (${l.type}) · ${m}`)
-    }
+    if (Object.keys(r.errors).length) errors.layers[l.id] = r.errors
     layers.push({ id: l.id, type: l.type, params: r.params })
   })
-  if (errors.list.length) return { arch: null, errors }
+  if (listErrors(d, errors).length) return { arch: null, errors }
   return { arch: { version: 1, name: d.name, framework: d.framework, input, layers }, errors }
+}
+
+/** Errors in visual order. Derived from the draft, so fixed fields and deleted layers drop out at once. */
+export function listErrors(d: Draft, errors: ErrorMap): FieldError[] {
+  return [
+    ...d.input.flatMap((_, i) => (errors.input[i] ? [{ message: errors.input[i], fieldId: `input-dim-${i}` }] : [])),
+    ...d.layers.flatMap((l, i) =>
+      Object.entries(errors.layers[l.id] ?? {}).map(([key, m]) => ({ message: `Layer ${i + 1} (${l.type}) · ${m}`, fieldId: `param-${l.id}-${key}` })),
+    ),
+  ]
 }
 
 /** Full names of the input dimension letters (shown as tooltips). */
@@ -158,7 +186,19 @@ export function inputLabels(n: number, firstLayerType?: string): string[] {
 function calculate(s: State): State {
   const { arch, errors } = buildArchitecture(s.draft)
   if (!arch) return { ...s, errors } // keep last results
-  return { ...s, errors: emptyErrors(), committed: { key: coreKey(s.draft), arch, result: runArchitecture(arch) } }
+  const result = runArchitecture(arch)
+  const other = runArchitecture({ ...arch, framework: arch.framework === 'pytorch' ? 'keras' : 'pytorch' })
+  return { ...s, errors: emptyErrors(), committed: { key: coreKey(s.draft), arch, result, otherFramework: figures(other) } }
+}
+
+const figures = (r: RunResult) => new Map<string, LayerFigures>(r.layers.filter((l) => l.output).map((l) => [l.id, l]))
+
+/** Calculate after an edit: keeps the figures of the last run, unless nothing changed since. */
+function recalculate(s: State): State {
+  const next = calculate({ ...s, attempt: s.attempt + 1 })
+  if (!s.committed || !next.committed || next.committed === s.committed) return next
+  const previous = next.committed.key === s.committed.key ? s.committed.previous : figures(s.committed.result)
+  return { ...next, committed: { ...next.committed, previous } }
 }
 
 export type Action =
@@ -169,9 +209,9 @@ export type Action =
   | { type: 'setParam'; id: string; key: string; value: DraftValue }
   | { type: 'setFramework'; framework: Framework }
   | { type: 'setDtype'; dtype: DType }
-  | { type: 'addLayer'; layerType: string }
+  | { type: 'addLayer'; layerType: string; id?: string }
   | { type: 'removeLayer'; id: string }
-  | { type: 'duplicateLayer'; id: string }
+  | { type: 'duplicateLayer'; id: string; newId?: string }
   | { type: 'moveLayer'; id: string; dir: -1 | 1 }
   | { type: 'changeType'; id: string; layerType: string }
   | { type: 'load'; draft: Draft; calculate?: boolean }
@@ -188,9 +228,10 @@ function withoutError(errors: ErrorMap, id: string, key: string): ErrorMap {
 export function reducer(s: State, a: Action): State {
   const setDraft = (draft: Draft, errors = s.errors): State => ({ ...s, draft, errors })
   const d = s.draft
+  const withUndo = (label: UndoPoint['label'], next: State): State => ({ ...next, undo: { draft: d, label, after: next.draft } })
   switch (a.type) {
     case 'calculate':
-      return calculate(s)
+      return recalculate(s)
     case 'setInput': {
       const input = d.input.slice()
       input[a.index] = a.value
@@ -211,13 +252,13 @@ export function reducer(s: State, a: Action): State {
     case 'setDtype':
       return { ...s, dtype: a.dtype }
     case 'addLayer':
-      return setDraft({ ...d, layers: [...d.layers, { id: newId(), type: a.layerType, params: draftParamsFor(a.layerType) }] })
+      return setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, params: draftParamsFor(a.layerType) }] })
     case 'removeLayer':
-      return setDraft({ ...d, layers: d.layers.filter((l) => l.id !== a.id) })
+      return withUndo('delete', { ...s, draft: { ...d, layers: d.layers.filter((l) => l.id !== a.id) } })
     case 'duplicateLayer': {
       const i = d.layers.findIndex((l) => l.id === a.id)
       if (i < 0) return s
-      const copy = { ...d.layers[i], id: newId(), params: { ...d.layers[i].params } }
+      const copy = { ...d.layers[i], id: a.newId ?? newId(), params: { ...d.layers[i].params } }
       const layers = d.layers.slice()
       layers.splice(i + 1, 0, copy)
       return setDraft({ ...d, layers })
@@ -240,11 +281,17 @@ export function reducer(s: State, a: Action): State {
       return a.calculate ? calculate(next) : next
     }
     case 'reset':
-      return calculate({ ...s, draft: s.origin, undo: d, errors: emptyErrors() })
+      return calculate(withUndo('reset', { ...s, draft: s.origin, errors: emptyErrors() }))
     case 'clearLayers':
-      return calculate({ ...s, draft: { ...d, layers: [] }, undo: d, errors: emptyErrors() })
-    case 'undoReset':
-      return s.undo ? calculate({ ...s, draft: s.undo, undo: undefined, errors: emptyErrors() }) : s
+      return calculate(withUndo('clear', { ...s, draft: { ...d, layers: [] }, errors: emptyErrors() }))
+    case 'undoReset': {
+      if (!s.undo) return s
+      const back = { ...s, draft: s.undo.draft, undo: undefined, errors: emptyErrors() }
+      // Work done since the undone action is kept behind a second Undo instead of being lost.
+      const next = d === s.undo.after ? back : withUndo('edits', back)
+      // Bringing one layer back is an edit: like any edit, it waits for Calculate.
+      return s.undo.label === 'delete' ? next : calculate(next)
+    }
   }
 }
 
@@ -269,7 +316,7 @@ export function initState(): State {
   } catch {
     /* corrupted storage: fall back to the default preset */
   }
-  return calculate({ draft, origin, dtype, committed: null, errors: emptyErrors() })
+  return calculate({ draft, origin, dtype, committed: null, errors: emptyErrors(), attempt: 0 })
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

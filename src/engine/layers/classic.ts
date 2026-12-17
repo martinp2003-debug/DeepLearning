@@ -4,7 +4,7 @@
  * PyTorch docs: torch.nn.Linear / Flatten / BatchNorm2d / LayerNorm …
  * Shapes always include the batch dimension at index 0.
  */
-import { group, n, prodTex, product, shapeTex } from '../tex'
+import { group, n, prodTex, product, rankMismatch, shapeStr, shapeTex } from '../tex'
 import {
   DimensionError,
   type ComputeContext,
@@ -36,14 +36,14 @@ const linear: LayerDef = {
   type: 'Linear',
   label: 'Linear',
   category: 'classic',
-  description: 'Fully connected layer, applied on the last dimension : (N, …, F) → (N, …, out).',
+  description: 'Fully connected layer, applied on the last dimension: (N, …, F) → (N, …, out).',
   params: [
     { key: 'out_features', label: 'out_features', kind: 'int', default: 128, min: 1 },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
   ],
   compute(input, p): ComputeResult {
     if (input.length < 2) {
-      throw new DimensionError(`Linear expects at least (N, F), got ${JSON.stringify(input)}`)
+      throw new DimensionError(`Linear expects at least (N, F), but receives ${shapeStr(input)}. Add a features dimension to the input tensor.`)
     }
     const F = input[input.length - 1]
     const out = p.out_features as number
@@ -54,7 +54,9 @@ const linear: LayerDef = {
     const w = out * F
     const warnings: string[] = []
     if (input.length > 2) {
-      warnings.push('Linear acts on the last dimension only; use Flatten to flatten (N, C, H, W).')
+      warnings.push(
+        `Linear only transforms the last dimension (${n(F)} → ${n(out)}) and repeats over the others. For a classifier after convolutions, add a Flatten layer before it.`,
+      )
     }
     const explain: ExplainSection[] = [
       {
@@ -98,7 +100,7 @@ const flatten: LayerDef = {
   type: 'Flatten',
   label: 'Flatten',
   category: 'classic',
-  description: 'Flattens dimensions from start_dim to end_dim : (N, C, H, W) → (N, C·H·W).',
+  description: 'Flattens dimensions from start_dim to end_dim: (N, C, H, W) → (N, C·H·W).',
   params: [
     { key: 'start_dim', label: 'start_dim', kind: 'int', default: 1 },
     { key: 'end_dim', label: 'end_dim', kind: 'int', default: -1 },
@@ -265,7 +267,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
     ],
     compute(input, p, ctx: ComputeContext): ComputeResult {
       if (!ranks.includes(input.length)) {
-        throw new DimensionError(`${type} expects a tensor ${expected} (rank ${ranks.join(' or ')}), got rank ${input.length} ${JSON.stringify(input)}`)
+        throw new DimensionError(rankMismatch(type, ranks.join(' or '), expected, input) + (dims === 1 || input.length < 3 || input.length > 5 ? '' : ` Use BatchNorm${input.length - 2}d for this shape.`))
       }
       const C = input[1]
       const affine = p.affine as boolean

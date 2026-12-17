@@ -36,10 +36,10 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
     case 'float': {
       if (typeof raw === 'number') return checkRange(def, raw)
       const s = String(raw).trim().replace(',', '.')
-      if (s === '') return { ok: false, error: `${def.label}: empty field` }
+      if (s === '') return { ok: false, error: `${def.label} is empty: enter ${expected(def)}` }
       const v = Number(s)
-      if (!Number.isFinite(v)) return { ok: false, error: `${def.label}: invalid number` }
-      if (def.kind === 'int' && !Number.isInteger(v)) return { ok: false, error: `${def.label}: integer expected` }
+      if (!Number.isFinite(v)) return { ok: false, error: `${def.label}: “${s}” is not a number, enter ${expected(def)}` }
+      if (def.kind === 'int' && !Number.isInteger(v)) return { ok: false, error: `${def.label}: “${s}” is not a whole number, enter ${expected(def)}` }
       return checkRange(def, v)
     }
     case 'ints': {
@@ -51,9 +51,9 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
               .split(/[,;x×\s]+/)
               .filter((p) => p !== '')
               .map(Number)
-      if (parts.length === 0) return { ok: false, error: `${def.label}: empty field` }
+      if (parts.length === 0) return { ok: false, error: `${def.label} is empty: enter ${expected(def)}` }
       for (const v of parts) {
-        if (!Number.isInteger(v)) return { ok: false, error: `${def.label}: integers expected` }
+        if (!Number.isInteger(v)) return { ok: false, error: `${def.label}: “${Array.isArray(raw) ? raw.join(', ') : raw}” is not valid, enter ${expected(def)}` }
         const r = checkRange(def, v)
         if (!r.ok) return r
       }
@@ -62,9 +62,16 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
   }
 }
 
+/** "a whole number ≥ 1", "whole numbers ≥ 1 such as 3 or 3,5"… */
+function expected(def: ParamDef): string {
+  const min = def.min !== undefined ? ` ≥ ${def.min}` : ''
+  if (def.kind === 'ints') return `a whole number${min}, or one per dimension such as 3,5`
+  return `${def.kind === 'int' ? 'a whole number' : 'a number'}${min}`
+}
+
 function checkRange(def: ParamDef, v: number): ParseResult {
-  if (def.min !== undefined && v < def.min) return { ok: false, error: `${def.label}: must be ≥ ${def.min}` }
-  if (def.max !== undefined && v > def.max) return { ok: false, error: `${def.label}: must be ≤ ${def.max}` }
+  if (def.min !== undefined && v < def.min) return { ok: false, error: `${def.label} must be at least ${def.min} (got ${v})` }
+  if (def.max !== undefined && v > def.max) return { ok: false, error: `${def.label} must be at most ${def.max} (got ${v})` }
   return { ok: true, value: v }
 }
 

@@ -9,7 +9,7 @@
  * AvgPool has no dilation (d = 1). Pooling layers have no parameters.
  * Keras equivalents (channels-first) follow the same arithmetic for 'valid' padding.
  */
-import { expand, n, shapeTex } from '../tex'
+import { expand, n, rankMismatch, shapeTex } from '../tex'
 import {
   DimensionError,
   type ComputeResult,
@@ -20,7 +20,7 @@ import {
   type ParamValue,
   type Shape,
 } from '../types'
-import { spatialNames } from './conv'
+import { rankHint, spatialNames, windowTooLarge } from './conv'
 
 /** Pooling output length plus whether the ceil-mode last-window rule removed one window. */
 export function poolOutLen(len: number, k: number, s: number, p: number, d: number, ceil: boolean) {
@@ -36,7 +36,7 @@ export function poolOutLen(len: number, k: number, s: number, p: number, d: numb
 
 function rankError(type: string, dims: number, input: Shape): DimensionError {
   return new DimensionError(
-    `${type} expects a rank ${dims + 2} (N, C, ${spatialNames(dims).join(', ')}), got rank ${input.length} ${JSON.stringify(input)}`,
+    rankMismatch(type, String(dims + 2), `(N, C, ${spatialNames(dims).join(', ')})`, input) + rankHint(type, dims, input),
   )
 }
 
@@ -49,7 +49,7 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
   const type = `${kind}Pool${dims}d`
   const isMax = kind === 'Max'
   const params: ParamDef[] = [
-    { key: 'kernel_size', label: 'kernel_size', kind: 'ints', default: 2, min: 1, help: 'k ou k1,k2' },
+    { key: 'kernel_size', label: 'kernel_size', kind: 'ints', default: 2, min: 1, help: 'k, or one value per dimension: k1,k2' },
     { key: 'stride', label: 'stride', kind: 'ints', default: 2, min: 1 },
     { key: 'padding', label: 'padding', kind: 'ints', default: 0, min: 0, help: 'At most ⌊k/2⌋' },
   ]
@@ -85,7 +85,7 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
       res.forEach((r, i) => {
         if (r.out < 1) {
           throw new DimensionError(
-            `${names[i]} output = ${r.out} < 1: effective window ${dil[i] * (k[i] - 1) + 1} is larger than the padded input ${spatial[i] + 2 * pad[i]}`,
+            windowTooLarge(names[i], 'window', spatial[i], k[i], pad[i], dil[i]),
           )
         }
       })
