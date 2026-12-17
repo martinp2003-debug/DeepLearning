@@ -4,6 +4,9 @@ import { categoryOf } from './categories'
 import { Explanation } from './Explanation'
 import { num } from './format'
 
+/** Megabytes; tiny non-zero sizes read "< 0.01 MB" rather than a misleading "0 MB". */
+const mb = (x: number) => (x > 0 && x < 0.005 ? '< 0.01 MB' : `${num(x)} MB`)
+
 interface Props {
   result: RunResult | null
   dtype: DType
@@ -16,7 +19,19 @@ const TD = 'px-2 py-1 whitespace-nowrap font-mono tabular-nums'
 
 export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
-  if (!result) return <p className="p-4 text-muted-foreground">No result yet. Fix the highlighted fields and press Calculate.</p>
+  if (!result)
+    return (
+      <p className="m-3 max-w-md text-muted-foreground" data-testid="results-empty">
+        No result yet. Fix the fields outlined in red on the left, then press <strong className="font-medium text-foreground">Calculate</strong>.
+      </p>
+    )
+  if (result.layers.length === 0)
+    return (
+      <p className="m-3 max-w-md text-muted-foreground" data-testid="results-empty">
+        The network has no layers. Add a layer on the left or pick an example in <strong className="font-medium text-foreground">Presets</strong>, then press{' '}
+        <strong className="font-medium text-foreground">Calculate</strong>.
+      </p>
+    )
   const toggle = (id: string) => {
     onSelect(id)
     setOpen((s) => {
@@ -34,7 +49,7 @@ export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
     }
   }
   return (
-    <table className="w-full border-separate border-spacing-0 text-[12px]" data-testid="results-table">
+    <table className="min-w-[44rem] border-separate border-spacing-0 text-[12px]" data-testid="results-table">
       <thead>
         <tr>
           <th className={TH}>#</th>
@@ -45,8 +60,8 @@ export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
           <th className={`${TH} text-right`}>Biases</th>
           <th className={`${TH} text-right`}>Total</th>
           <th className={`${TH} text-right`}>Cumulative</th>
-          <th className={`${TH} text-right`} title={`Output activation: elements and bytes in ${DTYPE_LABEL[dtype]} (${BYTES_PER_ELEMENT[dtype]} B/element)`}>
-            Activations ({DTYPE_LABEL[dtype]})
+          <th className={`${TH} text-right`} title={`Output activation: elements, and megabytes in ${DTYPE_LABEL[dtype]} (${BYTES_PER_ELEMENT[dtype]} B/element)`}>
+            Activations
           </th>
         </tr>
       </thead>
@@ -70,8 +85,13 @@ export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
               >
                 <td className={`${TD} border-b border-border/60`}>{i + 1}</td>
                 <td className="border-b border-border/60 px-2 py-1 whitespace-nowrap">
-                  <span className="mr-1.5 inline-block size-2.5 rounded-sm border border-black/30 align-middle" style={{ background: cat.color }} />
-                  <span className="font-medium">{l.type}</span>
+                  <span
+                    title={cat.label}
+                    className="rounded-[4px_6px_5px_7px] border border-black/15 px-1.5 py-px font-medium text-[#1e1e1e] dark:border-white/10 dark:text-foreground"
+                    style={{ background: `color-mix(in oklab, ${cat.color} var(--chip), transparent)` }}
+                  >
+                    {l.type}
+                  </span>
                 </td>
                 <td className={`${TD} border-b border-border/60`}>{shapeStr(l.input)}</td>
                 <td className={`${TD} border-b border-border/60`}>{bad ? 'error' : shapeStr(l.output)}</td>
@@ -84,7 +104,7 @@ export function ResultsTable({ result, dtype, selectedId, onSelect }: Props) {
                     '—'
                   ) : (
                     <>
-                      {fmt(l.activationElements)} <span className="text-muted-foreground">· {num(toMB(bytesFor(l.activationElements, dtype)))} MB</span>
+                      {fmt(l.activationElements)} <span className="text-muted-foreground">· {mb(toMB(bytesFor(l.activationElements, dtype)))}</span>
                     </>
                   )}
                 </td>
