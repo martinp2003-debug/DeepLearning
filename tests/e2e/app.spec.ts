@@ -138,7 +138,7 @@ model = nn.Sequential(
 
 test('PyTorch import: lists unsupported lines, applies, calculates', async ({ page }) => {
   await seed(page)
-  await page.getByTestId('import-menu').click()
+  await page.getByTestId('file-menu').click()
   await page.getByTestId('import-pytorch-item').click()
   await page.getByTestId('import-pytorch-text').fill(CNN_CODE)
   await page.getByTestId('import-pytorch-analyze').click()
@@ -155,7 +155,7 @@ test('PyTorch import: lists unsupported lines, applies, calculates', async ({ pa
 
 test('JSON import: invalid JSON shows an error, a valid export round-trips', async ({ page }) => {
   await seed(page)
-  await page.getByTestId('import-menu').click()
+  await page.getByTestId('file-menu').click()
   await page.getByTestId('import-json-item').click()
   await page.getByTestId('import-json-text').fill('{ not json')
   await page.getByTestId('import-json-apply').click()

@@ -3,8 +3,8 @@
 ## Layout
 
 ```
-┌─ Topbar: app name · preset menu · import/export · PyTorch|Keras · dtype · theme · [Calculate ⌘↵] ─┐
-├─ Summary strip: final shape · total params · model memory (dtype, MB + MiB) · #layers · ● dirty ──┤
+┌─ Topbar: app name · Presets · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
+├─ Summary strip: final shape · total params · model memory (MB + MiB) · activations · #layers · Precision ▾ · ● dirty ─┤
 ├──────── Left panel (≈ 420px, scroll) ────────┬──────────── Right panel ─────────────────────────┤
 │ Input tensor: N, C, H, W… (add/remove dims)  │ Tabs: [Table] [3D view]                          │
 │ Layer list:                                  │ Table: # · type · input · output · weights ·      │

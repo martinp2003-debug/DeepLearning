@@ -1,15 +1,14 @@
 import { type Dispatch } from 'react'
 import { ChevronDown, Moon, Sun } from 'lucide-react'
-import { DTYPES, DTYPE_LABEL, type DType, type Framework } from '@/engine'
+import type { Framework } from '@/engine'
 import { presets } from '@/presets'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Action } from './draft'
 import type { Theme } from './theme'
 import { MOD, ShortcutsPopover } from './Shortcuts'
 
 interface Props {
   framework: Framework
-  dtype: DType
   theme: Theme
   dirty: boolean
   dispatch: Dispatch<Action>
@@ -33,10 +32,7 @@ function MenuButton({ testid, children }: { testid: string; children: React.Reac
 export function Topbar(p: Props) {
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b-[1.5px] border-border bg-card px-3">
-      <div className="mr-3 flex items-baseline gap-2">
-        <h1 className="font-hand text-[24px] leading-none">NN Dims</h1>
-        <span className="hidden text-[11px] text-muted-foreground xl:inline">shapes · parameters · memory, with the math</span>
-      </div>
+      <h1 className="mr-3 font-hand text-[24px] leading-none" title="Shapes · parameters · memory, with the math">NN Dims</h1>
 
       <DropdownMenu>
         <MenuButton testid="presets-menu">Presets</MenuButton>
@@ -53,21 +49,20 @@ export function Topbar(p: Props) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <span className="mx-1 h-5 w-px bg-border" aria-hidden />
-
       <DropdownMenu>
-        <MenuButton testid="import-menu">Import</MenuButton>
-        <DropdownMenuContent className="w-48">
-          <DropdownMenuItem data-testid="import-json-item" onClick={p.onImportJson}>JSON (file or paste)…</DropdownMenuItem>
-          <DropdownMenuItem data-testid="import-pytorch-item" onClick={p.onImportPyTorch}>PyTorch code…</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <DropdownMenu>
-        <MenuButton testid="export-menu">Export</MenuButton>
-        <DropdownMenuContent className="w-48">
-          <DropdownMenuItem data-testid="export-download" onClick={p.onExportDownload}>Download .json</DropdownMenuItem>
-          <DropdownMenuItem data-testid="export-copy" onClick={p.onExportCopy}>Copy JSON</DropdownMenuItem>
+        <MenuButton testid="file-menu">File</MenuButton>
+        <DropdownMenuContent className="w-56">
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Import</DropdownMenuLabel>
+            <DropdownMenuItem data-testid="import-json-item" onClick={p.onImportJson}>JSON (file or paste)…</DropdownMenuItem>
+            <DropdownMenuItem data-testid="import-pytorch-item" onClick={p.onImportPyTorch}>PyTorch code…</DropdownMenuItem>
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Export</DropdownMenuLabel>
+            <DropdownMenuItem data-testid="export-download" onClick={p.onExportDownload}>Download .json</DropdownMenuItem>
+            <DropdownMenuItem data-testid="export-copy" onClick={p.onExportCopy}>Copy JSON</DropdownMenuItem>
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -88,14 +83,6 @@ export function Topbar(p: Props) {
           </button>
         ))}
       </div>
-
-      <select aria-label="Data type" title="Data type used for the memory figures" data-testid="dtype-select" className="field h-7 w-20 font-mono" value={p.dtype} onChange={(e) => p.dispatch({ type: 'setDtype', dtype: e.target.value as DType })}>
-        {DTYPES.map((d) => (
-          <option key={d} value={d}>
-            {DTYPE_LABEL[d]}
-          </option>
-        ))}
-      </select>
 
       <ShortcutsPopover />
 

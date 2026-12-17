@@ -75,7 +75,6 @@ export default function App() {
       <div className="flex h-screen flex-col overflow-hidden">
         <Topbar
           framework={state.draft.framework}
-          dtype={state.dtype}
           theme={theme}
           dirty={dirty}
           dispatch={dispatch}
@@ -106,7 +105,7 @@ export default function App() {
             }
           }}
         />
-        <SummaryStrip result={result} dtype={state.dtype} dirty={dirty} />
+        <SummaryStrip result={result} dtype={state.dtype} dirty={dirty} onDtype={(dtype) => dispatch({ type: 'setDtype', dtype })} />
         <div className="grid min-h-0 flex-1 grid-cols-[clamp(380px,30vw,460px)_minmax(0,1fr)]">
           <aside className="min-h-0 overflow-y-auto border-r-[1.5px] border-border bg-background" data-testid="left-panel">
             {state.errors.list.length > 0 && (

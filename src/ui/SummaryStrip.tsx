@@ -6,6 +6,7 @@ interface Props {
   result: RunResult | null
   dtype: DType
   dirty: boolean
+  onDtype: (dtype: DType) => void
 }
 
 const LABEL = 'font-hand text-[13px] leading-tight text-muted-foreground'
@@ -21,7 +22,7 @@ function Stat({ label, testid, children }: { label: string; testid?: string; chi
   )
 }
 
-export function SummaryStrip({ result, dtype, dirty }: Props) {
+export function SummaryStrip({ result, dtype, dirty, onDtype }: Props) {
   const params = result ? result.totalTrainable + result.totalNonTrainable : 0
   const act = result ? result.totalActivationElements + result.inputElements : 0
   const modelBytes = bytesFor(params, dtype)
@@ -83,6 +84,22 @@ export function SummaryStrip({ result, dtype, dirty }: Props) {
       <Stat label="Layers" testid="summary-layer-count">
         {result ? result.layers.length : '—'}
       </Stat>
+      <label className="flex flex-col">
+        <span className={LABEL}>Precision</span>
+        <select
+          aria-label="Precision used for the memory figures"
+          data-testid="dtype-select"
+          className="field h-6 w-[4.5rem] font-mono text-[12px]"
+          value={dtype}
+          onChange={(e) => onDtype(e.target.value as DType)}
+        >
+          {DTYPES.map((d) => (
+            <option key={d} value={d}>
+              {DTYPE_LABEL[d]}
+            </option>
+          ))}
+        </select>
+      </label>
       <div className="ml-auto flex items-center">
         {dirty && (
           <span data-testid="dirty-indicator" role="status" className="flex items-center gap-1.5 rounded-[6px_8px_7px_9px] border-[1.5px] border-amber-500/70 bg-amber-300/20 px-2 py-0.5 text-[12px] text-amber-900 dark:text-amber-200">
