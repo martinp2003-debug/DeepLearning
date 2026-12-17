@@ -2,7 +2,7 @@ import { type Dispatch } from 'react'
 import { ChevronDown, Moon, Sun } from 'lucide-react'
 import { DTYPES, DTYPE_LABEL, type DType, type Framework } from '@/engine'
 import { presets } from '@/presets'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Action } from './draft'
 import type { Theme } from './theme'
 
@@ -38,6 +38,7 @@ export function Topbar(p: Props) {
       <DropdownMenu>
         <MenuButton testid="presets-menu">Presets</MenuButton>
         <DropdownMenuContent className="w-72">
+          <DropdownMenuGroup>
           <DropdownMenuLabel>Example architectures</DropdownMenuLabel>
           {presets.map((pr) => (
             <DropdownMenuItem key={pr.id} data-testid={`preset-${pr.id}`} onClick={() => p.onPreset(pr.id)} className="flex-col items-start gap-0">
@@ -45,6 +46,7 @@ export function Topbar(p: Props) {
               <span className="text-[11px] text-muted-foreground">{pr.description}</span>
             </DropdownMenuItem>
           ))}
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
 
