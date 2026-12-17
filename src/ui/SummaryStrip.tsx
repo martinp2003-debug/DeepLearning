@@ -8,10 +8,12 @@ interface Props {
   dirty: boolean
 }
 
+const LABEL = 'font-hand text-[13px] leading-tight text-muted-foreground'
+
 function Stat({ label, testid, children }: { label: string; testid?: string; children: React.ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col">
-      <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className={LABEL}>{label}</span>
       <span className="truncate font-mono text-[13px] tabular-nums" data-testid={testid}>
         {children}
       </span>
@@ -26,15 +28,15 @@ export function SummaryStrip({ result, dtype, dirty }: Props) {
   const actBytes = bytesFor(act, dtype)
   const both = (b: number) => `${num(toMB(b))} MB · ${num(toMiB(b))} MiB`
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-b-[1.5px] border-border bg-card px-3 py-1.5" data-testid="summary">
+    <div className="flex flex-wrap items-center gap-x-8 gap-y-1 border-b-[1.5px] border-border bg-background px-3 py-2" data-testid="summary">
       <div className="flex min-w-0 flex-col">
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Output shape</span>
+        <span className={LABEL}>Output shape</span>
         <span className="truncate font-mono text-[15px] font-semibold tabular-nums" data-testid="summary-output-shape">
           {result ? shapeStr(result.output) : '—'}
         </span>
       </div>
       <div className="flex flex-col">
-        <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Trainable params</span>
+        <span className={LABEL}>Trainable params</span>
         <span className="font-mono text-[15px] font-semibold tabular-nums" data-testid="summary-total-params">
           {result ? fmt(result.totalTrainable) : '—'}
           {result && result.totalNonTrainable > 0 && (
@@ -45,7 +47,7 @@ export function SummaryStrip({ result, dtype, dirty }: Props) {
         </span>
       </div>
       <Tooltip>
-        <TooltipTrigger render={<div className="cursor-help" data-testid="summary-memory-wrap" />}>
+        <TooltipTrigger render={<div className="cursor-help underline decoration-border decoration-dotted underline-offset-4" data-testid="summary-memory-wrap" />}>
           <Stat label={`Model memory (${DTYPE_LABEL[dtype]})`} testid="summary-model-memory">
             {result ? both(modelBytes) : '—'}
           </Stat>
@@ -83,8 +85,8 @@ export function SummaryStrip({ result, dtype, dirty }: Props) {
       </Stat>
       <div className="ml-auto flex items-center">
         {dirty && (
-          <span data-testid="dirty-indicator" className="flex items-center gap-1.5 rounded-[6px_8px_7px_9px] border-[1.5px] border-amber-500/70 bg-amber-300/20 px-2 py-0.5 text-[12px] text-amber-800 dark:text-amber-300">
-            <span className="size-2 rounded-full bg-amber-500" /> Unsaved changes — not computed
+          <span data-testid="dirty-indicator" role="status" className="flex items-center gap-1.5 rounded-[6px_8px_7px_9px] border-[1.5px] border-amber-500/70 bg-amber-300/20 px-2 py-0.5 text-[12px] text-amber-900 dark:text-amber-200">
+            <span className="size-2 rounded-full bg-amber-500" /> Not calculated yet: showing the last results
           </span>
         )}
       </div>
