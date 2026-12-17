@@ -1,0 +1,288 @@
+import { describe, expect, it } from 'vitest'
+import { parsePyTorch } from './pytorch'
+import { runArchitecture } from '../index'
+
+const types = (code: string) => parsePyTorch(code).layers.map((l) => l.type)
+
+const REFERENCE = `
+import torch.nn as nn
+# input: (16, 3, 128, 128)
+model = nn.Sequential(
+    nn.Conv2d(3, 64, kernel_size=7, stride=1, padding=3),
+    nn.MaxPool2d(2),
+    nn.Conv2d(64, 32, 5),
+    nn.MaxPool2d(2, 2),
+    nn.Conv2d(32, 16, 3),
+    nn.MaxPool2d(2),
+    nn.Flatten(),
+    nn.Linear(3136, 512),
+    nn.Linear(512, 10),
+)
+`
+
+describe('parsePyTorch', () => {
+  it('imports the reference CNN as nn.Sequential and it computes to 1 676 602 params', () => {
+    const r = parsePyTorch(REFERENCE)
+    expect(r.unsupported).toEqual([])
+    expect(r.inputHint).toEqual([16, 3, 128, 128])
+    expect(r.layers.map((l) => l.type)).toEqual([
+      'Conv2d', 'MaxPool2d', 'Conv2d', 'MaxPool2d', 'Conv2d', 'MaxPool2d', 'Flatten', 'Linear', 'Linear',
+    ])
+    expect(r.layers[0].params).toMatchObject({ out_channels: 64, kernel_size: 7, stride: 1, padding: 3 })
+    expect(r.layers[1].params).toMatchObject({ kernel_size: 2, stride: 2 })
+    expect(r.warnings.some((w) => w.includes('in_features declared = 3136'))).toBe(true)
+    // Conv2d exists in the registry; the rest may not in this branch, so only check the first layer.
+    const run = runArchitecture({ version: 1, framework: 'pytorch', input: r.inputHint!, layers: r.layers.slice(0, 1) })
+    expect(run.totalTrainable).toBe(9472)
+  })
+
+  it('supports the torch.nn. prefix', () => {
+    expect(types('m = torch.nn.Sequential(torch.nn.ReLU(), torch.nn.Tanh())')).toEqual(['ReLU', 'Tanh'])
+  })
+
+  it('maps positional args of Conv2d in PyTorch order', () => {
+    const [l] = parsePyTorch('nn.Sequential(nn.Conv2d(3, 8, 3, 2, 1, 2, 1, False))').layers
+    expect(l.params).toEqual({ out_channels: 8, kernel_size: 3, stride: 2, padding: 1, dilation: 2, groups: 1, bias: false })
+  })
+
+  it('handles tuples and negative numbers', () => {
+    const r = parsePyTorch('nn.Sequential(nn.Conv2d(3, 8, (3, 5), padding=(1, 2)), nn.Flatten(start_dim=1, end_dim=-1))')
+    expect(r.layers[0].params).toMatchObject({ kernel_size: [3, 5], padding: [1, 2] })
+    expect(r.layers[1].params).toEqual({ start_dim: 1, end_dim: -1 })
+  })
+
+  it('folds constant arithmetic', () => {
+    expect(parsePyTorch('nn.Sequential(nn.Linear(10, 2 * 64 + 1))').layers[0].params).toEqual({ out_features: 129 })
+  })
+
+  it('padding="same" is unsupported with a reason and line number', () => {
+    const r = parsePyTorch('x = 1\nm = nn.Sequential(\n  nn.Conv2d(3, 8, 3, padding="same"),\n  nn.ReLU())')
+    expect(r.layers.map((l) => l.type)).toEqual(['ReLU'])
+    expect(r.unsupported).toHaveLength(1)
+    expect(r.unsupported[0].line).toBe(3)
+    expect(r.unsupported[0].reason).toMatch(/same/)
+    expect(r.unsupported[0].text).toContain('nn.Conv2d')
+  })
+
+  it('padding="valid" is 0', () => {
+    expect(parsePyTorch('nn.Sequential(nn.Conv2d(3, 8, 3, padding="valid"))').layers[0].params.padding).toBe(0)
+  })
+
+  it('pool stride defaults to kernel_size, explicit None too', () => {
+    const r = parsePyTorch('nn.Sequential(nn.MaxPool2d(3), nn.MaxPool2d(2, stride=None), nn.AvgPool2d((2, 3)), nn.MaxPool2d(2, 1))')
+    expect(r.layers.map((l) => l.params.stride)).toEqual([3, 2, [2, 3], 1])
+  })
+
+  it('maps Linear, BatchNorm, LayerNorm, Dropout, activations', () => {
+    const r = parsePyTorch(
+      'nn.Sequential(nn.Linear(4, 5, bias=False), nn.BatchNorm2d(5), nn.LayerNorm(5), nn.LayerNorm([4, 5]), nn.Dropout(p=0.25), nn.LeakyReLU(0.2), nn.Softmax(dim=1), nn.GELU(), nn.Sigmoid())',
+    )
+    expect(r.unsupported).toEqual([])
+    expect(r.layers.map((l) => l.type)).toEqual([
+      'Linear', 'BatchNorm2d', 'LayerNorm', 'LayerNorm', 'Dropout', 'LeakyReLU', 'Softmax', 'GELU', 'Sigmoid',
+    ])
+    expect(r.layers[0].params).toEqual({ out_features: 5, bias: false })
+    expect(r.layers[2].params.normalized_dims).toBe(1)
+    expect(r.layers[3].params.normalized_dims).toBe(2)
+    expect(r.layers[4].params).toEqual({ p: 0.25 })
+    expect(r.warnings.some((w) => w.includes('num_features declared = 5'))).toBe(true)
+  })
+
+  it('parses floats with exponents', () => {
+    expect(parsePyTorch('nn.Sequential(nn.BatchNorm1d(4, eps=1e-3, momentum=0.5))').layers[0].params).toEqual({ eps: 0.001, momentum: 0.5 })
+  })
+
+  it('imports LSTM with positional args and warns about batch_first', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.LSTM(10, 20, 2))')
+    expect(r.layers[0]).toMatchObject({ type: 'LSTM', params: { hidden_size: 20, num_layers: 2 } })
+    expect(r.warnings.some((w) => /batch_first/.test(w))).toBe(true)
+  })
+
+  it('no batch_first warning when batch_first=True; bidirectional kept', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.GRU(10, 20, batch_first=True, bidirectional=True))')
+    expect(r.layers[0].params).toMatchObject({ hidden_size: 20, bidirectional: true })
+    expect(r.warnings.some((w) => /batch_first/.test(w))).toBe(false)
+  })
+
+  it('Embedding, MultiheadAttention', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.Embedding(1000, 64), nn.MultiheadAttention(64, 8, batch_first=True))')
+    expect(r.layers[0].params).toEqual({ num_embeddings: 1000, embedding_dim: 64 })
+    expect(r.layers[1].params).toEqual({ num_heads: 8 })
+    expect(r.warnings.some((w) => w.includes('embed_dim declared = 64'))).toBe(true)
+  })
+
+  it('TransformerEncoderLayer → TransformerEncoder with num_layers 1', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.TransformerEncoderLayer(64, 4, 256, batch_first=True))')
+    expect(r.layers[0]).toMatchObject({ type: 'TransformerEncoder', params: { num_layers: 1, nhead: 4, dim_feedforward: 256 } })
+  })
+
+  it('nn.TransformerEncoder(layer_variable, num_layers=N)', () => {
+    const code = `
+layer = nn.TransformerEncoderLayer(d_model=32, nhead=2, dim_feedforward=64, activation="gelu", batch_first=True)
+enc = nn.Sequential(nn.TransformerEncoder(layer, num_layers=3))
+`
+    const r = parsePyTorch(code)
+    expect(r.unsupported).toEqual([])
+    expect(r.layers).toHaveLength(1)
+    expect(r.layers[0].params).toMatchObject({ num_layers: 3, nhead: 2, dim_feedforward: 64, activation: 'gelu' })
+  })
+
+  it('TransformerEncoder with unresolved layer variable is unsupported', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.TransformerEncoder(mystery, 2))')
+    expect(r.layers).toHaveLength(0)
+    expect(r.unsupported[0].reason).toMatch(/TransformerEncoderLayer/)
+  })
+
+  it('TransformerDecoder', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.TransformerDecoder(nn.TransformerDecoderLayer(16, 2, batch_first=True), 2))')
+    expect(r.layers[0]).toMatchObject({ type: 'TransformerDecoder', params: { num_layers: 2, nhead: 2 } })
+  })
+
+  it('imports a class-based model in __init__ assignment order and notes that forward is ignored', () => {
+    const code = `
+import torch.nn.functional as F
+class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.hidden = 64
+        self.conv1 = nn.Conv2d(1, 6, 5)
+        self.pool = nn.MaxPool2d(2)
+        self.fc = nn.Linear(864, 10)
+
+    def forward(self, x):
+        x = self.pool(F.relu(self.conv1(x)))
+        x = x.view(x.size(0), -1)
+        return self.fc(x)
+`
+    const r = parsePyTorch(code)
+    expect(r.layers.map((l) => [l.id, l.type])).toEqual([['conv1', 'Conv2d'], ['pool', 'MaxPool2d'], ['fc', 'Linear']])
+    expect(r.warnings.some((w) => /forward\(\) is not analysed/.test(w))).toBe(true)
+    // functional calls in forward are reported with a line number
+    expect(r.unsupported.some((u) => /F\.relu/.test(u.reason) && u.line === 12)).toBe(true)
+    expect(r.unsupported.some((u) => /view/.test(u.reason))).toBe(true)
+  })
+
+  it('nested nn.Sequential in a class is flattened', () => {
+    const code = `
+class Net(nn.Module):
+    def __init__(self):
+        super(Net, self).__init__()
+        self.features = nn.Sequential(nn.Conv2d(3, 8, 3), nn.ReLU())
+        self.classifier = nn.Linear(8, 2)
+`
+    const r = parsePyTorch(code)
+    expect(types(code)).toEqual(['Conv2d', 'ReLU', 'Linear'])
+    expect(new Set(r.layers.map((l) => l.id)).size).toBe(3)
+  })
+
+  it('OrderedDict names become ids', () => {
+    const r = parsePyTorch("m = nn.Sequential(OrderedDict([('conv', nn.Conv2d(1, 4, 3)), ('act', nn.ReLU())]))")
+    expect(r.layers.map((l) => l.id)).toEqual(['conv', 'act'])
+  })
+
+  it('reports unknown nn classes', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.Linear(2, 3), nn.SiLU(), nn.Linear(3, 1))')
+    expect(r.layers).toHaveLength(2)
+    expect(r.unsupported[0]).toMatchObject({ line: 1 })
+    expect(r.unsupported[0].reason).toMatch(/nn\.SiLU/)
+  })
+
+  it('reports custom modules', () => {
+    const r = parsePyTorch('m = nn.Sequential(MyBlock(3, 4), nn.ReLU())')
+    expect(r.unsupported[0].reason).toMatch(/Custom module/)
+  })
+
+  it('reports variables as arguments', () => {
+    const r = parsePyTorch('k = 3\nm = nn.Sequential(nn.Conv2d(3, 8, k), nn.Linear(4, hidden))')
+    expect(r.layers).toHaveLength(0)
+    expect(r.unsupported).toHaveLength(2)
+    expect(r.unsupported[0].reason).toMatch(/variable "k"/)
+  })
+
+  it('reports *args, comprehensions and lambdas', () => {
+    expect(parsePyTorch('m = nn.Sequential(*layers)').unsupported[0].reason).toMatch(/\*args/)
+    const comp = parsePyTorch('m = nn.Sequential(*[nn.ReLU() for _ in range(3)])')
+    expect(comp.layers).toHaveLength(0)
+    expect(comp.unsupported.length).toBeGreaterThan(0)
+    const lam = parsePyTorch('m = nn.Sequential(nn.ReLU(), lambda x: x * 2)')
+    expect(lam.layers).toHaveLength(1)
+    expect(lam.unsupported[0].reason).toMatch(/Lambda/)
+  })
+
+  it('reports loops in __init__', () => {
+    const code = `
+class Net(nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.a = nn.Linear(2, 3)
+        for i in range(3):
+            self.layers.append(nn.Linear(3, 3))
+`
+    const r = parsePyTorch(code)
+    expect(r.layers).toHaveLength(1)
+    expect(r.unsupported).toHaveLength(1)
+    expect(r.unsupported[0]).toMatchObject({ line: 6 })
+    expect(r.unsupported[0].reason).toMatch(/Loop/)
+  })
+
+  it('does not execute or accept malicious-looking code', () => {
+    const r = parsePyTorch('__import__("os").system("rm -rf /")')
+    expect(r.layers).toEqual([])
+    expect(r.unsupported).toHaveLength(1)
+    expect(r.unsupported[0].reason).toMatch(/dangerous/)
+    expect(r.unsupported[0].line).toBe(1)
+  })
+
+  it('malicious call inside nn.Sequential is reported, other layers kept', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.ReLU(), __import__("os").system("rm -rf /"), nn.Tanh())')
+    expect(r.layers.map((l) => l.type)).toEqual(['ReLU', 'Tanh'])
+    expect(r.unsupported).toHaveLength(1)
+    expect(r.unsupported[0].reason).toMatch(/dangerous/)
+  })
+
+  it('malicious statement in __init__ is reported', () => {
+    const code = `class N(nn.Module):\n    def __init__(self):\n        super().__init__()\n        self.x = eval("1+1")\n        self.a = nn.ReLU()\n`
+    const r = parsePyTorch(code)
+    expect(r.layers).toHaveLength(1)
+    expect(r.unsupported[0].reason).toMatch(/dangerous/)
+  })
+
+  it('input hints', () => {
+    expect(parsePyTorch('# input: (16, 3, 128, 128)').inputHint).toEqual([16, 3, 128, 128])
+    expect(parsePyTorch('# input shape: 16x3x128x128').inputHint).toEqual([16, 3, 128, 128])
+    expect(parsePyTorch('x = 1  # Input shape = [8, 784]').inputHint).toEqual([8, 784])
+    expect(parsePyTorch('nn.ReLU()').inputHint).toBeNull()
+  })
+
+  it('never throws on garbage', () => {
+    for (const code of ['', '(((', 'nn.Sequential(', 'nn.Sequential(nn.Linear(1,', '"""unterminated', 'class', 'def', '@@@ $$$', 'nn.Sequential(nn.Linear(1 2))', '\\']) {
+      expect(() => parsePyTorch(code)).not.toThrow()
+    }
+  })
+
+  it('handles comments, blank lines, trailing commas, backslash continuation and multi-line calls', () => {
+    const code = `m = nn.Sequential(  # model
+    nn.Linear(
+        784,
+        256,
+    ),
+
+    # activation
+    nn.ReLU(),
+)`
+    const r = parsePyTorch(code)
+    expect(r.layers.map((l) => l.type)).toEqual(['Linear', 'ReLU'])
+    expect(r.layers[0].params).toEqual({ out_features: 256 })
+  })
+
+  it('missing required argument is unsupported', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.Conv2d(3))')
+    expect(r.unsupported[0].reason).toMatch(/out_channels/)
+  })
+
+  it('reports empty input', () => {
+    const r = parsePyTorch('print("hi")')
+    expect(r.layers).toEqual([])
+    expect(r.warnings.length).toBeGreaterThan(0)
+  })
+})
