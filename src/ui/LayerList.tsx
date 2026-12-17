@@ -23,7 +23,7 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
   const id = `param-${layerId}-${def.key}`
   const set = (v: string | boolean) => dispatch({ type: 'setParam', id: layerId, key: def.key, value: v })
   const label = (
-    <label htmlFor={id} className="mb-0.5 block max-w-24 truncate font-mono text-[10px] text-muted-foreground">
+    <label htmlFor={id} className="mb-0.5 block truncate font-mono text-[10px] text-muted-foreground" title={def.label}>
       {def.label}
     </label>
   )
@@ -41,7 +41,7 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
     )
   } else if (def.kind === 'enum') {
     control = (
-      <select id={id} data-testid={id} className="field w-24" value={String(value ?? def.default)} onChange={(e) => set(e.target.value)} aria-invalid={error ? true : undefined}>
+      <select id={id} data-testid={id} className="field w-full" value={String(value ?? def.default)} onChange={(e) => set(e.target.value)} aria-invalid={error ? true : undefined}>
         {def.options?.map((o) => (
           <option key={o} value={o}>
             {o}
@@ -54,7 +54,7 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
       <input
         id={id}
         data-testid={id}
-        className={def.kind === 'ints' ? 'field w-16' : 'field w-14'}
+        className={'field w-full'}
         value={typeof value === 'string' ? value : ''}
         autoComplete="off"
         spellCheck={false}
@@ -65,7 +65,7 @@ const ParamField = memo(function ParamField({ layerId, def, value, error, dispat
     )
   }
   const wrap = (
-    <div className="flex flex-col">
+    <div className={`flex flex-col ${def.kind === 'enum' ? 'w-24' : 'w-[4.25rem]'}`}>
       {def.help ? (
         <Tooltip>
           <TooltipTrigger render={<span className="block" />}>{label}</TooltipTrigger>

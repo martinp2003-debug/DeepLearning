@@ -107,8 +107,8 @@ export function buildArchitecture(d: Draft): { arch: Architecture | null; errors
   d.layers.forEach((l, i) => {
     const def = getLayerDef(l.type)
     if (!def) {
-      errors.layers[l.id] = { __type: `Unknown type: ${l.type}` }
-      errors.list.push(`Layer ${i + 1}: unknown type “${l.type}”`)
+      // Unknown type: let the engine report it on the row instead of blocking the whole run.
+      layers.push({ id: l.id, type: l.type, params: {} })
       return
     }
     const r = parseParams(def, l.params)
