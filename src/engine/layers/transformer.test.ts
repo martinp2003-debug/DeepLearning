@@ -21,7 +21,7 @@ describe('Embedding', () => {
   it('rejects rank-3 input', () => {
     const r = run([4, 30, 512], 'Embedding', {})
     expect(r.ok).toBe(false)
-    expect(r.layers[0].error).toMatch(/rang 2/)
+    expect(r.layers[0].error).toMatch(/rank-2/)
   })
 })
 

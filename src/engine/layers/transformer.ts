@@ -22,13 +22,13 @@ import {
 
 function requireRank3(type: string, input: Shape): void {
   if (input.length !== 3) {
-    throw new DimensionError(`${type} attend un tenseur de rang 3 (N, L, E), reçu rang ${input.length} ${JSON.stringify(input)}`)
+    throw new DimensionError(`${type} expects a rank-3 tensor (N, L, E), got rank ${input.length} ${JSON.stringify(input)}`)
   }
 }
 
 function checkHeads(E: number, h: number): void {
   if (E % h !== 0) {
-    throw new DimensionError(`embed_dim E (${E}) doit être divisible par num_heads (${h}) : E mod h = ${E % h}`)
+    throw new DimensionError(`embed_dim E (${E}) must be divisible by num_heads (${h}) : E mod h = ${E % h}`)
   }
 }
 
@@ -60,15 +60,15 @@ const embedding: LayerDef = {
   type: 'Embedding',
   label: 'Embedding',
   category: 'transformer',
-  description: 'Table de plongement : indices (N, L) → vecteurs (N, L, E).',
+  description: 'Embedding table: indices (N, L) → vectors (N, L, E).',
   params: [
-    { key: 'num_embeddings', label: 'num_embeddings', kind: 'int', default: 10000, min: 1, help: 'Taille du vocabulaire V' },
+    { key: 'num_embeddings', label: 'num_embeddings', kind: 'int', default: 10000, min: 1, help: 'Vocabulary size V' },
     { key: 'embedding_dim', label: 'embedding_dim', kind: 'int', default: 512, min: 1, help: 'Dimension E' },
   ],
   compute(input, p): ComputeResult {
     if (input.length !== 2) {
       throw new DimensionError(
-        `Embedding attend des indices de rang 2 (N, L), reçu rang ${input.length} ${JSON.stringify(input)}`,
+        `Embedding expects rank-2 indices (N, L), got rank ${input.length} ${JSON.stringify(input)}`,
       )
     }
     const [N, L] = input
@@ -78,11 +78,11 @@ const embedding: LayerDef = {
     const explain: ExplainSection[] = [
       {
         title: 'Dimensions',
-        steps: [{ label: 'Sortie', formula: '(N, L) \\to (N, L, E)', substitution: `${shapeTex(input)} \\to`, result: shapeTex(output) }],
+        steps: [{ label: 'Output', formula: '(N, L) \\to (N, L, E)', substitution: `${shapeTex(input)} \\to`, result: shapeTex(output) }],
       },
       {
-        title: 'Paramètres',
-        steps: [{ label: 'Table de plongement', formula: 'V \\times E', substitution: `${n(V)} \\times ${n(E)}`, result: n(V * E) }],
+        title: 'Parameters',
+        steps: [{ label: 'Embedding table', formula: 'V \\times E', substitution: `${n(V)} \\times ${n(E)}`, result: n(V * E) }],
       },
     ]
     return { output, params: [group('weight', 'weight', [V, E])], explain }
@@ -94,7 +94,7 @@ const embedding: LayerDef = {
 function mhaSteps(E: number, h: number, bias: boolean, label = ''): ExplainStep[] {
   const dk = E / h
   return [
-    { label: `${label}Dimension par tête`, formula: 'd_k = E / h', substitution: `${n(E)} / ${h}`, result: n(dk) },
+    { label: `${label}Dimension per head`, formula: 'd_k = E / h', substitution: `${n(E)} / ${h}`, result: n(dk) },
     {
       label: `${label}Projections Q, K, V (in_proj)`,
       formula: '3E \\times E + 3E',
@@ -102,13 +102,13 @@ function mhaSteps(E: number, h: number, bias: boolean, label = ''): ExplainStep[
       result: n(3 * E * E + (bias ? 3 * E : 0)),
     },
     {
-      label: `${label}Projection de sortie (out_proj)`,
+      label: `${label}Output projection (out_proj)`,
       formula: 'E \\times E + E',
       substitution: `${n(E)}\\cdot${n(E)}${bias ? ` + ${n(E)}` : ''}`,
       result: n(E * E + (bias ? E : 0)),
     },
     {
-      label: `${label}Total attention`,
+      label: `${label}Attention total`,
       formula: '4E^2 + 4E',
       substitution: `4\\cdot${n(E)}^2${bias ? ` + 4\\cdot${n(E)}` : ''}`,
       result: n(mhaCount(E, bias)),
@@ -120,9 +120,9 @@ const mha: LayerDef = {
   type: 'MultiheadAttention',
   label: 'MultiheadAttention',
   category: 'transformer',
-  description: 'Attention multi-têtes (auto-attention). Entrée (N, L, E).',
+  description: 'Multi-head self-attention. Input (N, L, E).',
   params: [
-    { key: 'num_heads', label: 'num_heads', kind: 'int', default: 8, min: 1, help: 'Nombre de têtes h' },
+    { key: 'num_heads', label: 'num_heads', kind: 'int', default: 8, min: 1, help: 'Number of heads h' },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
   ],
   compute(input, p): ComputeResult {
@@ -135,11 +135,11 @@ const mha: LayerDef = {
       {
         title: 'Dimensions',
         steps: [
-          { label: 'Contrainte', formula: 'E \\bmod h = 0', substitution: `${n(E)} \\bmod ${h} = 0`, result: '\\checkmark' },
-          { label: 'Sortie', formula: '(N, L, E)', result: shapeTex(input) },
+          { label: 'Constraint', formula: 'E \\bmod h = 0', substitution: `${n(E)} \\bmod ${h} = 0`, result: '\\checkmark' },
+          { label: 'Output', formula: '(N, L, E)', result: shapeTex(input) },
         ],
       },
-      { title: 'Paramètres', steps: mhaSteps(E, h, bias) },
+      { title: 'Parameters', steps: mhaSteps(E, h, bias) },
     ]
     return { output: [...input], params: mhaGroups('', E, bias), explain }
   },
@@ -151,9 +151,9 @@ const feedForward: LayerDef = {
   type: 'FeedForward',
   label: 'FeedForward',
   category: 'transformer',
-  description: 'MLP position-wise : E → F → E. Entrée (N, L, E).',
+  description: 'Position-wise MLP: E → F → E. Input (N, L, E).',
   params: [
-    { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1, help: 'Dimension cachée F' },
+    { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1, help: 'Hidden dimension F' },
     { key: 'activation', label: 'activation', kind: 'enum', default: 'relu', options: ['relu', 'gelu'] },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
   ],
@@ -164,8 +164,8 @@ const feedForward: LayerDef = {
     const bias = Boolean(p.bias)
     const params = [...linearGroups('linear1', F, E, bias), ...linearGroups('linear2', E, F, bias)]
     const explain: ExplainSection[] = [
-      { title: 'Dimensions', steps: [{ label: 'Sortie', formula: '(N, L, E) \\to (N, L, F) \\to (N, L, E)', result: shapeTex(input) }] },
-      { title: 'Paramètres', steps: ffnSteps(E, F, bias) },
+      { title: 'Dimensions', steps: [{ label: 'Output', formula: '(N, L, E) \\to (N, L, F) \\to (N, L, E)', result: shapeTex(input) }] },
+      { title: 'Parameters', steps: ffnSteps(E, F, bias) },
     ]
     return { output: [...input], params, explain }
   },
@@ -186,8 +186,8 @@ function ffnSteps(E: number, F: number, bias: boolean, label = ''): ExplainStep[
 
 function stackParams(): ParamDef[] {
   return [
-    { key: 'num_layers', label: 'num_layers', kind: 'int', default: 1, min: 1, help: 'Nombre de couches empilées' },
-    { key: 'nhead', label: 'nhead', kind: 'int', default: 8, min: 1, help: 'Nombre de têtes h' },
+    { key: 'num_layers', label: 'num_layers', kind: 'int', default: 1, min: 1, help: 'Number of stacked layers' },
+    { key: 'nhead', label: 'nhead', kind: 'int', default: 8, min: 1, help: 'Number of heads h' },
     { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1 },
     { key: 'dropout', label: 'dropout', kind: 'float', default: 0.1, min: 0, max: 0.999999 },
     { key: 'activation', label: 'activation', kind: 'enum', default: 'relu', options: ['relu', 'gelu'] },
@@ -204,8 +204,8 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
     label: type,
     category: 'transformer',
     description: dec
-      ? 'Pile de TransformerDecoderLayer (auto-attention + attention croisée + FFN). Mémoire supposée de dimension E.'
-      : 'Pile de TransformerEncoderLayer (auto-attention + FFN). Entrée (N, L, E).',
+      ? 'Stack of TransformerDecoderLayer (self-attention + cross-attention + FFN). Memory assumed to have dimension E.'
+      : 'Stack of TransformerEncoderLayer (self-attention + FFN). Input (N, L, E).',
     params: stackParams(),
     compute(input, p): ComputeResult {
       requireRank3(type, input)
@@ -230,11 +230,11 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
       const perLayer = attnTotal * (dec ? 2 : 1) + ffnTotal + normTotal
       const total = perLayer * layers
 
-      const attnSteps = mhaSteps(E, h, true, dec ? 'Auto-attention : ' : '')
+      const attnSteps = mhaSteps(E, h, true, dec ? 'Self-attention: ' : '')
       const steps: ExplainStep[] = [...attnSteps]
       if (dec) {
         steps.push({
-          label: 'Attention croisée (Q depuis la cible, K/V depuis la mémoire, dim E) : même coût',
+          label: 'Cross-attention (Q from target, K/V from memory, dim E): same cost',
           formula: '4E^2 + 4E',
           substitution: `4\\cdot${n(E)}^2 + 4\\cdot${n(E)}`,
           result: n(attnTotal),
@@ -243,20 +243,20 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
       steps.push(
         ...ffnSteps(E, F, true, 'FFN : '),
         {
-          label: `${nNorm} LayerNorm (γ et β de taille E)`,
+          label: `${nNorm} LayerNorm (γ and β of size E)`,
           formula: `${nNorm}\\cdot 2E`,
           substitution: `${nNorm}\\cdot 2\\cdot${n(E)}`,
           result: n(normTotal),
         },
         {
-          label: 'Total par couche',
+          label: 'Total per layer',
           formula: dec ? '2(4E^2+4E) + (2EF+F+E) + 6E' : '(4E^2+4E) + (2EF+F+E) + 4E',
           substitution: `${dec ? `2\\cdot ${n(attnTotal)}` : n(attnTotal)} + ${n(ffnTotal)} + ${n(normTotal)}`,
           result: n(perLayer),
         },
         {
-          label: 'Total (somme sur les couches)',
-          formula: '\\text{num\\_layers} \\times \\text{params par couche}',
+          label: 'Total (sum over layers)',
+          formula: '\\text{num\\_layers} \\times \\text{params per layer}',
           substitution: `${layers} \\times ${n(perLayer)}`,
           result: n(total),
         },
@@ -265,11 +265,11 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
         {
           title: 'Dimensions',
           steps: [
-            { label: 'Contrainte', formula: 'E \\bmod h = 0', substitution: `${n(E)} \\bmod ${h} = 0`, result: '\\checkmark' },
-            { label: 'Sortie (forme conservée)', formula: '(N, L, E)', result: shapeTex(input) },
+            { label: 'Constraint', formula: 'E \\bmod h = 0', substitution: `${n(E)} \\bmod ${h} = 0`, result: '\\checkmark' },
+            { label: 'Output (shape preserved)', formula: '(N, L, E)', result: shapeTex(input) },
           ],
         },
-        { title: 'Paramètres', steps },
+        { title: 'Parameters', steps },
       ]
       return { output: [...input], params, explain }
     },

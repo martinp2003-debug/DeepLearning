@@ -73,7 +73,7 @@ describe('LSTM', () => {
 
   it('explanations show formula, per-layer sizes and the sum', () => {
     const e = run('LSTM', { hidden_size: 20, num_layers: 2, bidirectional: true }).layers[0].explain
-    expect(e.map((s) => s.title)).toEqual(['Dimensions', 'Paramètres'])
+    expect(e.map((s) => s.title)).toEqual(['Dimensions', 'Parameters'])
     const text = JSON.stringify(e[1])
     expect(text).toContain('G\\\\,H\\\\,(I')
     expect(text).toContain('15\\\\,040')
@@ -119,7 +119,7 @@ describe('input validation', () => {
     for (const t of ['RNN', 'LSTM', 'GRU']) {
       const r = run(t, {}, 'pytorch', [8, 10])
       expect(r.ok).toBe(false)
-      expect(r.layers[0].error).toMatch(/rang 3/)
+      expect(r.layers[0].error).toMatch(/rank-3/)
     }
   })
 })

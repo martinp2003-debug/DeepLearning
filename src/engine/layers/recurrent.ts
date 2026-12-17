@@ -32,8 +32,8 @@ const GATES: Record<Kind, number> = { RNN: 1, LSTM: 4, GRU: 3 }
 
 function baseParams(kind: Kind): ParamDef[] {
   const common: ParamDef[] = [
-    { key: 'hidden_size', label: 'hidden_size', kind: 'int', default: 128, min: 1, help: 'Taille H de l’état caché' },
-    { key: 'num_layers', label: 'num_layers', kind: 'int', default: 1, min: 1, help: 'Nombre de couches empilées' },
+    { key: 'hidden_size', label: 'hidden_size', kind: 'int', default: 128, min: 1, help: 'Hidden state size H' },
+    { key: 'num_layers', label: 'num_layers', kind: 'int', default: 1, min: 1, help: 'Number of stacked layers' },
     { key: 'bidirectional', label: 'bidirectional', kind: 'bool', default: false },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
   ]
@@ -42,7 +42,7 @@ function baseParams(kind: Kind): ParamDef[] {
     label: 'return_sequences',
     kind: 'bool',
     default: true,
-    help: 'false : seul le dernier pas de temps est renvoyé',
+    help: 'false: only the last time step is returned',
   }
   if (kind === 'RNN') {
     return [...common, { key: 'nonlinearity', label: 'nonlinearity', kind: 'enum', default: 'tanh', options: ['tanh', 'relu'] }, tail]
@@ -50,7 +50,7 @@ function baseParams(kind: Kind): ParamDef[] {
   if (kind === 'LSTM') {
     return [
       ...common,
-      { key: 'proj_size', label: 'proj_size', kind: 'int', default: 0, min: 0, help: 'Projection de l’état caché (PyTorch uniquement)' },
+      { key: 'proj_size', label: 'proj_size', kind: 'int', default: 0, min: 0, help: 'Hidden state projection (PyTorch only)' },
       tail,
     ]
   }
@@ -61,7 +61,7 @@ function baseParams(kind: Kind): ParamDef[] {
       label: 'reset_after',
       kind: 'bool',
       default: true,
-      help: 'Keras uniquement : true → biais (2, 3H)',
+      help: 'Keras only: true → bias (2, 3H)',
     },
     tail,
   ]
@@ -73,11 +73,11 @@ function makeRecurrent(kind: Kind): LayerDef {
     type: kind,
     label: kind,
     category: 'recurrent',
-    description: `${kind} — entrée (N, L, F), batch_first.`,
+    description: `${kind} — input (N, L, F), batch_first.`,
     params: baseParams(kind),
     compute(input: Shape, p: Record<string, ParamValue>, ctx: ComputeContext): ComputeResult {
       if (input.length !== 3) {
-        throw new DimensionError(`${kind} attend un tenseur de rang 3 (N, L, F), reçu rang ${input.length} ${JSON.stringify(input)}`)
+        throw new DimensionError(`${kind} expects a rank-3 tensor (N, L, F), got rank ${input.length} ${JSON.stringify(input)}`)
       }
       const [N, L, F] = input
       const H = p.hidden_size as number
@@ -91,11 +91,11 @@ function makeRecurrent(kind: Kind): LayerDef {
       const warnings: string[] = []
 
       if (proj > 0) {
-        if (keras) throw new DimensionError('proj_size n’existe pas dans Keras : mettez 0 ou passez en mode PyTorch')
-        if (proj >= H) throw new DimensionError(`proj_size (${proj}) doit être strictement inférieur à hidden_size (${H})`)
+        if (keras) throw new DimensionError('proj_size does not exist in Keras: set it to 0 or switch to PyTorch mode')
+        if (proj >= H) throw new DimensionError(`proj_size (${proj}) must be strictly smaller than hidden_size (${H})`)
       }
       if (kind === 'GRU' && !keras && !resetAfter) {
-        warnings.push('reset_after=false n’existe pas dans PyTorch : le GRU PyTorch compte toujours deux biais (b_ih et b_hh).')
+        warnings.push('reset_after=false does not exist in PyTorch: PyTorch GRU always has two biases (b_ih and b_hh).')
       }
 
       const D = bi ? 2 : 1
@@ -143,8 +143,8 @@ function makeRecurrent(kind: Kind): LayerDef {
         const projTex = proj > 0 ? ` + ${n(proj)} \\cdot ${n(H)}` : ''
         const projSub = proj > 0 ? ` + ${n(proj * H)}` : ''
         layerSteps.push({
-          label: `Couche ${l} (I_${l} = ${n(I)}${l > 0 ? `, soit D·H_{out} = ${D}\\cdot${n(Hout)}` : ', soit F'}), par direction`,
-          formula: `G\\,H\\,(I_${l} + H_{out})${projTex} + \\text{biais}`,
+          label: `Layer ${l} (I_${l} = ${n(I)}${l > 0 ? `, i.e. D·H_{out} = ${D}\\cdot${n(Hout)}` : ', i.e. F'}), per direction`,
+          formula: `G\\,H\\,(I_${l} + H_{out})${projTex} + \\text{biases}`,
           substitution: `${G}\\cdot${n(H)}\\cdot(${n(I)} + ${n(Hout)})${projTex} + ${n(biasCount)} = ${n(GH * I)} + ${n(GH * Hout)}${projSub} + ${n(biasCount)}`,
           result: n(per),
         })
@@ -156,7 +156,7 @@ function makeRecurrent(kind: Kind): LayerDef {
           : 'G\\,H'
         : '2\\,G\\,H'
       const biasStep: ExplainStep = {
-        label: keras ? 'Biais (Keras)' : 'Biais (PyTorch : b_ih et b_hh)',
+        label: keras ? 'Bias (Keras)' : 'Bias (PyTorch: b_ih and b_hh)',
         formula: biasFormula,
         result: n(biasCount),
       }
@@ -170,21 +170,21 @@ function makeRecurrent(kind: Kind): LayerDef {
 
       const dimSteps: ExplainStep[] = [
         {
-          label: 'Taille de sortie par pas de temps',
-          formula: 'D\\cdot H_{out},\\quad D = 1 + \\mathbb{1}_{\\text{bidirectional}},\\ H_{out} = \\text{proj\\_size} \\text{ si } > 0 \\text{ sinon } H',
+          label: 'Output size per time step',
+          formula: 'D\\cdot H_{out},\\quad D = 1 + \\mathbb{1}_{\\text{bidirectional}},\\ H_{out} = \\text{proj\\_size} \\text{ if } > 0 \\text{ else } H',
           substitution: `${D}\\cdot ${n(Hout)}`,
           result: n(D * Hout),
         },
         {
-          label: 'Sortie',
-          formula: retSeq ? '(N, L, D\\cdot H_{out})' : '(N, D\\cdot H_{out})\\ \\text{(dernier pas de temps)}',
+          label: 'Output',
+          formula: retSeq ? '(N, L, D\\cdot H_{out})' : '(N, D\\cdot H_{out})\\ \\text{(last time step)}',
           result: shapeTex(output),
         },
       ]
 
       const totalStep: ExplainStep = {
-        label: 'Total : somme sur les couches et les directions',
-        formula: '\\sum_{l=0}^{\\text{num\\_layers}-1}\\ \\sum_{d=1}^{D} \\left[ G\\,H\\,(I_l + H_{out}) + \\text{biais} \\right]',
+        label: 'Total: sum over layers and directions',
+        formula: '\\sum_{l=0}^{\\text{num\\_layers}-1}\\ \\sum_{d=1}^{D} \\left[ G\\,H\\,(I_l + H_{out}) + \\text{biases} \\right]',
         substitution: terms.length > 1 ? terms.join(' + ') : terms[0],
         result: n(sum),
       }
@@ -192,16 +192,16 @@ function makeRecurrent(kind: Kind): LayerDef {
       const explain: ExplainSection[] = [
         { title: 'Dimensions', steps: dimSteps },
         {
-          title: 'Paramètres',
+          title: 'Parameters',
           steps: [
             {
-              label: `Nombre de portes G (${kind})`,
+              label: `Number of gates G (${kind})`,
               formula: 'G',
               result: String(G),
             },
             {
-              label: 'Formule générale (une couche, une direction)',
-              formula: 'G\\,H\\,(I + H_{out}) + \\text{biais}',
+              label: 'General formula (one layer, one direction)',
+              formula: 'G\\,H\\,(I + H_{out}) + \\text{biases}',
               substitution: `W_{ih} : G H \\cdot I,\\ \\ W_{hh} : G H \\cdot H_{out}${proj > 0 ? ',\\ \\ W_{hr} : \\text{proj\\_size}\\cdot H' : ''}`,
               result: `I_0 = F = ${n(F)},\\ \\ I_{l\\ge 1} = D\\cdot H_{out} = ${n(D * Hout)}`,
             },
