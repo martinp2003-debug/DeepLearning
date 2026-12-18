@@ -13,7 +13,7 @@ import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErro
 import { useTheme } from '@/ui/theme'
 import { Intro } from '@/ui/Intro'
 import { InsideView } from '@/ui/inside/InsideView'
-import { DemoPlayer } from '@/ui/demo/DemoPlayer'
+import { DemoPlayer, type DemoState } from '@/ui/demo/DemoPlayer'
 import { findExample } from '@/ui/demo/match'
 
 const Network3D = lazy(() => import('@/ui/viz3d/Network3D'))
@@ -27,6 +27,11 @@ export default function App() {
   const [dialog, setDialog] = useState<'json' | 'pytorch' | null>(null)
   const [insideId, setInsideId] = useState<string | null>(null)
   const [exampleOpen, setExampleOpen] = useState(false)
+  const [demo, setDemo] = useState<DemoState | null>(null)
+  const onDemoStep = useCallback((d: DemoState | null) => {
+    setDemo(d)
+    setSelectedId(d?.layerId ?? null)
+  }, [])
   const [skipped, setSkipped] = useState<Unsupported[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
@@ -198,7 +203,7 @@ export default function App() {
                 </TabsList>
                 <div className="flex-1" />
                 {example && (
-                  <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => setExampleOpen((v) => !v)} data-testid="example-button" title="Play a concrete input through this network">
+                  <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => { if (!exampleOpen) setTab('3d'); setExampleOpen((v) => !v) }} data-testid="example-button" title="Play a concrete input through this network">
                     ▶ Demo
                   </button>
                 )}
@@ -220,13 +225,13 @@ export default function App() {
               <TabsContent value="3d" className="min-h-0 overflow-hidden">
                 {result && (
                   <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
-                    <Network3D result={result} theme={theme} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                    <Network3D result={result} theme={theme} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
                   </Suspense>
                 )}
               </TabsContent>
             </Tabs>
             {example && exampleOpen && result && (
-              <DemoPlayer key={example.example.presetId} match={example} result={result} onStep={setSelectedId} onClose={() => setExampleOpen(false)} />
+              <DemoPlayer key={example.example.presetId} match={example} result={result} onStep={onDemoStep} compact={tab === '3d'} onClose={() => setExampleOpen(false)} />
             )}
           </main>
         </div>
