@@ -48,13 +48,10 @@ export function inlineBody(header: Stmt): Stmt[] {
 
 /** Parse `[target =] expr` or `[return] expr`; returns the expression and the target name. */
 export function splitAssign(toks: Tok[]): { target: string | null; selfAttr: boolean; exprToks: Tok[] } {
-  let k = 0
   // annotation `x: T = ...` is rare; handle name[.name] [: ann] =
-  let target = ''
-  let selfAttr = false
   if (toks[0]?.kind === 'name') {
     let name = toks[0].text
-    k = 1
+    let k = 1
     while (toks[k]?.text === '.' && toks[k + 1]?.kind === 'name') {
       name += '.' + toks[k + 1].text
       k += 2
@@ -72,11 +69,8 @@ export function splitAssign(toks: Tok[]): { target: string | null; selfAttr: boo
       if (m < toks.length) k = m
     }
     if (toks[k]?.kind === 'op' && toks[k].text === '=') {
-      target = name
-      if (name.startsWith('self.')) {
-        selfAttr = true
-        target = name.slice(5)
-      }
+      const selfAttr = name.startsWith('self.')
+      const target = selfAttr ? name.slice(5) : name
       return { target, selfAttr, exprToks: toks.slice(k + 1) }
     }
   }
