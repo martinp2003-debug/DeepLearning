@@ -46,10 +46,13 @@ export interface StageItem {
 export interface StageOptions {
   /** Labels take pointer events (click = click on the block). */
   interactiveLabels?: boolean
-  /** Labels also avoid covering the blocks when they can. */
-  avoidBlocks?: boolean
-  /** Camera direction used by fit(). */
-  viewDir?: V3
+  /**
+   * Blocks sit on several levels, not in one row: labels avoid covering them, and fit() frames the
+   * projected blocks plus a margin for the labels instead of the bounding box of the scene.
+   */
+  diagram?: boolean
+  /** Vertical field of view in degrees. Small = almost no perspective. */
+  fov?: number
 }
 
 /** Base style of an overlay label: paper-coloured backing, readable over a block or an arrow. */
@@ -94,6 +97,9 @@ export function addSolid(group: THREE.Group, center: V3, size: V3, color: string
   return { mesh, mats, baseColors, strokeMat, extra }
 }
 
+const cornersOf = (min: V3, max: V3): THREE.Vector3[] =>
+  [0, 1, 2, 3, 4, 5, 6, 7].map((i) => new THREE.Vector3(i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]))
+
 /** Free the GPU memory of an object tree (geometries, materials, textures). */
 export function disposeTree(root: THREE.Object3D): void {
   root.traverse((o) => {
@@ -120,8 +126,13 @@ export class Stage {
   private meshes: THREE.Mesh[] = []
   private keyOfMesh = new Map<THREE.Object3D, string>()
   private readonly bounds = new THREE.Box3()
+  /** Points fit() keeps in view besides the items (curves between the blocks). */
+  private framePoints: V3[] = []
+  private viewDir: V3 = [0.35, 0.5, 1]
   private raf = 0
   private fitPending = false
+  /** The user has not moved the camera since the last fit: a new size re-fits the diagram. */
+  private untouched = true
   private disposed = false
   private width = 0
   private height = 0
@@ -140,6 +151,7 @@ export class Stage {
 
   constructor(private readonly host: HTMLDivElement, private readonly options: StageOptions = {}) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
+    if (options.fov) this.camera.fov = options.fov
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
     const canvas = this.renderer.domElement
     canvas.style.display = 'block'
@@ -166,6 +178,7 @@ export class Stage {
     this.controls = new OrbitControls(this.camera, this.target)
     this.controls.enableDamping = false // damping needs a continuous loop
     this.controls.addEventListener('change', this.requestRender)
+    this.controls.addEventListener('start', this.onGesture)
 
     this.target.addEventListener('pointermove', this.onMove)
     this.target.addEventListener('pointerleave', this.onLeave)
@@ -181,8 +194,8 @@ export class Stage {
 
   /* ---------- scene content ---------- */
 
-  /** Replace the content. `bounds` is what fit() frames. The stage owns and disposes `group`. */
-  setContent(group: THREE.Group, items: StageItem[], bounds: { min: V3; max: V3 }, theme: ThemeName, fit: boolean): void {
+  /** Replace the content. `bounds` is what fit() frames, seen from `viewDir`. The stage owns and disposes `group`. */
+  setContent(group: THREE.Group, items: StageItem[], bounds: { min: V3; max: V3; points?: V3[] }, theme: ThemeName, fit: boolean, viewDir?: V3): void {
     this.clearContent()
     this.theme = theme
     this.scene.background = new THREE.Color(THEMES[theme].bg)
@@ -196,7 +209,9 @@ export class Stage {
         this.keyOfMesh.set(s.mesh, it.key)
       }
     }
+    this.framePoints = bounds.points ?? []
     this.bounds.set(new THREE.Vector3(...bounds.min), new THREE.Vector3(...bounds.max))
+    if (viewDir) this.viewDir = viewDir
     if (fit) this.fitPending = true
     this.applyHighlights()
     this.requestRender()
@@ -253,9 +268,11 @@ export class Stage {
   /** Frame the whole content: grow the distance until every bbox corner is on screen. */
   fit(): void {
     if (this.width === 0 || this.height === 0 || this.items.length === 0) return
+    this.untouched = true
     const box = this.bounds
     const center = box.getCenter(new THREE.Vector3())
-    const dir = new THREE.Vector3(...(this.options.viewDir ?? [0.35, 0.5, 1])).normalize()
+    const dir = new THREE.Vector3(...this.viewDir).normalize()
+    if (this.options.diagram) return this.fitDiagram(center, dir)
     const corners: THREE.Vector3[] = []
     for (const x of [box.min.x, box.max.x])
       for (const y of [box.min.y, box.max.y])
@@ -282,6 +299,48 @@ export class Stage {
     this.requestRender()
   }
 
+  /** Largest view in which every block fits, with room around them for the labels. */
+  private fitDiagram(center: THREE.Vector3, dir: THREE.Vector3): void {
+    const room = { l: 56, r: 56, t: 44, b: 60 }
+    const w = Math.max(80, this.width - room.l - room.r)
+    const h = Math.max(80, this.height - room.t - room.b)
+    const pts = this.items.flatMap((it) => cornersOf(it.min, it.max)).concat(this.framePoints.map((q) => new THREE.Vector3(...q)))
+    const target = center.clone()
+    let dist = Math.max(1, this.bounds.getSize(new THREE.Vector3()).length() * 2)
+    const p = new THREE.Vector3()
+    const right = new THREE.Vector3()
+    const up = new THREE.Vector3()
+    this.camera.aspect = this.width / this.height
+    this.camera.near = 0.01
+    this.camera.far = dist * 50
+    this.camera.updateProjectionMatrix()
+    // Pixels per unit at the target, then centre and zoom until it settles (perspective is mild).
+    for (let i = 0; i < 12; i++) {
+      this.camera.position.copy(target).addScaledVector(dir, dist)
+      this.camera.lookAt(target)
+      this.camera.updateMatrixWorld()
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity
+      for (const q of pts) {
+        p.copy(q).project(this.camera)
+        const x = (p.x * 0.5 + 0.5) * this.width
+        const y = (-p.y * 0.5 + 0.5) * this.height
+        l = Math.min(l, x); r = Math.max(r, x); t = Math.min(t, y); b = Math.max(b, y)
+      }
+      const px = this.height / (2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)))
+      this.camera.matrixWorld.extractBasis(right, up, p)
+      target.addScaledVector(right, ((l + r) / 2 - (room.l + w / 2)) / px).addScaledVector(up, -((t + b) / 2 - (room.t + h / 2)) / px)
+      // Small diagrams are not blown up: 90 px per unit at most.
+      dist = Math.max(dist * Math.max((r - l) / w, (b - t) / h), (dist * px) / 90)
+    }
+    this.camera.position.copy(target).addScaledVector(dir, dist)
+    this.controls.target.copy(target)
+    this.camera.near = Math.max(0.05, dist / 100)
+    this.camera.far = dist * 20
+    this.camera.updateProjectionMatrix()
+    this.controls.update()
+    this.requestRender()
+  }
+
   private resize(): void {
     const w = this.host.clientWidth
     const h = this.host.clientHeight
@@ -292,8 +351,10 @@ export class Stage {
       this.renderer.setSize(w, h, false)
       this.camera.aspect = w / h
       this.camera.updateProjectionMatrix()
+      if (this.options.diagram && this.untouched) this.fitPending = true
     }
-    this.requestRender()
+    // Resizing clears the canvas. Draw now, before the browser paints, so no blank frame shows.
+    this.render()
   }
 
   /* ---------- render on demand ---------- */
@@ -323,31 +384,36 @@ export class Stage {
       p.set(x, y, z).project(this.camera)
       return { x: (p.x * 0.5 + 0.5) * this.width, y: (-p.y * 0.5 + 0.5) * this.height, inFront: p.z < 1 && p.z > -1 }
     }
+    const screenBox = ({ min, max }: StageItem): Rect => {
+      const pts = cornersOf(min, max).map((c) => project(c.x, c.y, c.z))
+      const xs = pts.map((q) => q.x)
+      const ys = pts.map((q) => q.y)
+      return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) }
+    }
+    const { diagram } = this.options
     const labelled = this.items.filter((it): it is StageItem & { label: HTMLElement } => !!it.label)
-    const placedItems = labelled.map(({ min, max, label, labelOffset = 0 }) => {
+    const placedItems = labelled.map((it) => {
+      const { min, max, label, labelOffset = 0 } = it
       const cx = (min[0] + max[0]) / 2
       const below = project(cx, min[1], max[2])
       // Topmost on-screen point of the box (its back top edge, seen from above).
       const top = Math.min(project(cx, max[1], max[2]).y, project(cx, max[1], min[2]).y)
-      return {
-        visible: below.inFront,
-        below: { x: below.x, y: below.y + labelOffset },
-        above: { x: below.x, y: top },
-        w: label.offsetWidth,
-        h: label.offsetHeight,
-        prio: Number(label.dataset.priority ?? 0),
+      const size = { w: label.offsetWidth, h: label.offsetHeight, prio: Number(label.dataset.priority ?? 0) }
+      if (diagram) {
+        // Hang from the outline on screen, so that a label never counts as covering its own block.
+        const r = screenBox(it)
+        const x = (r.l + r.r) / 2
+        // Free-standing texts (no block) are centred on their point.
+        const y = it.solids.length ? 0 : size.h / 2 + 6
+        return { visible: below.inFront, below: { x, y: r.b - y }, above: { x, y: r.t + y }, ...size }
       }
+      return { visible: below.inFront, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
     })
-    const blocks: Rect[] = []
-    if (this.options.avoidBlocks)
-      for (const { min, max, solids } of this.items) {
-        if (!solids.length) continue
-        const pts = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => project(i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]))
-        const xs = pts.map((q) => q.x)
-        const ys = pts.map((q) => q.y)
-        blocks.push({ l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) })
-      }
-    const placements = placeLabels(placedItems.filter((it) => it.visible), blocks)
+    const room = diagram && {
+      avoid: this.items.filter((it) => it.solids.length).map(screenBox),
+      area: { l: 0, t: 0, r: this.width, b: this.height },
+    }
+    const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined)
     const leaders: string[] = []
     let k = 0
     placedItems.forEach((it, i) => {
@@ -377,6 +443,10 @@ export class Stage {
     this.raycaster.setFromCamera(ndc, this.camera)
     const hit = this.raycaster.intersectObjects(this.meshes, false)[0]
     return (hit && this.keyOfMesh.get(hit.object)) || null
+  }
+
+  private onGesture = (): void => {
+    this.untouched = false
   }
 
   private setHover(key: string | null): void {
@@ -420,6 +490,7 @@ export class Stage {
     this.target.removeEventListener('pointerup', this.onUp)
     this.target.removeEventListener('dblclick', this.onDbl)
     this.controls.removeEventListener('change', this.requestRender)
+    this.controls.removeEventListener('start', this.onGesture)
     this.controls.dispose()
     this.clearContent()
     this.renderer.dispose()

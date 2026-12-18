@@ -224,7 +224,7 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, selectedL
   useEffect(() => {
     let stage: Stage
     try {
-      stage = new Stage(hostRef.current!, { interactiveLabels: true, avoidBlocks: true, viewDir: [0.42, 0.42, 1] })
+      stage = new Stage(hostRef.current!, { interactiveLabels: true, diagram: true, fov: 16 })
     } catch (e) {
       console.warn('3D inside view unavailable, falling back to 2D:', e)
       hostRef.current?.replaceChildren()
@@ -257,7 +257,7 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, selectedL
         mat.linewidth = active ? 2.6 : 1.6
       }
     }
-    stage.setContent(group, items, layout, theme, shown.current !== layout)
+    stage.setContent(group, items, { min: layout.min, max: layout.max, points: layout.edges.flatMap((e) => e.points) }, theme, shown.current !== layout, unrolled ? [0.36, 0.42, 1] : [0.32, 0.3, 1])
     shown.current = layout
   }, [layout, theme, unrolled, fontReady])
 

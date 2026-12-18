@@ -240,7 +240,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                 value from / to another time step
               </li>)}
               {graph.edges.some((e) => e.kind === 'residual') && (<li className="flex items-center gap-1">
-                <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--inside-residual)" strokeDasharray="9 4" strokeWidth="1.4" /></svg>
+                <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--inside-residual)" strokeDasharray={mode === '3d' ? undefined : '9 4'} strokeWidth="1.4" /></svg>
                 skip (residual) connection
               </li>)}
             </ul>

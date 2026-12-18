@@ -80,8 +80,11 @@ export interface Layout3D {
 
 /** Pixels of the 2D layout engine per 3D unit. */
 const PX = 40
-/** Room kept under a block for its label, in 3D units. */
-const LABEL_H = 1.15
+/** Room kept under a block for its label, in 3D units (matrices have more lines of text than vectors). */
+const hasMatrices = (g: InternalGraph) => g.nodes.some((n) => (n.shapes[0]?.length ?? 0) > 2)
+const labelRoom = (g: InternalGraph) => (hasMatrices(g) ? 2.7 : 1.6)
+/** Typical width / height of the dialog canvas. */
+const ASPECT = 1.7
 /** Above this many heads, only this many slices are drawn (the label keeps the real count). */
 export const MAX_SLICES = 32
 const MAX_GHOSTS = 2
@@ -227,22 +230,28 @@ function gateIndex(gates: string[] | undefined, other: string): number {
 export function layoutGraph3D(g: InternalGraph): Layout3D {
   const parts = new Map(g.nodes.map((n) => [n.id, nodeParts(n, g)]))
   const size = new Map([...parts].map(([id, p]) => [id, boxOf(extent(p))]))
-  const flat = layoutGraph(g, 'LR', 1, (n) => {
+  const labelH = labelRoom(g)
+  // Neighbours can put their labels on opposite sides, so a label only claims part of its width.
+  const claim = hasMatrices(g) ? 0.95 : 0.65
+  const measure = (n: InternalNode) => {
     const s = size.get(n.id)!
     const text = Math.max(visibleLength(n.label) * 8, ...labelLines(n, g).map((l) => l.length * 6.8))
-    // Labels stagger when they collide, so they only claim part of their width. Depth shows sideways too.
-    return { w: Math.max((s.w + s.d * 0.3) * PX, text * 0.62), h: (s.h + LABEL_H) * PX }
-  })
+    // Depth shows sideways too.
+    return { w: Math.max((s.w + s.d * 0.3) * PX, text * claim), h: (s.h + labelH) * PX }
+  }
+  // One left→right row, or two like lines of text when that shows the blocks clearly bigger.
+  const [one, two] = [1, 2].map((bands) => layoutGraph(g, 'LR', bands, measure))
+  const scale = (l: { width: number; height: number }) => Math.min(ASPECT / l.width, 1 / l.height)
+  const flat = scale(two) > scale(one) * 1.1 ? two : one
+  const streams = streamRows(g)
+  if (streams.length > 1) return layoutStreams(g, streams, measure, parts, size)
+
 
   const nodes = flat.nodes.map((b): Node3D => {
     const n = g.nodes.find((x) => x.id === b.id)!
     const s = size.get(b.id)!
-    const x = (b.x + b.w / 2) / PX
-    const y = -(b.y / PX + s.h / 2) // 2D y goes down; the label room is under the block
-    return {
-      id: n.id, key: n.id, label: n.label, lines: labelLines(n, g), composite: !!n.detail,
-      parts: parts.get(n.id)!.map((p) => moveTo(p, x, y, 0)), x, y, z: 0, w: s.w, h: s.h, d: s.d,
-    }
+    // 2D y goes down; the label room is under the block.
+    return placeNode(n, g, parts.get(n.id)!, s, (b.x + b.w / 2) / PX, -(b.y / PX + s.h / 2))
   })
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const source = new Map(g.nodes.map((n) => [n.id, n]))
@@ -260,27 +269,89 @@ export function layoutGraph3D(g: InternalGraph): Layout3D {
     const slice = from.kind === 'split' ? gateIndex(from.gates, e.to) : -1
     const y0 = slice >= 0 ? a.parts[slice].y : port(a, pts[0].y)
     const start: V3 = [a.x + a.w / 2 + 0.08, y0, 0]
-    const end: V3 = [b.x - b.w / 2 - 0.1, port(b, pts[pts.length - 1].y), 0]
+    // Arrive at the front edge: the camera looks from the right, a block hides the middle of its left side.
+    const end: V3 = [b.x - b.w / 2 - 0.1, port(b, pts[pts.length - 1].y), b.d / 2]
     const mid = pts.slice(1, -1).map((p): V3 => [p.x / PX, -p.y / PX, 0])
     return { from: e.from, to: e.to, kind: e.kind, axis: 'x', points: [start, ...mid, end] }
   })
 
+  return finish(g, nodes, edges)
+}
+
+const placeNode = (n: InternalNode, g: InternalGraph, parts: Part3D[], s: Box3D, x: number, y: number): Node3D => ({
+  id: n.id, key: n.id, label: n.label, lines: labelLines(n, g), composite: !!n.detail,
+  parts: parts.map((p) => moveTo(p, x, y, 0)), x, y, z: 0, w: s.w, h: s.h, d: s.d,
+})
+
+/**
+ * Rows of a graph with several streams (nn.Transformer: source → memory, target → output). A new
+ * input listed after computing steps starts a new row. One row = an ordinary graph.
+ */
+export function streamRows(g: InternalGraph): InternalNode[][] {
+  const rows: InternalNode[][] = [[]]
+  for (const n of g.nodes) {
+    const row = rows[rows.length - 1]
+    if (n.kind === 'input' && row.some((x) => x.kind !== 'input')) rows.push([n])
+    else row.push(n)
+  }
+  return rows
+}
+
+/** Each stream left→right on its own level, in shared columns; edges between streams go down. */
+function layoutStreams(g: InternalGraph, rows: InternalNode[][], measure: (n: InternalNode) => { w: number; h: number }, parts: Map<string, Part3D[]>, size: Map<string, Box3D>): Layout3D {
+  const nCols = Math.max(...rows.map((r) => r.length))
+  const colW = Array.from({ length: nCols }, (_, c) => Math.max(...rows.map((r) => (r[c] ? measure(r[c]).w / PX : 0))))
+  const nodes: Node3D[] = []
+  let top = 0
+  for (const row of rows) {
+    const h = Math.max(...row.map((n) => size.get(n.id)!.h))
+    let x = 0
+    row.forEach((n, c) => {
+      nodes.push(placeNode(n, g, parts.get(n.id)!, size.get(n.id)!, x + colW[c] / 2, top - h / 2))
+      x += colW[c] + 1.3
+    })
+    top -= h + labelRoom(g) + 0.6
+  }
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const edges = g.edges.map((e): Edge3D => {
+    const a = byId.get(e.from)!
+    const b = byId.get(e.to)!
+    const same = rows.some((r) => r.some((n) => n.id === e.from) && r.some((n) => n.id === e.to))
+    const points: V3[] = same
+      ? [[a.x + a.w / 2 + 0.08, a.y, 0], [b.x - b.w / 2 - 0.1, b.y, b.d / 2]]
+      : [[a.x, a.y - a.h / 2 - 0.08, a.d / 2], [b.x, b.y + b.h / 2 + 0.1, 0]]
+    return { from: e.from, to: e.to, kind: e.kind ?? 'data', axis: same ? 'x' : 'y', points }
+  })
+  return finish(g, nodes, edges)
+}
+
+/** Copies behind the diagram, free texts and bounds. */
+function finish(g: InternalGraph, nodes: Node3D[], edges: Edge3D[]): Layout3D {
   const depth = Math.max(...nodes.map((n) => n.d))
   const ghosts = Array.from({ length: Math.min(g.repeat - 1, MAX_GHOSTS) }, (_, k) =>
     nodes.map(({ x, y, w, h, d }): Box3D => ({ x, y, z: -(k + 1) * (depth + 0.9), w, h, d })),
   )
+  // A block that repeats inside (Encoder × N): its copies peek out behind it.
+  for (const n of nodes) {
+    const copies = Math.min((g.nodes.find((x) => x.id === n.id)?.detail?.repeat ?? 1) - 1, MAX_GHOSTS)
+    for (let k = 1; k <= copies; k++) (ghosts[k - 1] ??= []).push({ ...n.parts[0], y: n.y + 0.22 * k, z: n.z - 0.8 * k })
+  }
   const all = extent([...nodes, ...ghosts.flat()])
   const texts: Text3D[] = []
-  if (ghosts.length) {
+  if (g.repeat > 1) {
     const back = extent(ghosts[ghosts.length - 1])
     texts.push({ text: (g.repeatLabel ?? `× ${g.repeat}`).replace(/\s*\(.*\)$/, ''), at: [back.max[0], back.max[1] + 0.5, back.min[2]] })
   }
+  g.edges.forEach((e) => {
+    const pts = e.label && edges.find((x) => x.from === e.from && x.to === e.to)?.points
+    if (pts) texts.push({ text: e.label!, at: [0, 1, 2].map((i) => (pts[0][i] + pts[pts.length - 1][i]) / 2) as V3 })
+  })
   for (const e of edges)
     for (const p of e.points) {
       all.min[1] = Math.min(all.min[1], p[1])
       all.max[1] = Math.max(all.max[1], p[1])
     }
-  all.min[1] -= LABEL_H
+  all.min[1] -= 1
   return { nodes, edges, ghosts, texts, min: all.min, max: all.max }
 }
 
@@ -329,7 +400,7 @@ export function layoutUnrolled3D(u: UnrolledRecurrent, maxSteps = 4): Layout3D {
   const up = (from: string, to: string, zFrom: number, zTo: number) => {
     const a = at.get(from)!
     const b = at.get(to)!
-    edges.push({ from, to, kind: 'data', axis: 'y', points: [[a.x, a.y + a.h / 2 + 0.08, zFrom], [b.x, b.y - b.h / 2 - 0.1, zTo]] })
+    edges.push({ from, to, kind: 'data', axis: 'y', points: [[a.x, a.y + a.h / 2 + 0.08, zFrom], [b.x, b.y - b.h / 2 - 0.1, zTo + CELL[2] / 2]] })
   }
   /** D·H_out: the forward half in front, the backward half behind, touching. */
   const joined = (x: number, y: number, w: number): Part3D[] =>
@@ -361,7 +432,7 @@ export function layoutUnrolled3D(u: UnrolledRecurrent, maxSteps = 4): Layout3D {
         const s = Math.sign(q.x - p.x)
         edges.push({
           from: id(p.t), to: id(q.t), kind: 'time', axis: 'x',
-          points: [[p.x + s * (CELL[0] / 2 + 0.06), cellY(l), z(d)], [q.x - s * (CELL[0] / 2 + 0.08), cellY(l), z(d)]],
+          points: [[p.x + s * (CELL[0] / 2 + 0.06), cellY(l), z(d)], [q.x - s * (CELL[0] / 2 + 0.08), cellY(l), z(d) + (d === 0 ? CELL[2] / 2 : 0)]],
         })
       }
       if (gapX !== null) texts.push({ text: '…', at: [gapX, cellY(l) + 0.45, z(d)] })
@@ -391,6 +462,6 @@ export function layoutUnrolled3D(u: UnrolledRecurrent, maxSteps = 4): Layout3D {
   }
 
   const all = extent(nodes)
-  all.min[1] -= LABEL_H
+  all.min[1] -= 1
   return { nodes, edges, ghosts: [], texts, min: all.min, max: all.max }
 }
