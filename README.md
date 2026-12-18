@@ -12,7 +12,8 @@ No backend, no external API, no account: everything runs in your browser.
   propagated automatically and incompatibilities are reported per layer.
 - Layers: Conv1d/2d/3d, ConvTranspose2d, Max/Avg/AdaptiveAvg pooling, Linear, Flatten, Reshape,
   Dropout, activations, BatchNorm, LayerNorm, RNN/LSTM/GRU (multi-layer, bidirectional),
-  Embedding, Multi-Head Attention, Transformer encoder/decoder, Feed-Forward.
+  Embedding, Positional Encoding, Multi-Head Attention, Feed-Forward, Transformer encoder/decoder
+  layers and the complete encoder–decoder Transformer (`nn.Transformer`).
 - Weights vs biases, per-layer and cumulative trainable parameters, non-trainable buffers.
 - Parameter memory in FP64 / FP32 / FP16 / BF16 / INT8, in MB (10⁶) and MiB (2²⁰), plus
   activation tensor sizes.

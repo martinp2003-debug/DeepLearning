@@ -26,8 +26,8 @@ src/
       classic.ts          Linear, Flatten, Reshape, Dropout, activations, BatchNorm, LayerNorm
       recurrent.ts        RNN, LSTM, GRU
       recurrent-internals.ts   inside view of RNN/LSTM/GRU (cell graph per layer + unrolled metadata)
-      transformer.ts      Embedding, MultiheadAttention, TransformerEncoder/Decoder, FeedForward
-      transformer-internals.ts inside view of attention, FFN, encoder/decoder layers, Embedding
+      transformer.ts      Embedding, PositionalEncoding, MultiheadAttention, FeedForward, TransformerEncoder/Decoder, Transformer
+      transformer-internals.ts inside view of attention, FFN, encoder/decoder layers, full Transformer, Embedding
       *.test.ts           Vitest, colocated
     io/
       json.ts             import/export Architecture as JSON
@@ -117,7 +117,7 @@ To add internals to a layer:
 
 ## Validation against PyTorch
 
-`scripts/torch_ref.py` builds ~78 cases (single layers, edge cases such as `ceil_mode` with
+`scripts/torch_ref.py` builds 86 cases (single layers, edge cases such as `ceil_mode` with
 padding, dilation, groups, `proj_size`, bidirectional RNNs, Transformer stacks, and full models).
 Each case pairs an `Architecture` JSON with the equivalent real `torch` module, runs a forward pass
 on zeros, and records per-layer output shapes, trainable parameter counts and buffer counts

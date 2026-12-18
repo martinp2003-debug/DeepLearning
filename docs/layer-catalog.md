@@ -61,15 +61,28 @@ Input `(N, L, E)` (batch_first) except Embedding.
 | type | params (default) | params count |
 |---|---|---|
 | `Embedding` | num_embeddings int(10000), embedding_dim int(512) | input (N, L) → (N, L, E); W V×E |
+| `PositionalEncoding` | max_len int(5000), learned bool(false) | (N, L, E) → (N, L, E), error if L > max_len. Sinusoidal: 0; learned: max_len×E. Not a torch.nn class |
 | `MultiheadAttention` | num_heads int(8), bias bool(true) | E from input, E % h = 0, d_k = E/h. in_proj 3E×E + 3E, out_proj E×E + E → 4E² + 4E |
 | `FeedForward` | dim_feedforward int(2048), activation enum[relu, gelu](relu), bias(true) | 2 Linear: E·F + F + F·E + E |
 | `TransformerEncoder` | num_layers int(1), nhead int(8), dim_feedforward int(2048), dropout float(0.1), activation enum[relu, gelu](relu), norm_first bool(false) | per layer: MHA + FFN + 2 LayerNorm (4E) |
 | `TransformerDecoder` | same as Encoder | per layer: self-MHA + cross-MHA + FFN + 3 LayerNorm (6E). Memory assumed of dim E. |
+| `Transformer` | nhead int(8), num_encoder_layers int(6), num_decoder_layers int(6), dim_feedforward int(2048), dropout float(0.1), activation enum[relu, gelu](relu), norm_first bool(false), tgt_len int(0 = same as S), bias bool(true) | `nn.Transformer`: source (N, S, E) → (N, T, E). N_enc·(MHA + FFN + 4E) + 2E, plus N_dec·(2 MHA + FFN + 6E) + 2E. Default: 44 140 544. bias=false also removes the LayerNorm β |
 
-All transformer layers keep shape `(N, L, E)`.
+Except `Embedding` and `Transformer` (when T ≠ S), these layers keep shape `(N, L, E)`.
+
+`Transformer` is one composite layer because the app is a sequential chain: the chain is the source
+side, and the target (N, T, E) is an implicit, already embedded second input. The target embedding
+is not part of `nn.Transformer`, so its V×E parameters are never counted.
 
 ## Presets — `src/presets/index.ts`
 
 `reference-cnn` (spec values: 3 136 after Flatten, 1 676 602 params, 6.706408 MB FP32, output (16, 10)),
 `cnn-classifier`, `lenet5` (1×32×32, classic tanh + avgpool, 61 706 params),
-`mlp` (784 → 256 → 128 → 10), `lstm-stacked`, `bilstm`, `transformer-encoder`, `transformer-decoder`.
+`mlp` (784 → 256 → 128 → 10), `lstm-stacked`, `bilstm`, `transformer-encoder`, `transformer-decoder`,
+`transformer-full` (E=256, 3+3 layers, 10 660 624 params, output (16, 48, 10000)),
+`transformer-base-vaswani` (E=512, 6+6 layers, V=37 000, 82 065 544 params, output (16, 64, 37000)).
+
+The paper shares one V×E matrix between both embeddings and the output projection. With sharing the
+base model has 44 140 544 + 37 000·512 = 63 084 544 params (paper: 65M, vocabulary "about 37000").
+With three separate matrices and the output bias it would have 101 009 544; the preset omits the
+target embedding (18 944 000), hence 82 065 544.
