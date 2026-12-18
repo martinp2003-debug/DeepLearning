@@ -1,6 +1,6 @@
 /** Search of the "Add a layer" dialog. Pure, unit-tested. */
 import { getLayerDef, parseParams, type LayerDef } from '@/engine'
-import { CATEGORY_ORDER, categoryKey } from './categories'
+import { CATEGORY_ORDER, categoryKey, orderInGroup } from './categories'
 import type { DraftLayer } from './draft'
 
 /** Names students bring from Keras or lecture notes. */
@@ -54,7 +54,7 @@ export function searchLayers(defs: LayerDef[], query: string, rank: number): Lay
   const q = squash(query)
   const misfit = (d: LayerDef) => (fitsRank(d.type, rank) ? 0 : 1)
   const group = (d: LayerDef) => CATEGORY_ORDER.indexOf(categoryKey(d.type))
-  if (!q) return [...defs].sort((a, b) => group(a) - group(b) || misfit(a) - misfit(b))
+  if (!q) return [...defs].sort((a, b) => group(a) - group(b) || misfit(a) - misfit(b) || orderInGroup(a.type) - orderInGroup(b.type))
   const score = (d: LayerDef): number => {
     const type = squash(d.type)
     if (type === q) return 0

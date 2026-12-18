@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { listLayerDefs } from '@/engine'
 import { helpFor } from './glossary'
+import { categoryKey } from './categories'
 import { fitsRank, guessRank, searchLayers } from './layerSearch'
 
 const first = (q: string, rank = 4) => searchLayers(listLayerDefs(), q, rank)[0]?.type
@@ -25,6 +26,22 @@ describe('searchLayers', () => {
     expect(searchLayers(listLayerDefs(), '', 4)).toHaveLength(listLayerDefs().length)
     expect(first('')).toBe('Conv2d')
     expect(first('zzz')).toBeUndefined()
+  })
+})
+
+describe('picker sections', () => {
+  const all = searchLayers(listLayerDefs(), '', 4).map((d) => d.type)
+  const section = (key: string) => all.filter((t) => categoryKey(t) === key)
+  it('lists Conv2d first, then the other core convolution primitives', () => {
+    expect(all[0]).toBe('Conv2d')
+    // Layers that do not fit the current tensor rank sink to the end of their section.
+    expect(section('conv').slice(0, 4)).toEqual(['Conv2d', 'ConvTranspose2d', 'Upsample', 'ModulatedConv2d'])
+    expect(section('conv').slice(4)).toEqual(['Conv1d', 'Conv3d'])
+    expect(searchLayers(listLayerDefs(), '', 3)[0].type).toBe('Conv1d')
+  })
+  it('puts composite blocks in their own sections', () => {
+    expect(section('vision').sort()).toEqual(['BasicBlock', 'Bottleneck', 'FPN', 'Inception', 'InvertedResidual', 'RPN', 'RetinaNetHead', 'RoIHeads', 'UNetClassic', 'YOLOv1Head'])
+    expect(section('generative').sort()).toEqual(['ControlNet', 'DiTBlock', 'DiTConditioning', 'DiTFinalLayer', 'PatchEmbed', 'StyleBlock', 'UNet2D', 'VAEBottleneck', 'VectorQuantizer'])
   })
 })
 
