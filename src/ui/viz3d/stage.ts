@@ -41,6 +41,8 @@ export interface StageItem {
   max: V3
   /** Extra distance (px) between the box and its label. */
   labelOffset?: number
+  /** Boilerplate label (activation, norm, dropout): hidden on dense networks unless hovered or selected. */
+  quiet?: boolean
   /** Persistent accent outline and bold label (e.g. a block that changed between stacked layers). */
   accent?: boolean
 }
@@ -131,6 +133,8 @@ export class Stage {
   /** Points fit() keeps in view besides the items (curves between the blocks). */
   private framePoints: V3[] = []
   private labelObstacles: [V3, V3][] = []
+  /** Screen rectangles (px, relative to the host) that labels must not cover: floating demo card, buttons. */
+  screenObstacles: () => Rect[] = () => []
   private viewDir: V3 = [0.35, 0.5, 1]
   private raf = 0
   private fitPending = false
@@ -404,15 +408,17 @@ export class Stage {
       // Topmost on-screen point of the box (its back top edge, seen from above).
       const top = Math.min(project(cx, max[1], max[2]).y, project(cx, max[1], min[2]).y)
       const size = { w: label.offsetWidth, h: label.offsetHeight, prio: Number(label.dataset.priority ?? 0) }
+      // Quiet labels show only for the hovered or selected block.
+      const hidden = !label.textContent || (!!it.quiet && it.key !== this.hoverKey && it.key !== this.selectedKey)
       if (diagram) {
         // Hang from the outline on screen, so that a label never counts as covering its own block.
         const r = screenBox(it)
         const x = (r.l + r.r) / 2
         // Free-standing texts (no block) are centred on their point.
         const y = it.solids.length ? 0 : size.h / 2 + 6
-        return { visible: below.inFront, below: { x, y: r.b - y }, above: { x, y: r.t + y }, ...size }
+        return { visible: below.inFront && !hidden, below: { x, y: r.b - y }, above: { x, y: r.t + y }, ...size }
       }
-      return { visible: below.inFront, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
+      return { visible: below.inFront && !hidden, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
     })
     const room = diagram && {
       avoid: [
@@ -425,7 +431,8 @@ export class Stage {
       ],
       area: { l: 0, t: 0, r: this.width, b: this.height },
     }
-    const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined)
+    const limits = { area: { l: 0, t: 0, r: this.width, b: this.height }, obstacles: this.screenObstacles() }
+    const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined, limits)
     const leaders: string[] = []
     let k = 0
     placedItems.forEach((it, i) => {

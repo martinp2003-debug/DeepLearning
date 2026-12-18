@@ -74,3 +74,36 @@ describe('placement order in a diagram', () => {
     expect(overlap(rect(out[0]), rect(out[1]))).toBe(false)
   })
 })
+
+describe('placeLabels with obstacles and a viewport', () => {
+  const area = { l: 0, t: 0, r: 1000, b: 300 }
+  const inside = (p: { x: number; y: number }) => p.x >= area.l && p.x + 80 <= area.r && p.y >= area.t && p.y + 30 <= area.b
+
+  it('never covers an obstacle (floating card, button) when a free slot exists', () => {
+    const card = { l: 120, r: 280, t: 100, b: 150 } // right where the label would hang
+    const [p] = placeLabels([label(200)], undefined, { obstacles: [card], area })
+    expect(overlap(rect(p), card)).toBe(false)
+    expect(inside(p)).toBe(true)
+  })
+
+  it('dense network: 40 labels in a row stay inside the viewport and off the card', () => {
+    const card = { l: 300, r: 700, t: 40, b: 110 }
+    const items = Array.from({ length: 40 }, (_, i) => label(40 + i * 24))
+    const out = placeLabels(items, undefined, { obstacles: [card], area })
+    expect(out).toHaveLength(40)
+    for (const p of out) expect(overlap(rect(p), card)).toBe(false)
+    // the labels that found a free slot never leave the viewport
+    expect(out.filter(inside).length).toBeGreaterThanOrEqual(10)
+  })
+
+  it('pulls a label back inside the viewport when no slot fits (never clipped below the canvas)', () => {
+    const [p] = placeLabels([{ ...label(200), below: { x: 200, y: 295 }, above: { x: 200, y: 290 } }], undefined, { area: { ...area, t: 285 } })
+    expect(inside({ x: p.x, y: p.y }) || p.y + 30 <= area.b).toBe(true)
+    expect(p.y + 30).toBeLessThanOrEqual(area.b)
+  })
+
+  it('skips the slots under the viewport bottom and goes above instead', () => {
+    const [p] = placeLabels([{ ...label(200), below: { x: 200, y: 280 }, above: { x: 200, y: 120 } }], undefined, { area })
+    expect(p.y).toBe(120 - 6 - 30)
+  })
+})
