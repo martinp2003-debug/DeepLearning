@@ -4,9 +4,9 @@ import { ROLES } from './palette'
 import { Tex } from './Tex'
 
 /** One line on why this model matters. Opens on its loss, term by term: the part no diagram shows. */
-export function KeyIdeaBar({ model: { preset, idea } }: { model: PresetInfo }) {
+export function KeyIdeaBar({ model: { preset, idea }, open, onOpenChange }: { model: PresetInfo; open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
-    <details className="group/idea mx-3 mb-2 text-[12.5px]" data-testid="key-idea">
+    <details open={open} onToggle={(e) => onOpenChange(e.currentTarget.open)} className="group/idea mx-3 mb-2 text-[12.5px]" data-testid="key-idea">
       <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md py-0.5 hover:bg-accent [&::-webkit-details-marker]:hidden">
         <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open/idea:rotate-90" />
         <span className="shrink-0 rounded-[4px_6px_5px_7px] border border-black/20 px-1.5 font-hand text-[14px] leading-5 text-[#1e1e1e]" style={{ background: ROLES.key.color }}>Key idea</span>

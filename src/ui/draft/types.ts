@@ -20,12 +20,16 @@ export interface FieldError {
   message: string
   /** DOM id of the input. */
   fieldId: string
+  /** Layer that owns the field. Undefined: the input tensor. */
+  layerId?: string
 }
 
 /** What Undo brings back, and what it undoes. */
 export interface UndoPoint {
   draft: Draft
-  label: 'clear' | 'reset' | 'delete' | 'edits'
+  /** What Reset restored at that time. */
+  origin: Draft
+  label: 'clear' | 'reset' | 'delete' | 'edits' | 'replace'
   /** The draft right after the undone action: tells whether Undo would discard newer work. */
   after: Draft
 }
@@ -70,6 +74,8 @@ export type Action =
   | { type: 'moveLayer'; id: string; dir: -1 | 1 }
   | { type: 'changeType'; id: string; layerType: string }
   | { type: 'load'; draft: Draft; calculate?: boolean }
+  /** Start an empty network on this input. */
+  | { type: 'create'; input: string[] }
   | { type: 'reset' }
   | { type: 'clearLayers' }
   | { type: 'undoReset' }

@@ -1,7 +1,7 @@
 import type { DraftLayer, Action, UndoPoint } from './draft/types'
 import type { LayerResult, Framework } from '@/engine'
-import type { Dispatch } from 'react'
-import { useLayerListFocus } from './layer-list/useLayerListFocus'
+import { useEffect, type Dispatch } from 'react'
+import type { LayerListActions } from './layer-list/useLayerListFocus'
 import { LayerRow } from './layer-list/LayerRow'
 import { Plus } from 'lucide-react'
 import { AddLayerDialog } from './layer-list/AddLayerDialog'
@@ -17,6 +17,10 @@ interface ListProps {
   /** Layer types that make the loaded model special. */
   keyBlocks: readonly string[]
   selectedId: string | null
+  /** The one unfolded layer. */
+  openId: string | null
+  onToggle: (id: string) => void
+  actions: LayerListActions
   dispatch: Dispatch<Action>
   onSelect: (id: string) => void
   undo?: UndoPoint
@@ -27,15 +31,21 @@ const UNDO_TEXT: Record<UndoPoint['label'], [text: string, title: string]> = {
   clear: ['Undo clear', 'Bring back the layers as they were before Clear'],
   reset: ['Undo reset', 'Bring back the network as it was before Reset'],
   delete: ['Undo delete', 'Bring back the deleted layer'],
+  replace: ['Undo replace', 'Bring back the network you had before this one'],
   edits: ['Back to my edits', 'Return to the network you had before Undo'],
 }
 
-export function LayerList({ layers, errors, results, stale, framework, keyBlocks, selectedId, dispatch, onSelect, undo, inputRank }: ListProps) {
-  const { adding, setAdding, duplicate, remove, onKeyDown, openAdd, finalFocus, add } = useLayerListFocus(layers, dispatch)
+export function LayerList({ layers, errors, results, stale, framework, keyBlocks, selectedId, openId, onToggle, actions, dispatch, onSelect, undo, inputRank }: ListProps) {
+  const { adding, setAdding, duplicate, remove, onKeyDown, openAdd, finalFocus, add } = actions
   const failed = layers.findIndex((l) => results.get(l.id)?.error)
+  // A block selected in the 3D view or the table shows its row here, without moving a field being edited.
+  useEffect(() => {
+    const row = selectedId ? document.getElementById(`layer-row-${selectedId}`) : null
+    if (row && !row.contains(document.activeElement)) row.scrollIntoView({ block: 'nearest' })
+  }, [selectedId])
   return (
     <section className="p-3" data-testid="layer-list" onKeyDown={onKeyDown}>
-      <div className="mb-2 flex items-baseline justify-between">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <h2 className="font-hand text-[17px] leading-none">Layers</h2>
         <div className="flex items-baseline gap-3 text-[11px] text-muted-foreground">
           <span data-testid="layer-count">
@@ -74,10 +84,10 @@ export function LayerList({ layers, errors, results, stale, framework, keyBlocks
       </div>
       {layers.length === 0 && (
         <p className="sketch border-dashed px-3 py-4 text-center text-muted-foreground shadow-none" data-testid="layers-empty">
-          No layers yet. Add one below, or start from an example in <strong className="font-medium text-foreground">Presets</strong>.
+          No layers yet. Add the first one below.
         </p>
       )}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1.5">
         {layers.map((l, i) => (
           <LayerRow
             key={l.id}
@@ -89,6 +99,8 @@ export function LayerList({ layers, errors, results, stale, framework, keyBlocks
             blockedBy={failed >= 0 && failed < i ? failed + 1 : undefined}
             stale={stale}
             selected={selectedId === l.id}
+            open={openId === l.id}
+            onToggle={onToggle}
             framework={framework}
             keyBlocks={keyBlocks}
             dispatch={dispatch}

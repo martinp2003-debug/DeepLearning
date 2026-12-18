@@ -53,3 +53,34 @@ describe('reset / clear / undo', () => {
     expect(s.draft.layers.length).toBe(bilstm.layers.length)
   })
 })
+
+describe('create and add', () => {
+  it('adding a layer computes at once, except while a field is invalid', async () => {
+    const { reducer, initState } = await import('./draft')
+    let s = reducer(initState(), { type: 'create', input: ['16', '784'] })
+    expect(s.committed!.result.output).toEqual([16, 784])
+    s = reducer(s, { type: 'addLayer', layerType: 'Linear', id: 'a' })
+    expect(s.committed!.result.layers).toHaveLength(1)
+    s = reducer(s, { type: 'setParam', id: 'a', key: 'out_features', value: '' })
+    const before = s.committed
+    s = reducer(s, { type: 'addLayer', layerType: 'ReLU' })
+    expect(s.draft.layers).toHaveLength(2)
+    expect(s.committed).toBe(before)
+    expect(s.errors.layers).toEqual({}) // not reported before Calculate
+  })
+
+  it('replacing a hand-made network can be undone, with what Reset restores', async () => {
+    const { reducer, initState, draftFromArchitecture } = await import('./draft')
+    const { bilstm, lenet5 } = await import('@/presets')
+    const loaded = reducer(initState(), { type: 'load', draft: draftFromArchitecture(bilstm), calculate: true })
+    // Untouched models are one click away in Home: no undo to offer.
+    expect(reducer(loaded, { type: 'create', input: ['1', '2'] }).undo).toBeUndefined()
+
+    const edited = reducer(loaded, { type: 'removeLayer', id: bilstm.layers[0].id })
+    for (const replaced of [reducer(edited, { type: 'create', input: ['1', '2'] }), reducer(edited, { type: 'load', draft: draftFromArchitecture(lenet5), calculate: true })]) {
+      const back = reducer(replaced, { type: 'undoReset' })
+      expect(back.draft).toBe(edited.draft)
+      expect(reducer(back, { type: 'reset' }).draft).toBe(loaded.draft)
+    }
+  })
+})

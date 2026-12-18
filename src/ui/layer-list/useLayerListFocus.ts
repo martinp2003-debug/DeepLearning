@@ -16,7 +16,8 @@ const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-test
 const firstField = (id: string) =>
   byTestId(`layer-row-${id}`)?.querySelector<HTMLElement>('input.field, select.field[id]') ?? byTestId(`layer-type-${id}`)
 
-export function useLayerListFocus(layers: DraftLayer[], dispatch: Dispatch<Action>) {
+/** Adding, duplicating and removing layers, with the focus that follows. `onOpen` unfolds the card that gets it. */
+export function useLayerListFocus(layers: DraftLayer[], dispatch: Dispatch<Action>, onOpen: (id: string) => void) {
   const [adding, setAdding] = useState(false)
   const added = useRef<string | null>(null)
   /** Looks up the element to focus once React has updated the list. */
@@ -34,8 +35,9 @@ export function useLayerListFocus(layers: DraftLayer[], dispatch: Dispatch<Actio
       const copy = newId()
       pendingFocus.current = () => firstField(copy)
       dispatch({ type: 'duplicateLayer', id, newId: copy })
+      onOpen(copy)
     },
-    [dispatch],
+    [dispatch, onOpen],
   )
   const remove = useCallback(
     (id: string) => {
@@ -67,7 +69,10 @@ export function useLayerListFocus(layers: DraftLayer[], dispatch: Dispatch<Actio
   const add = (type: string) => {
     added.current = newId()
     dispatch({ type: 'addLayer', layerType: type, id: added.current })
+    onOpen(added.current)
     setAdding(false)
   }
   return { adding, setAdding, duplicate, remove, onKeyDown, openAdd, finalFocus, add }
 }
+
+export type LayerListActions = ReturnType<typeof useLayerListFocus>

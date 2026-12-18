@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
+import { openLayer } from './helpers'
 
 test('vision presets report torchvision totals and expose the residual and detector stages', async ({ page }) => {
-  await page.goto('/')
-  await page.getByTestId('presets-menu').click()
+  await page.goto('/#/model')
+  await page.getByTestId('home-link').click()
   await page.getByTestId('preset-resnet50').click()
   await expect(page.getByTestId('summary-total-params')).toContainText('25 557 032')
   await page.getByTestId('inside-open-stage1_1').click()
@@ -15,9 +16,10 @@ test('vision presets report torchvision totals and expose the residual and detec
   await page.keyboard.press('Escape')
   await expect(residual).toHaveCount(0)
 
-  await page.getByTestId('presets-menu').click()
+  await page.getByTestId('home-link').click()
   await page.getByTestId('preset-mask-rcnn').click()
   await expect(page.getByTestId('summary-total-params')).toContainText('44 454 513')
+  await openLayer(page, 'roi_heads')
   await page.getByTestId('param-roi_heads-mask').uncheck()
   await page.getByTestId('calc-button').click()
   await expect(page.getByTestId('summary-total-params')).toContainText('41 808 406')
@@ -33,8 +35,8 @@ test('vision presets report torchvision totals and expose the residual and detec
 })
 
 test('Mask R-CNN demo steps from anchor scores to an instance mask', async ({ page }) => {
-  await page.goto('/')
-  await page.getByTestId('presets-menu').click()
+  await page.goto('/#/model')
+  await page.getByTestId('home-link').click()
   await page.getByTestId('preset-mask-rcnn').click()
   await page.getByTestId('example-button').click()
   await page.getByTestId('demo-play').click()

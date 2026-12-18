@@ -7,4 +7,4 @@ export type { DraftLayer, Draft, ErrorMap, FieldError, UndoPoint, LayerFigures, 
 export { emptyErrors, newId, draftParamsFor, draftFromLayers, draftFromArchitecture, draftKey, buildArchitecture, listErrors } from './draft/conversion'
 export { DIM_NAMES, inputLabels } from './draft/inputLabels'
 export { reducer } from './draft/reducer'
-export { STORAGE_KEY, initState, saveState } from './draft/persistence'
+export { STORAGE_KEY, hasSavedNetwork, initState, saveState } from './draft/persistence'

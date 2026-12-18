@@ -1,5 +1,5 @@
 import { memo, type Dispatch } from 'react'
-import { Plus, X } from 'lucide-react'
+import { ChevronRight, Plus, X } from 'lucide-react'
 import { DIM_NAMES, inputLabels, type Action, type ErrorMap } from './draft'
 
 interface Props {
@@ -7,15 +7,24 @@ interface Props {
   /** Type of the first layer: picks sensible dimension letters ((N, L) for an Embedding…). */
   firstLayerType?: string
   errors: ErrorMap['input']
+  /** Unfolded: every dimension has its field. */
+  open: boolean
+  onToggle: () => void
   dispatch: Dispatch<Action>
 }
 
-export const InputEditor = memo(function InputEditor({ input, firstLayerType, errors, dispatch }: Props) {
+export const InputEditor = memo(function InputEditor({ input, firstLayerType, errors, open, onToggle, dispatch }: Props) {
   const labels = inputLabels(input.length, firstLayerType)
   return (
-    <section className="border-b-[1.5px] border-border p-3" data-testid="input-editor">
-      <h2 className="mb-2 font-hand text-[17px] leading-none">Input tensor</h2>
-      <div className="flex flex-wrap items-end gap-1.5">
+    <section className="border-b-[1.5px] border-border p-3" data-testid="input-editor" data-card>
+      <h2>
+        <button type="button" aria-expanded={open} title={open ? 'Fold' : 'Edit the input size'} data-testid="input-toggle" className="flex w-full items-center gap-2 rounded text-left focus-visible:outline-2 focus-visible:outline-ring" onClick={onToggle}>
+          <span className="shrink-0 font-hand text-[17px] leading-none">Input</span>
+          {!open && <span className="ml-auto min-w-0 truncate font-mono text-[11px] tabular-nums text-muted-foreground">({input.join(', ')})</span>}
+          <ChevronRight aria-hidden className={`size-3 shrink-0 text-muted-foreground transition-transform ${open ? 'ml-auto rotate-90' : ''}`} />
+        </button>
+      </h2>
+      {open && <div className="mt-2 flex flex-wrap items-end gap-1.5">
         {input.map((v, i) => (
           // index key is correct here: dims are positional, not reorderable
           <div key={i} className="group relative flex flex-col">
@@ -25,7 +34,7 @@ export const InputEditor = memo(function InputEditor({ input, firstLayerType, er
             <input
               id={`input-dim-${i}`}
               data-testid={`input-dim-${i}`}
-              className="field w-16"
+              className="field w-12"
               aria-invalid={errors[i] ? true : undefined}
               aria-description={DIM_NAMES[labels[i]]}
               title={errors[i]}
@@ -51,7 +60,7 @@ export const InputEditor = memo(function InputEditor({ input, firstLayerType, er
         <button type="button" className="btn-ghost size-[1.625rem]" data-testid="input-dim-add" onClick={() => dispatch({ type: 'addDim' })} aria-label="Add a dimension" title="Add a dimension">
           <Plus className="size-3.5" />
         </button>
-      </div>
+      </div>}
     </section>
   )
 })

@@ -1,4 +1,4 @@
-import { type Block, INPUT_ID, shapeLabel, type Layout } from '../layout'
+import { type Block, INPUT_ID, LOSS_ID, shapeLabel, type Layout, type LossBlock } from '../layout'
 import { labelStyle, HAND_FONT, MONO_FONT } from '../stage/overlay'
 import { fmt } from '@/engine'
 import * as THREE from 'three'
@@ -35,8 +35,38 @@ function makeLabel(block: Block, index: number, theme: 'light' | 'dark', dense: 
   return el
 }
 
+/** The loss: where the output goes during training. A click on the block or its label opens the explanation. */
+function buildLoss(group: THREE.Group, loss: LossBlock, theme: 'light' | 'dark', onOpen?: () => void): StageItem {
+  const { x, y, z, size, from } = loss
+  const t = THEMES[theme]
+  const label = document.createElement('button')
+  label.type = 'button'
+  label.title = 'What does training minimize?'
+  label.dataset.testid = 'label3d-loss'
+  label.onclick = () => onOpen?.()
+  Object.assign(label.style, labelStyle(theme), { pointerEvents: 'auto', cursor: 'pointer' })
+  for (const [text, fontSize] of [['Loss', '15px'], [loss.name, '12px']]) {
+    const line = document.createElement('div')
+    line.textContent = text
+    Object.assign(line.style, { fontFamily: HAND_FONT, fontSize })
+    label.appendChild(line)
+  }
+  const tip = y - size / 2 - 0.06
+  const head = size * 0.16
+  group.add(new THREE.LineSegments(
+    lineGeometry([x, from + 0.06, z, x, tip, z, x, tip, z, x - head, tip - 1.4 * head, z, x, tip, z, x + head, tip - 1.4 * head, z]),
+    new THREE.LineBasicMaterial({ color: t.stroke }),
+  ))
+  const h = size / 2
+  return {
+    key: LOSS_ID, label, labelAbove: true,
+    solids: [addSolid(group, [x, y, z], [size, size, size], ROLES.loss.color, t.stroke, LOSS_ID)],
+    min: [x - h, y - h, z - h], max: [x + h, y + h, z + h],
+  }
+}
+
 /** Boxes, labels and ground arrows of the network. */
-export function buildNetwork(layout: Layout, theme: 'light' | 'dark', keyBlocks: readonly string[]): { group: THREE.Group; items: StageItem[] } {
+export function buildNetwork(layout: Layout, theme: 'light' | 'dark', keyBlocks: readonly string[], onOpenLoss?: () => void): { group: THREE.Group; items: StageItem[] } {
   const t = THEMES[theme]
   const group = new THREE.Group()
   const dense = layout.blocks.length > DENSE_BLOCKS
@@ -53,6 +83,7 @@ export function buildNetwork(layout: Layout, theme: 'light' | 'dark', keyBlocks:
       labelOffset: block.marker ? 24 : 0,
     }
   })
+  if (layout.loss) items.push(buildLoss(group, layout.loss, theme, onOpenLoss))
   // Hand-drawn arrows between consecutive blocks, at ground level.
   const arrows: number[] = []
   for (let i = 1; i < layout.blocks.length; i++) {

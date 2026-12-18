@@ -2,27 +2,30 @@ import { expect, test } from '@playwright/test'
 
 test.use({ storageState: { cookies: [], origins: [] } })
 
-test('a first visit opens the model gallery, then the 3D view of the chosen model', async ({ page }) => {
+test('Home comes first, opens a model in 3D, and stays one click away', async ({ page }) => {
   await page.goto('/')
-  const gallery = page.getByTestId('model-gallery')
-  await expect(gallery).toBeVisible()
-  await expect(gallery.getByRole('heading', { name: 'Choose a model to start' })).toBeVisible()
-  await expect(page.getByTestId('preset-reference-cnn')).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId('home')).toBeVisible()
+  await expect(page.getByTestId('continue')).toHaveCount(0) // nothing to continue yet
   await expect(page.getByTestId('preset-resnet50')).toContainText('25.6 M')
 
   await page.getByTestId('preset-resnet50').click()
-  await expect(gallery).toHaveCount(0)
+  await expect(page.getByTestId('home')).toHaveCount(0)
   await expect(page.getByTestId('model-title')).toHaveText('ResNet-50')
   await expect(page.getByTestId('tab-3d')).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByTestId('network3d')).toBeVisible()
 
-  // A returning visitor keeps their tab and gets the plain gallery title.
+  await page.goBack()
+  await expect(page.getByTestId('continue')).toContainText('ResNet-50')
+  await page.getByTestId('continue').click()
   await page.getByTestId('tab-table').click()
+
+  // A reload stays on the model; a new visit starts Home and offers to continue it.
   await page.reload()
-  await expect(page.getByTestId('model-gallery')).toHaveCount(0)
+  await expect(page.getByTestId('model-title')).toHaveText('ResNet-50')
   await expect(page.getByTestId('tab-table')).toHaveAttribute('aria-selected', 'true')
-  await page.getByTestId('presets-menu').click()
-  await expect(page.getByRole('heading', { name: 'Models' })).toBeVisible()
+  await page.getByTestId('home-link').click()
+  await page.reload()
+  await expect(page.getByTestId('continue')).toContainText('ResNet-50')
 })
 
 test('editing a model marks the title as edited', async ({ page }) => {

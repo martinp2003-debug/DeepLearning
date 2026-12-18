@@ -78,6 +78,22 @@ describe('computeLayout', () => {
   })
 })
 
+describe('loss block', () => {
+  it('sits above the output, inside the framed bounds', () => {
+    const l = computeLayout(runArchitecture(referenceCnn), 'cross-entropy')
+    const last = l.blocks[l.blocks.length - 1]
+    expect(l.loss).toMatchObject({ name: 'cross-entropy', x: last.x, from: last.h })
+    expect(l.loss!.y - l.loss!.size / 2).toBeGreaterThan(last.h)
+    expect(l.max[1]).toBeGreaterThanOrEqual(l.loss!.y + l.loss!.size / 2)
+  })
+  it('is absent without a known loss, without layers and after an error', () => {
+    expect(computeLayout(runArchitecture(referenceCnn)).loss).toBeNull()
+    expect(computeLayout(runArchitecture({ ...referenceCnn, layers: [] }), 'x').loss).toBeNull()
+    const bad = { ...referenceCnn, layers: [{ id: 'bad', type: 'Conv2d', params: { kernel_size: 999 } }] }
+    expect(computeLayout(runArchitecture(bad), 'x').loss).toBeNull()
+  })
+})
+
 describe('shapeLabel', () => {
   it('joins with ×', () => {
     expect(shapeLabel([64, 128, 128])).toBe('(64×128×128)')

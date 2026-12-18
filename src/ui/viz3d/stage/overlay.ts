@@ -67,7 +67,7 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
   }
   const labelled = items.filter((it): it is StageItem & { label: HTMLElement } => !!it.label)
   const placedItems = labelled.map((it) => {
-    const { min, max, label, labelOffset = 0 } = it
+    const { min, max, label, labelOffset = 0, labelAbove } = it
     const cx = (min[0] + max[0]) / 2
     const below = project(cx, min[1], max[2])
     // Topmost on-screen point of the box (its back top edge, seen from above).
@@ -83,7 +83,9 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
       const y = it.solids.length ? 0 : size.h / 2 + 6
       return { visible: below.inFront && !hidden, below: { x, y: r.b - y }, above: { x, y: r.t + y }, ...size }
     }
-    return { visible: below.inFront && !hidden, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
+    // The first slot hangs 6 px under `below`: raise it so that this slot is the one just over the box.
+    const y = labelAbove ? screenBox(it).t - size.h - 12 : below.y + labelOffset
+    return { visible: below.inFront && !hidden, below: { x: below.x, y }, above: { x: below.x, y: top }, ...size }
   })
   const room = diagram && {
     avoid: [
@@ -96,7 +98,7 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
     ],
     area: { l: 0, t: 0, r: width, b: height },
   }
-  const limits = { area: { l: 0, t: 0, r: width, b: height }, obstacles: screenObstacles() }
+  const limits = { area: { l: 0, t: 0, r: width, b: height }, obstacles: [...screenObstacles(), ...items.filter((it) => it.labelAbove).map(screenBox)] }
   const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined, limits)
   const leaders: string[] = []
   let k = 0

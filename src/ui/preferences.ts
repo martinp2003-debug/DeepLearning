@@ -1,6 +1,6 @@
 /** Small UI preferences kept in localStorage. Every access tolerates private mode and full storage. */
 
-const GALLERY_SEEN = 'nn-dims:gallery'
+const PANEL = 'nn-dims:panel'
 const TAB = 'nn-dims:tab'
 
 export type ResultsTab = '3d' | 'table'
@@ -21,9 +21,9 @@ function write(key: string, value: string): void {
   }
 }
 
-/** True until the model gallery has been closed once in this browser. */
-export const isFirstGalleryVisit = (): boolean => read(GALLERY_SEEN) === null
-export const markGallerySeen = (): void => write(GALLERY_SEEN, '1')
+/** The layer panel can be hidden to leave all the room to the 3D view. */
+export const readPanel = (): boolean => read(PANEL) !== 'hidden'
+export const writePanel = (shown: boolean): void => write(PANEL, shown ? 'shown' : 'hidden')
 
 /** The results tab last chosen, the 3D view by default because it shows the network at a glance. */
 export const readTab = (): ResultsTab => (read(TAB) === 'table' ? 'table' : '3d')

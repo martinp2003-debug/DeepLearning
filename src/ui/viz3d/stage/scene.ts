@@ -33,6 +33,8 @@ export interface StageItem {
   max: V3
   /** Extra distance (px) between the box and its label. */
   labelOffset?: number
+  /** The label sits over the box rather than under it, and is placed first. */
+  labelAbove?: boolean
   /** Boilerplate label (activation, norm, dropout): hidden on dense networks unless hovered or selected. */
   quiet?: boolean
   /** Persistent accent outline and bold label (e.g. a block that changed between stacked layers). */
@@ -97,7 +99,7 @@ export function highlightItems(items: StageItem[], theme: ThemeName, selectedKey
     if (it.label) {
       it.label.style.fontWeight = emphasized ? '700' : '400'
       it.label.style.color = emphasized ? t.accent : t.stroke
-      it.label.dataset.priority = selected ? '1' : '0' // hover never reshuffles labels
+      it.label.dataset.priority = selected || it.labelAbove ? '1' : '0' // hover never reshuffles labels
       if (it.label.hasAttribute('aria-pressed')) it.label.setAttribute('aria-pressed', String(selected))
     }
   }

@@ -2,12 +2,13 @@
  * The colour code of the whole app: one colour = one role, in the network view, the table, the layer
  * list, the gallery, the Inside diagrams and the extension. Pure: no React, no DOM.
  *
- * Two roles are not operations. `open` says "this box is a shortcut for a diagram: open it", so a
- * Bottleneck never looks like a plain convolution. `key` marks the block that makes a model special.
+ * Three roles are not operations. `open` says "this box is a shortcut for a diagram: open it", so a
+ * Bottleneck never looks like a plain convolution. `key` marks the block that makes a model special. `loss` is
+ * the training objective, drawn after the output.
  */
 import type { InternalKind, InternalNode } from '@/engine'
 
-export type Role = 'key' | 'open' | 'conv' | 'linear' | 'pooling' | 'activation' | 'norm' | 'fixed' | 'state' | 'tensor'
+export type Role = 'key' | 'open' | 'loss' | 'conv' | 'linear' | 'pooling' | 'activation' | 'norm' | 'fixed' | 'state' | 'tensor'
 
 export interface RoleStyle {
   color: string
@@ -18,6 +19,7 @@ export interface RoleStyle {
 export const ROLES: Record<Role, RoleStyle> = {
   key: { color: '#ffa94d', name: 'What makes this model special' },
   open: { color: '#d0bfff', name: 'Group of steps: open it to see inside' },
+  loss: { color: '#f783ac', name: 'Loss: what training minimizes' },
   conv: { color: '#a5d8ff', name: 'Convolution' },
   linear: { color: '#ffec99', name: 'Linear layer or learned table' },
   pooling: { color: '#b2f2bb', name: 'Pooling or resizing' },
