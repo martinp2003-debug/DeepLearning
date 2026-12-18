@@ -28,3 +28,28 @@ test('vision presets report torchvision totals and expose the residual and detec
   await expect(page.getByTestId('inside-node-P2_cls')).toContainText('(1, 3, 200, 200)')
   await expect(page.getByTestId('inside-node-P6_box')).toContainText('(1, 12, 13, 13)')
 })
+
+test('Mask R-CNN demo steps from anchor scores to an instance mask', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('presets-menu').click()
+  await page.getByTestId('preset-mask-rcnn').click()
+  await page.getByTestId('example-button').click()
+  await page.getByTestId('demo-play').click()
+  await page.getByTestId('tab-table').click()
+
+  const next = page.getByTestId('demo-next')
+  const shape = page.getByTestId('demo-shape')
+  await expect(shape).toHaveText('(1, 3, 800, 800)')
+  await next.click() // Feature pyramid
+  await next.click()
+  await expect(shape).toHaveText('(1, 3, 200, 200)')
+  await next.click()
+  await expect(shape).toHaveText('(1, 1000, 4)')
+  await next.click() // Box head
+  await next.click()
+  await expect(shape).toHaveText('(1, 1000, 256, 14, 14)')
+  await next.click()
+  await expect(shape).toHaveText('(1, 1000, 91, 28, 28)')
+  await expect(page.getByTestId('demo-frame').locator('canvas')).toHaveAttribute('width', '28')
+  await expect(page.getByTestId('demo-output')).toBeVisible()
+})
