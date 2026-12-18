@@ -168,15 +168,30 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     s.requestRender()
   }, [])
 
-  useEffect(() => {
-    if (sceneRef.current) sceneRef.current.onSelect = (id) => !id.startsWith('__') && onSelect(id)
-  }, [onSelect])
-
   const hasInside = useMemo(() => new Set(result.layers.filter((l) => l.internals && !l.error).map((l) => l.id)), [result])
+
+  // Sticky hover: the last block with internals the pointer passed over drives the "Open inside view"
+  // button, so the pointer can travel to it without a click. It never touches `selectedId` (the table).
+  const [lastHoveredId, setLastHoveredId] = useState<string | null>(null)
+  const stickyId = lastHoveredId && hasInside.has(lastHoveredId) ? lastHoveredId : null // gone after a Calculate
+  useEffect(() => {
+    const s = sceneRef.current
+    if (!s) return
+    s.onSelect = (id) => {
+      if (id.startsWith('__')) return
+      setLastHoveredId(null) // an explicit click wins
+      onSelect(id)
+    }
+    s.onHover = (id) => {
+      if (id && hasInside.has(id)) setLastHoveredId(id)
+    }
+    s.onBackground = () => setLastHoveredId(null)
+  }, [onSelect, hasInside])
   useEffect(() => {
     if (sceneRef.current) sceneRef.current.onOpen = (id) => hasInside.has(id) && onOpenInside?.(id)
   }, [onOpenInside, hasInside])
-  const insideTarget = selectedId && hasInside.has(selectedId) && onOpenInside ? result.layers.find((l) => l.id === selectedId) : undefined
+  const targetId = stickyId ?? selectedId
+  const insideTarget = targetId && hasInside.has(targetId) && onOpenInside ? result.layers.find((l) => l.id === targetId) : undefined
   const insideTargetId = insideTarget?.id
   useEffect(() => sceneRef.current?.requestRender(), [insideTargetId])
 
@@ -278,6 +293,9 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
   useEffect(() => {
     sceneRef.current?.setSelected(selectedId)
   }, [selectedId])
+  useEffect(() => {
+    sceneRef.current?.setSticky(stickyId)
+  }, [stickyId, layout])
 
   const t = THEMES[theme]
   const failed = layout.truncated ? result.layers[layout.truncated.index] : null
