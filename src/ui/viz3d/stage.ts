@@ -356,7 +356,7 @@ export class Stage {
       this.renderer.setSize(w, h, false)
       this.camera.aspect = w / h
       this.camera.updateProjectionMatrix()
-      if (this.options.diagram && this.untouched) this.fitPending = true
+      if (this.untouched) this.fitPending = true
     }
     // Resizing clears the canvas. Draw now, before the browser paints, so no blank frame shows.
     this.render()

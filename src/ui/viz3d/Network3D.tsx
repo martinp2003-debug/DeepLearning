@@ -31,7 +31,7 @@ export interface DemoStop {
 /** Width of the floating demo card, relative to the length of the network. */
 function demoCardWidth(layout: Layout): number {
   // Long networks: a share of their length; short ones (1–2 big blocks): as wide as the blocks are tall.
-  return Math.max(3, Math.min(9, Math.max((layout.max[0] - layout.min[0]) * 0.42, layout.max[1] * 1.4)))
+  return Math.max(3, Math.min(30, Math.max((layout.max[0] - layout.min[0]) * 0.34, layout.max[1] * 1.4)))
 }
 const PACKET_MS = 650
 
