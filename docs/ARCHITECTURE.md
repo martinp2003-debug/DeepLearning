@@ -27,6 +27,8 @@ src/
       recurrent.ts        RNN, LSTM, GRU
       recurrent-internals.ts   inside view of RNN/LSTM/GRU (cell graph per layer + unrolled metadata)
       transformer.ts      Embedding, PositionalEncoding, MultiheadAttention, FeedForward, TransformerEncoder/Decoder, Transformer
+      generative.ts, dit.ts, unet.ts   VAE / VQ-VAE / StyleGAN2, DiT, diffusion U-Net and ControlNet
+      *-internals.ts, unet-blocks.ts   their inside views and building blocks
       transformer-internals.ts inside view of attention, FFN, encoder/decoder layers, full Transformer, Embedding
       *.test.ts           Vitest, colocated
     io/
@@ -40,10 +42,12 @@ src/
       stage.ts            shared stage: renderer, camera, label overlay, picking, highlights, disposal
       sketch.ts, labels.ts, layout.ts   pure: hand-drawn strokes, label placement, shape → box
     inside/               "Inside" dialog: a layer's internals in 3D (default) or as a 2D SVG diagram
-      Inside3D.tsx        Three.js renderer (lazy-loaded); layout3d.ts computes every position (pure)
+      Inside3D.tsx        Three.js renderer (lazy-loaded); layout3d.ts computes every position (pure),
+                          layout3d-generative.ts has the drawings of the generative layers
       GraphDiagram.tsx, UnrolledDiagram.tsx   2D SVG; layout.ts computes the positions (pure)
   App.tsx, main.tsx, index.css
 scripts/torch_ref.py      generates tests/fixtures/torch.json from real PyTorch models
+scripts/torch_generative.py   reference modules written by hand (VAE, StyleGAN2, DiT, U-Net, ControlNet)
 tests/
   fixtures/               reference data
   e2e/                    Playwright specs
@@ -136,12 +140,15 @@ It draws a frame only when something changed, and frees all GPU memory on close.
 
 ## Validation against PyTorch
 
-`scripts/torch_ref.py` builds 86 cases (single layers, edge cases such as `ceil_mode` with
+`scripts/torch_ref.py` builds 121 cases (single layers, edge cases such as `ceil_mode` with
 padding, dilation, groups, `proj_size`, bidirectional RNNs, Transformer stacks, and full models).
 Each case pairs an `Architecture` JSON with the equivalent real `torch` module, runs a forward pass
 on zeros, and records per-layer output shapes, trainable parameter counts and buffer counts
 (BatchNorm running stats) into `tests/fixtures/torch.json`. `src/engine/torch-fixtures.test.ts`
 replays every case through `runArchitecture` and compares everything.
+
+Giant models (Stable Diffusion, DiT-XL) are built on the `meta` device: shapes and counts are real, no
+memory is allocated. Frozen weights are compared with the non-trainable count, like buffers.
 
 Regenerate (needs `torch`, no network): `python3 scripts/torch_ref.py`. The torch version used is
 stored in the JSON. If a case fails, check the official PyTorch docs to decide whether the engine or
