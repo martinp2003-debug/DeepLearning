@@ -312,7 +312,8 @@ export class Stage {
 
   /** Largest view in which every block fits, with room around them for the labels. */
   private fitDiagram(center: THREE.Vector3, dir: THREE.Vector3): void {
-    const room = { l: 56, r: 56, t: 44, b: 60 }
+    // Bottom: the label of the lowest block (name, shape, count, "open") hangs under it.
+    const room = { l: 56, r: 56, t: 44, b: 88 }
     const w = Math.max(80, this.width - room.l - room.r)
     const h = Math.max(80, this.height - room.t - room.b)
     const pts = this.items.flatMap((it) => cornersOf(it.min, it.max)).concat(this.framePoints.map((q) => new THREE.Vector3(...q)))

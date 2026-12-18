@@ -29,6 +29,13 @@ export function visionCells(graph: InternalGraph): Map<string, [number, number]>
   return new Map(graph.nodes.map(({ id }) => [id, cells.get(id)!]))
 }
 
+/** 3D only: the four Inception branches stay in the order of the paper (1×1, 3×3, 5×5, pool), top to bottom. */
+export function inceptionCells(graph: InternalGraph): Map<string, [number, number]> | undefined {
+  if (graph.id !== 'inception') return
+  const cells = new Map<string, [number, number]>([['x', [0, 1.5]], ['branch1', [1, 0]], ['branch2', [1, 1]], ['branch3', [1, 2]], ['branch4', [1, 3]], ['out', [2, 1.5]]])
+  return graph.nodes.every((n) => cells.has(n.id)) ? cells : undefined
+}
+
 export function layoutVision2D(graph: InternalGraph): GraphLayout | undefined {
   const cells = visionCells(graph)
   if (!cells) return
