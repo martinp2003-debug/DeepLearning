@@ -248,3 +248,26 @@ test('inside view: the last hovered block stays in the panel, "Open" works witho
   await expect(page.getByTestId('inside-diagram-details')).toBeVisible()
   await expect(details.getByTestId('inside-node-details')).toHaveCount(0)
 })
+
+test('inside view: a clicked block stays in the panel while the pointer crosses other blocks', async ({ page }) => {
+  await importTransformerStack(page, 'encoder')
+  await page.getByTestId('inside-open-encoder').click()
+  const canvas = page.getByTestId('inside-canvas')
+  await expect(page.getByTestId('inside-node-sa')).toBeVisible()
+  const box = (await canvas.boundingBox())!
+  await page.mouse.click(box.x + 4, box.y + box.height - 4)
+
+  // Click self-attention, then pass over the feed-forward block on the way to the panel.
+  await page.getByTestId('inside-node-sa').click()
+  await expect(page.getByTestId('inside-node-details')).toContainText('self-attention')
+  await page.getByTestId('inside-node-ffn').hover()
+  await expect(page.getByTestId('inside-node-details')).toContainText('self-attention')
+  await page.getByTestId('inside-open-block').click()
+  await expect(page.getByTestId('inside-breadcrumb')).toContainText('Self-attention')
+
+  // Without a click, hovering still previews: an empty-canvas click unpins first.
+  await page.getByTestId('inside-back').click()
+  await page.mouse.click(box.x + 4, box.y + box.height - 4)
+  await page.getByTestId('inside-node-ffn').hover()
+  await expect(page.getByTestId('inside-node-details')).not.toContainText('self-attention')
+})

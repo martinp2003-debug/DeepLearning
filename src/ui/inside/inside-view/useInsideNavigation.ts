@@ -19,7 +19,8 @@ export function useInsideNavigation(type: string, internals: Internals) {
 
   // `hovered` is sticky: the last block the pointer passed over stays in the details panel, so the
   // user can move to the panel (scroll, "Open …") without clicking the block first.
-  // Only these reset it: clear(), open(), goTo(), layer picker, conditioning toggle, background click.
+  // A clicked block (`selected`) is pinned: hovering others on the way to the panel does not replace it.
+  // Only these reset them: clear(), open(), goTo(), layer picker, conditioning toggle, background click.
   const clear = () => {
     setSelected(null)
     setHovered(null)
@@ -40,7 +41,7 @@ export function useInsideNavigation(type: string, internals: Internals) {
     setPath((p) => p.slice(0, depth))
     clear()
   }
-  const focusId = hovered ?? selected
+  const focusId = selected ?? hovered
   const focus = focusId ? graph.nodes.find((n) => n.id === focusId) ?? null : null
   // The highlight follows the node shown in the panel.
   const shownId = focus?.id ?? null
