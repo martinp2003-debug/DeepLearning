@@ -25,27 +25,7 @@ const conv = (id: string, out: number, k: number, pad = 0): Architecture['layers
   params: { out_channels: out, kernel_size: k, stride: 1, padding: pad },
 })
 
-const bn = (id: string) => ({ id, type: 'BatchNorm2d', params: {} })
-
 const relu = (id: string) => ({ id, type: 'ReLU', params: {} })
-
-const maxpool = (id: string) => ({ id, type: 'MaxPool2d', params: { kernel_size: 2, stride: 2 } })
-
-/** 3×32×32 (CIFAR-10): three conv-BN-ReLU blocks, global average pooling, linear head. */
-export const cnnClassifier: Architecture = {
-  version: 1,
-  name: 'CNN classifier (CIFAR-10)',
-  framework: 'pytorch',
-  input: [32, 3, 32, 32],
-  layers: [
-    conv('conv1', 32, 3, 1), bn('bn1'), relu('relu1'), maxpool('pool1'),
-    conv('conv2', 64, 3, 1), bn('bn2'), relu('relu2'), maxpool('pool2'),
-    conv('conv3', 128, 3, 1), bn('bn3'), relu('relu3'),
-    { id: 'gap', type: 'AdaptiveAvgPool2d', params: { output_size: 1 } },
-    { id: 'flatten', type: 'Flatten', params: {} },
-    { id: 'fc', type: 'Linear', params: { out_features: 10 } },
-  ],
-}
 
 /** LeNet-5, classic variant (tanh + average pooling): 61 706 parameters. */
 export const lenet5: Architecture = {

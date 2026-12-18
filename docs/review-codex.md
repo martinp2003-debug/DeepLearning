@@ -75,6 +75,6 @@ Passed `pnpm tsc -b`, `pnpm vitest run` (911 tests), `pnpm vite build`, and `PW_
 ### Manual check
 
 1. Run `pnpm vite --host 127.0.0.1 --port 5193 --strictPort`, then open `http://127.0.0.1:5193` in Chrome. A fresh session starts with Reference CNN at (16, 10) and 1,676,602 trainable parameters.
-2. Open Presets, focus DiT-XL/2 and press Enter. The preview should describe the positional encoding, and the result should show (2, 8, 32, 32) and 674,834,720 trainable parameters.
+2. Open Presets, focus DiT-S/2 and press Enter. The preview should describe the positional encoding, and the result should show (2, 8, 32, 32) and 32,865,056 trainable parameters.
 3. Click Inside beside DiTBlock. Diagram details should be collapsed. Open it for the legend, then switch 3D → 2D → 3D. A browser without WebGL stays usable in 2D.
 4. Open Memory and change FP32 to FP16. The reported bytes halve up to rounding. Open More columns to see per-layer activation figures. If the example differs on startup, choose Reference CNN to replace the saved draft.

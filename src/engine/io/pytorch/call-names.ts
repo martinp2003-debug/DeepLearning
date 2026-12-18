@@ -41,14 +41,23 @@ export function stripNn(fn: string): { cls: string; qualified: boolean } {
 }
 
 const VISION_FACTORIES: Record<string, string> = {
-  alexnet: 'AlexNet', vgg16: 'VGG-16', googlenet: 'GoogLeNet', resnet18: 'ResNet-18',
-  resnet50: 'ResNet-50', resnext50_32x4d: 'ResNeXt-50 32×4d', mobilenet_v2: 'MobileNetV2',
-  efficientnet_b0: 'EfficientNet-B0', fasterrcnn_resnet50_fpn: 'Faster R-CNN',
-  retinanet_resnet50_fpn: 'RetinaNet', maskrcnn_resnet50_fpn: 'Mask R-CNN',
+  googlenet: 'Load the GoogLeNet preset from Presets.',
+  resnet18: 'Load the ResNet-18 preset from Presets.',
+  resnet50: 'Load the ResNet-50 preset from Presets.',
+  efficientnet_b0: 'Load the EfficientNet-B0 preset from Presets.',
+  retinanet_resnet50_fpn: 'Load the RetinaNet preset from Presets.',
+  maskrcnn_resnet50_fpn: 'Load the Mask R-CNN preset from Presets.',
+  fasterrcnn_resnet50_fpn: 'Load the Mask R-CNN preset from Presets and set mask=false in RoI Heads.',
 }
+
+const VISION_FACTORIES_WITHOUT_PRESET = new Set(['alexnet', 'vgg16', 'resnext50_32x4d', 'mobilenet_v2'])
 
 export function visionFactoryReason(fn: string) {
   const name = fn.match(/^(?:torchvision\.)?models\.(?:detection\.)?(\w+)$/)?.[1]
-  if (!name || !Object.hasOwn(VISION_FACTORIES, name)) return
-  return `Torchvision factory "${fn}" builds a complete model whose defaults and internal graph cannot be read from the pasted call. Load the ${VISION_FACTORIES[name]} preset from Presets.`
+  if (!name) return
+  const hint = Object.hasOwn(VISION_FACTORIES, name)
+    ? VISION_FACTORIES[name]
+    : VISION_FACTORIES_WITHOUT_PRESET.has(name) ? 'Paste explicit layer definitions to import this model.' : undefined
+  if (!hint) return
+  return `Torchvision factory "${fn}" builds a complete model whose defaults and internal graph cannot be read from the pasted call. ${hint}`
 }

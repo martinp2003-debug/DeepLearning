@@ -6,7 +6,7 @@ exam soon. Journeys:
 1. Build the reference CNN from scratch and explain the numbers
 2. Change one hyperparameter and understand the new shape
 3. PyTorch vs Keras for a 2-layer bidirectional LSTM
-4. Multi-head attention shapes (Transformer encoder preset)
+4. Multi-head attention shapes (full Transformer preset → Inside → Encoder)
 5. Paste course PyTorch code
 6. Make mistakes and recover from the messages alone
 7. Keyboard only: 3-layer MLP
