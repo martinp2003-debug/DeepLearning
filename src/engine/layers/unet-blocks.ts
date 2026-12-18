@@ -323,7 +323,8 @@ export function upPath(b: Builder, skips: Skip[]): Part {
     for (let r = 0; r <= layers; r++) {
       const s = stack.pop()!
       used.set(s.from, (used.get(s.from) ?? 0) + 1)
-      lv.nodes.push(input(`skip${r}`, 'skip', s.shape, 'Features of the same resolution, saved by the down path.'))
+      const source = s.from === 'conv_in' ? 'the input convolution' : `down block ${Number(s.from.slice(4)) + 1}`
+      lv.nodes.push(input(`skip${r}`, `skip ${r + 1}`, s.shape, `Features of the same resolution, saved by ${source}.`))
       lv.push(node(`cat${r}`, 'concat channels', 'concat', [b.map(i, prev + s.shape[1])], [], `${n(prev)} + ${n(s.shape[1])} = ${n(prev + s.shape[1])}`, 'The skip brings back the fine details lost at low resolution.'))
       lv.edges.push({ from: `skip${r}`, to: `cat${r}`, kind: 'residual' })
       lv.res(r, prev + s.shape[1])
@@ -339,7 +340,7 @@ export function upPath(b: Builder, skips: Skip[]): Part {
     const at = b.map(i, c)
     nodes.push(blockNode(id, `up ${j + 1}: ${c} channels`, out, `${layers + 1} ResNet blocks${attn[i] ? ' with attention' : ''}, each reading one skip${up ? ', then twice the resolution' : ''}.`, lv.graph(id, `Up block ${j + 1}`, `${c} channels at ${at[2]} × ${at[3]}`, out)))
     edges.push({ from: j ? `up${j - 1}` : 'mid', to: id }, ...sideEdges(b, id, attn[i]))
-    for (const [from, k] of used) edges.push({ from, to: id, kind: 'residual', label: k > 1 ? `${k} skips` : 'skip' })
+    for (const [from, count] of used) edges.push({ from, to: id, kind: 'residual', label: count > 1 ? `${count} skips` : 'skip', skipCount: count })
   }
   const y = b.map(0, channels[0])
   nodes.push(

@@ -128,6 +128,7 @@ export class Stage {
   private readonly bounds = new THREE.Box3()
   /** Points fit() keeps in view besides the items (curves between the blocks). */
   private framePoints: V3[] = []
+  private labelObstacles: [V3, V3][] = []
   private viewDir: V3 = [0.35, 0.5, 1]
   private raf = 0
   private fitPending = false
@@ -195,7 +196,7 @@ export class Stage {
   /* ---------- scene content ---------- */
 
   /** Replace the content. `bounds` is what fit() frames, seen from `viewDir`. The stage owns and disposes `group`. */
-  setContent(group: THREE.Group, items: StageItem[], bounds: { min: V3; max: V3; points?: V3[] }, theme: ThemeName, fit: boolean, viewDir?: V3): void {
+  setContent(group: THREE.Group, items: StageItem[], bounds: { min: V3; max: V3; points?: V3[]; labelObstacles?: [V3, V3][] }, theme: ThemeName, fit: boolean, viewDir?: V3): void {
     this.clearContent()
     this.theme = theme
     this.scene.background = new THREE.Color(THEMES[theme].bg)
@@ -210,6 +211,7 @@ export class Stage {
       }
     }
     this.framePoints = bounds.points ?? []
+    this.labelObstacles = bounds.labelObstacles ?? []
     this.bounds.set(new THREE.Vector3(...bounds.min), new THREE.Vector3(...bounds.max))
     if (viewDir) this.viewDir = viewDir
     if (fit) this.fitPending = true
@@ -410,7 +412,14 @@ export class Stage {
       return { visible: below.inFront, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
     })
     const room = diagram && {
-      avoid: this.items.filter((it) => it.solids.length).map(screenBox),
+      avoid: [
+        ...this.items.filter((it) => it.solids.length).map(screenBox),
+        ...this.labelObstacles.map(([start, end]) => {
+          const a = project(...start)
+          const b = project(...end)
+          return { l: Math.min(a.x, b.x) - 2, t: Math.min(a.y, b.y) - 2, r: Math.max(a.x, b.x) + 2, b: Math.max(a.y, b.y) + 2 }
+        }),
+      ],
       area: { l: 0, t: 0, r: this.width, b: this.height },
     }
     const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined)

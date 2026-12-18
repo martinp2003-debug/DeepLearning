@@ -111,9 +111,12 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
     target stream, joined by the memory → cross-attention arrow. Long chains wrap into two rows.
   - *Unrolled:* time × layers × directions grid, forward cells in front, backward cells behind, dashed
     h/c arrows between steps, and D·H outputs made of both halves.
-  - *Generative layers* (`layout3d-generative.ts`): arranged by hand instead of by the layered layout.
-    The U-Net is a U, one step per resolution, with arching skips; time and text wires stay faint until
-    a block they touch is selected. Glass boxes show feature maps (purple = attention, grey = frozen).
+  - *Generative layers* (`layout3d-generative.ts`): the U-Net has one drillable block per stage, with
+    one arc counting all skips consumed at each resolution. The up blocks show each skip's original
+    source when opened. ControlNet shows the frozen encoder and decoder as collapsed grey blocks.
+    **Show conditioning** reveals timestep and text-token wiring in both modes. ControlNet's condition
+    image stays visible because it is the trainable branch's input.
+    Glass boxes show feature maps (purple = attention).
     Noise is speckled. The VAE has two level heads. Patches keep their colour as tokens; coloured
     codebook vectors are those chosen in the index map; modulated kernels are one slab per image.
     Colours and patterns are illustrations, never real values. An unknown graph uses the general layout.
@@ -127,7 +130,9 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
   dashed orange = residual. Hover/click/focus a box → right panel: formula (KaTeX), note, owned
   tensors (with slices such as `in_proj_weight[0:256, :]`). `block` boxes ("open ↗") open their own
   diagram with double-click or Enter; a breadcrumb and "← Back" return.
-- **2D layout** (`layout.ts`, pure, unit-tested): layered DAG layout; sources sit next to their first
+- **2D layout** (`layout.ts`, pure, unit-tested): the U-Net matches encoder and decoder blocks by
+  resolution. ControlNet gives the frozen and trainable branches their own lanes. The general
+  layered DAG layout puts sources next to their first
   consumer; long chains wrap into bands cut where only one edge crosses; `bestLayout` keeps one left→right row
   while it fits at ≥ 75 %, else whichever of top→bottom or wrapped (2–3 bands) shows the graph largest
   (zoom 50–150 %, scroll beyond).

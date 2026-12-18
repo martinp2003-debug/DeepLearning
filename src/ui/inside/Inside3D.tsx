@@ -5,7 +5,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import type { InternalGraph, InternalNode, UnrolledRecurrent } from '@/engine'
 import { hashSeed, rng, sketchBoxEdges, sketchCurve } from '../viz3d/sketch'
-import { HAND_FONT, MONO_FONT, Stage, THEMES, addSolid, labelStyle, lineGeometry, type StageItem, type ThemeName } from '../viz3d/stage'
+import { HAND_FONT, MONO_FONT, Stage, THEMES, addSolid, labelStyle, lineGeometry, type StageItem, type ThemeName, type V3 } from '../viz3d/stage'
 import { KIND_STYLE } from './kinds'
 import { layoutGraph3D, layoutUnrolled3D, type Edge3D, type Layout3D, type Node3D, type Part3D } from './layout3d'
 import { subscriptRuns } from './text'
@@ -175,9 +175,10 @@ interface Built {
   group: THREE.Group
   items: StageItem[]
   edges: { edge: Edge3D; mat: LineMaterial }[]
+  labelObstacles: [V3, V3][]
 }
 
-function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, act: { select: (key: string) => void; open: (key: string) => void }): Built {
+function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, keepLabelsClear: boolean, act: { select: (key: string) => void; open: (key: string) => void }): Built {
   const t = THEMES[theme]
   const group = new THREE.Group()
   const items: StageItem[] = []
@@ -209,17 +210,25 @@ function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, act: { sel
     group.add(new THREE.LineSegments(lineGeometry(pos), new THREE.LineBasicMaterial({ color: t.stroke, transparent: true, opacity: 0.32 / (k + 1) })))
   })
 
+  const labelObstacles: [V3, V3][] = []
   const edges = layout.edges.map((edge, i) => {
     const dashed = edge.kind === 'state' || edge.kind === 'time'
     const geo = new LineSegmentsGeometry()
-    geo.setPositions(sketchCurve(edge.points, edge.axis, `${edge.from}>${edge.to}:${i}`, 0.025, dashed))
+    const segments = sketchCurve(edge.points, edge.axis, `${edge.from}>${edge.to}:${i}`, 0.025, dashed)
+    geo.setPositions(segments)
+    if (keepLabelsClear && !edge.quiet) {
+      for (let j = 0; j < segments.length; j += 6) {
+        const [x, y, z, endX, endY, endZ] = segments.slice(j, j + 6)
+        labelObstacles.push([[x, y, z], [endX, endY, endZ]])
+      }
+    }
     const mat = new LineMaterial({ color: EDGE[theme][edge.kind], linewidth: 1.6, transparent: !!edge.quiet, opacity: edge.quiet ? QUIET : 1 })
     group.add(new LineSegments2(geo, mat))
     return { edge, mat }
   })
 
   for (const x of layout.texts) items.push({ key: '', solids: [], label: textLabel(x.text, theme), min: x.at, max: x.at })
-  return { group, items, edges }
+  return { group, items, edges, labelObstacles }
 }
 
 export default function Inside3D({ graph, unrolled, theme, selectedId, selectedLayer, onSelect, onHover, onOpen, onSelectLayer, onUnsupported }: Props) {
@@ -279,7 +288,8 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, selectedL
   useEffect(() => {
     const stage = stageRef.current
     if (!stage || !fontReady) return
-    const { group, items, edges } = build(layout, theme, !!unrolled, {
+    const overview = graph.id === 'unet' || graph.id === 'controlnet'
+    const { group, items, edges, labelObstacles } = build(layout, theme, !!unrolled, overview, {
       select: (k) => actRef.current.select(k),
       open: (k) => actRef.current.open(k),
     })
@@ -291,9 +301,9 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, selectedL
         mat.opacity = edge.quiet && !active ? QUIET : 1
       }
     }
-    stage.setContent(group, items, { min: layout.min, max: layout.max, points: layout.edges.flatMap((e) => e.points) }, theme, shown.current !== layout, unrolled ? [0.36, 0.42, 1] : [0.32, 0.3, 1])
+    stage.setContent(group, items, { min: layout.min, max: layout.max, points: layout.edges.flatMap((e) => e.points), labelObstacles }, theme, shown.current !== layout, unrolled ? [0.36, 0.42, 1] : [0.32, 0.3, 1])
     shown.current = layout
-  }, [layout, theme, unrolled, fontReady])
+  }, [graph.id, layout, theme, unrolled, fontReady])
 
   useEffect(() => {
     stageRef.current?.setSelected(selectedKey)

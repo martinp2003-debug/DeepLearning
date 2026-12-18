@@ -1,6 +1,7 @@
 import { memo, useMemo, type KeyboardEvent } from 'react'
 import type { InternalGraph, InternalNode } from '@/engine'
 import { fillFor } from './kinds'
+import { isLocked } from './diffusion'
 import { SLICE_OFFSET, layoutGraph, paramText, shapesText, type GraphLayout } from './layout'
 import { roughEdge, roughRect } from './sketchSvg'
 import { subscriptRuns } from './text'
@@ -41,6 +42,9 @@ interface Props {
 export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, onSelect, onHover, onOpen, layout: given }: Props) {
   const layout = useMemo(() => given ?? layoutGraph(graph), [graph, given])
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
+  const skipLabels = useMemo(() => new Map(
+    graph.edges.filter((e) => e.label && /^(?:\d+ )?skips?$/.test(e.label)).map((e) => [`${e.from}>${e.to}`, e.label]),
+  ), [graph])
   const onKey = (e: KeyboardEvent, n: InternalNode) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -56,17 +60,27 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
       role="group"
       aria-label={`${graph.title}: flow diagram`}
       data-testid={`inside-graph-${graph.id}`}
-      style={{ display: 'block', overflow: 'visible' }}
+      style={{ display: 'block', overflow: 'visible', marginInline: layout.compact ? 'auto' : undefined }}
     >
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
         {layout.edges.map((e, i) => {
-          const { d, head } = roughEdge(e.points, `${graph.id}:${e.from}>${e.to}:${i}`, layout.dir === 'TB')
+          const { d, head } = roughEdge(e.points, `${graph.id}:${e.from}>${e.to}:${i}`, e.vertical ?? layout.dir === 'TB')
           const active = selectedId !== null && (e.from === selectedId || e.to === selectedId)
           const color = e.kind === 'residual' ? 'var(--inside-residual)' : active ? 'var(--primary)' : 'var(--muted-foreground)'
+          const label = skipLabels.get(`${e.from}>${e.to}`)
+          const a = e.points[0]
+          const b = e.points.at(-1)!
+          const labelAt = e.labelAt ?? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 5 }
           return (
             <g key={i} stroke={color} strokeWidth={active ? 2 : 1.4} data-edge={`${e.from}>${e.to}`}>
               <path d={d} strokeDasharray={e.kind === 'state' ? '5 4' : e.kind === 'residual' ? '9 4' : undefined} />
               <path d={head} />
+              {label && (
+                <text x={labelAt.x} y={labelAt.y} textAnchor="middle" fontFamily={HAND} fontSize={15}
+                  fill="var(--foreground)" stroke="var(--card)" strokeWidth={5} paintOrder="stroke">
+                  {label}
+                </text>
+              )}
             </g>
           )
         })}
@@ -81,6 +95,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
         const h = b.h - 2 * slices
         const pt = paramText(n)
         const shape = shapesText(n.shapes)
+        const fill = fillFor(isLocked(n.id) ? 'input' : n.kind)
         return (
           <g
             key={n.id}
@@ -101,11 +116,11 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
             {slices > 0 &&
               [2, 1].map((k) => (
                 <g key={k}>
-                  <rect x={x - k * slices} y={y + k * slices} width={w} height={h} rx={6} fill={fillFor(n.kind)} opacity={0.75} />
+                  <rect x={x - k * slices} y={y + k * slices} width={w} height={h} rx={6} fill={fill} opacity={0.75} />
                   <path d={roughRect(x - k * slices, y + k * slices, w, h, `${graph.id}:${n.id}:s${k}`, 1)} stroke="var(--foreground)" strokeOpacity={0.45} strokeWidth={1.1} fill="none" />
                 </g>
               ))}
-            <rect x={x} y={y} width={w} height={h} rx={6} fill={fillFor(n.kind)} />
+            <rect x={x} y={y} width={w} height={h} rx={6} fill={fill} />
             <path d={roughRect(x, y, w, h, `${graph.id}:${n.id}`)} stroke={sel ? 'var(--primary)' : 'var(--foreground)'} strokeWidth={sel ? 2.4 : n.kind === 'block' ? 2 : 1.4} fill="none" />
             <rect className="focus-ring" x={x - 4} y={y - 4} width={w + 8} height={h + 8} rx={9} fill="none" stroke="var(--ring)" strokeWidth={2} opacity={0} />
             <SubText label={n.label} x={x + w / 2} y={y + 21} size={15} />
@@ -117,7 +132,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
                 h = {n.heads} heads
               </text>
             )}
-            {pt && (
+            {pt && !layout.compact && (
               <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
                 {pt}
               </text>

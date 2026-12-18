@@ -44,6 +44,7 @@ test('inside view 3D: VAE, two heads and a noise input', async ({ page }) => {
 })
 
 test('inside view 3D: the diffusion U-Net is drawn as a U and opens down to its attention', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
   await openInside(page, 'ldm-sd15-unet', 'unet')
   await expect(page.getByTestId('inside-node-mid')).toBeVisible()
   const [first, last, mid, up] = await Promise.all(['down0', 'down3', 'mid', 'up3'].map((id) => centre(page, id)))
@@ -51,6 +52,14 @@ test('inside view 3D: the diffusion U-Net is drawn as a U and opens down to its 
   expect(mid.y).toBeGreaterThan(last.y)
   expect(up.y).toBeLessThan(mid.y)
   expect(up.x).toBeGreaterThan(mid.x)
+  await expect(page.getByTestId('inside-node-time')).toHaveCount(0)
+  await page.getByRole('checkbox', { name: 'Show conditioning' }).check()
+  await expect(page.getByTestId('inside-node-time')).toBeVisible()
+  await page.getByRole('checkbox', { name: 'Show conditioning' }).uncheck()
+  await page.getByTestId('inside-mode-2d').click()
+  await expect(page.getByTestId('inside-graph-unet').getByText('3 skips')).toHaveCount(4)
+  await expect(page.getByTestId('inside-node-text')).toHaveCount(0)
+  await page.getByTestId('inside-mode-3d').click()
 
   for (const id of ['down0', 'attn0']) {
     await page.getByTestId(`inside-node-${id}`).focus()
@@ -58,4 +67,19 @@ test('inside view 3D: the diffusion U-Net is drawn as a U and opens down to its 
   }
   await expect(page.getByTestId('inside-breadcrumb')).toContainText('Spatial transformer')
   await expect(page.getByTestId('inside-3d').locator('canvas')).toBeVisible()
+})
+
+test('ControlNet keeps the frozen encoder collapsed and lets students open its levels', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openInside(page, 'controlnet-sd15', 'controlnet')
+  await expect(page.getByTestId('inside-node-locked_mid')).toHaveCount(0)
+  await expect(page.getByTestId('inside-node-locked_time')).toHaveCount(0)
+  await page.getByTestId('inside-mode-2d').click()
+  const locked = page.getByRole('button', { name: /^Locked encoder,/ })
+  await locked.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('inside-node-locked_mid')).toBeVisible()
+  await page.getByTestId('inside-node-locked_down').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByTestId('inside-node-down0')).toBeVisible()
 })

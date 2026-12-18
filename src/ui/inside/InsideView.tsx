@@ -17,8 +17,10 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Tex } from '../Tex'
 import { GraphDiagram } from './GraphDiagram'
+import { diffusionGraph, hasConditioning } from './diffusion'
 import { KIND_STYLE, fillFor } from './kinds'
 import { bestLayout, fitScale, layoutUnrolled, shapesText } from './layout'
+import { layoutDiffusion2D } from './layout-diffusion'
 import { subscriptRuns } from './text'
 import { UnrolledDiagram } from './UnrolledDiagram'
 import type { Theme } from '../theme'
@@ -93,9 +95,12 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
   const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [uLayer, setULayer] = useState<number | null>(null)
+  const [conditioning, setConditioning] = useState(false)
 
   const top = internals.graphs[graphIdx] ?? internals.graphs[0]
-  const graph: InternalGraph = path.length ? path[path.length - 1].detail! : top
+  const fullGraph = path.length ? path[path.length - 1].detail! : top
+  const diffusion = layer.type === 'UNet2D' || layer.type === 'ControlNet'
+  const graph = useMemo(() => diffusion ? diffusionGraph(fullGraph, conditioning) : fullGraph, [conditioning, diffusion, fullGraph])
   const unrolled = view === 'unrolled' ? internals.unrolled : undefined
 
   const open = (n: InternalNode) => {
@@ -125,7 +130,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
       const l = layoutUnrolled(unrolled)
       return { w: l.width, h: l.height, layout: undefined }
     }
-    const l = bestLayout(graph, box.w - 24, box.h - 24)
+    const l = layoutDiffusion2D(graph) ?? bestLayout(graph, box.w - 24, box.h - 24)
     return { w: l.width, h: l.height, layout: l }
   }, [graph, unrolled, box])
   const scale = fitScale({ width: size.w, height: size.h }, box.w - 24, box.h - 24)
@@ -193,8 +198,22 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
               {top.repeatLabel}
             </span>
           )}
+          {diffusion && hasConditioning(fullGraph) && (
+            <label className="ml-auto flex cursor-pointer items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={conditioning}
+                onChange={(e) => {
+                  setConditioning(e.target.checked)
+                  setHovered(null)
+                  setSelected(null)
+                }}
+              />
+              Show conditioning
+            </label>
+          )}
           {path.length > 0 && (
-            <button type="button" className="btn ml-auto h-6" onClick={() => goTo(path.length - 1)} data-testid="inside-back">
+            <button type="button" className={`btn h-6 ${diffusion && hasConditioning(fullGraph) ? '' : 'ml-auto'}`} onClick={() => goTo(path.length - 1)} data-testid="inside-back">
               ← Back
             </button>
           )}
@@ -237,7 +256,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
               <div className="mt-3 space-y-3">
                 {unrolled ? <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} /> : (
                   <>
-                  <GraphPanel graph={graph} layerTotal={layer.trainable + layer.nonTrainable} nested={path.length > 0} mode3d={mode === '3d'} />
+                  <GraphPanel graph={fullGraph} layerTotal={layer.trainable + layer.nonTrainable} nested={path.length > 0} mode3d={mode === '3d'} />
                   <Facts graph={graph} dtype={dtype} />
                   <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground" aria-label="Legend">
                     {kinds.map(([name, kind]) => (
