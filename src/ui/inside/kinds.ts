@@ -1,4 +1,5 @@
 import type { InternalKind } from '@/engine'
+import { ROLES, type Role } from '../palette'
 
 /** Why a node has no parameters, by kind. */
 export const NO_PARAMS: Partial<Record<InternalKind, string>> = {
@@ -13,24 +14,9 @@ export const NO_PARAMS: Partial<Record<InternalKind, string>> = {
   residual: 'A sum of two tensors: nothing to learn.',
 }
 
-/** Pastel fill (Excalidraw palette) and legend name per node kind. */
-export const KIND_STYLE: Record<InternalKind, { color: string; name: string }> = {
-  input: { color: '#e9ecef', name: 'input / output' },
-  output: { color: '#e9ecef', name: 'input / output' },
-  state: { color: '#ffd8a8', name: 'memory carried between time steps' },
-  linear: { color: '#a5d8ff', name: 'layer with learned weights' },
-  lookup: { color: '#a5d8ff', name: 'learned table' },
-  gate: { color: '#ffc9c9', name: 'gate (sigmoid)' },
-  activation: { color: '#b2f2bb', name: 'activation' },
-  elementwise: { color: '#ffec99', name: 'operation on each value' },
-  residual: { color: '#ffec99', name: 'sum with the skip connection' },
-  matmul: { color: '#ffd6e7', name: 'matrix product (nothing to learn)' },
-  softmax: { color: '#eebefa', name: 'softmax' },
-  split: { color: '#c5f6fa', name: 'cut, join or reshape' },
-  concat: { color: '#c5f6fa', name: 'cut, join or reshape' },
-  norm: { color: '#c3fae8', name: 'normalization' },
-  block: { color: '#d0bfff', name: 'group of steps (open to see inside)' },
-}
-
 /** Pastel mixed into the card colour: strong in light mode, subdued in dark mode (see --inside-fill). */
-export const fillFor = (kind: InternalKind) => `color-mix(in oklab, ${KIND_STYLE[kind].color} var(--inside-fill), var(--card))`
+export const fillFor = (role: Role) => softFill(ROLES[role].color)
+export const softFill = (color: string) => `color-mix(in oklab, ${color} var(--inside-fill), var(--card))`
+
+/** An unrolled RNN repeats one openable cell: two tints of that colour tell its directions apart. */
+export const CELL_COLOR = { forward: ROLES.open.color, backward: '#eee6ff' }

@@ -2,7 +2,8 @@ import { type InternalGraph, type DType, shapeStr, fmt, formatBytes, bytesFor, D
 import { Tex } from '../../Tex'
 import { RichLabel } from './RichLabel'
 import { isBufferName, nodeSplit, splitText, graphSplit } from '../paramSplit'
-import { KIND_STYLE, NO_PARAMS } from '../kinds'
+import { ROLES, roleOfNode } from '../../palette'
+import { NO_PARAMS } from '../kinds'
 import { shapesText } from '../layout/measure'
 
 /** What the non-trainable count of a layer is made of: buffers (BatchNorm statistics), frozen weights, or both. */
@@ -86,7 +87,7 @@ export function NodePanel({ node, onOpen, onBack }: { node: InternalNode; onOpen
         <h3 className="font-hand text-[19px] leading-tight">
           <RichLabel label={node.label} />
         </h3>
-        <p className="text-[11px] text-muted-foreground">{KIND_STYLE[node.kind].name}</p>
+        <p className="text-[11px] text-muted-foreground">{ROLES[roleOfNode(node)].name}</p>
       </div>
       <div>
         <p className="text-[11px] text-muted-foreground">Output shape</p>

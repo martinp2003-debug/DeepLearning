@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { exportArchitecture, pytorchImportNotes, type Unsupported } from '@/engine'
-import { presets } from '@/presets'
+import { presetInfo, presets } from '@/presets'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { InputEditor } from '@/ui/InputEditor'
@@ -12,6 +12,9 @@ import { ImportJsonDialog, ImportPyTorchDialog } from '@/ui/dialogs'
 import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErrors, reducer, saveState } from '@/ui/draft'
 import { useTheme } from '@/ui/theme'
 import { Intro } from '@/ui/Intro'
+import { KeyIdeaBar } from '@/ui/KeyIdeaBar'
+import { ColorKey } from '@/ui/ColorKey'
+import { NO_KEY_BLOCKS } from '@/ui/palette'
 import { readTab, writeTab, type ResultsTab } from '@/ui/preferences'
 import { InsideView } from '@/ui/inside/InsideView'
 import { DemoPlayer, type DemoState } from '@/ui/demo/DemoPlayer'
@@ -69,6 +72,9 @@ export default function App() {
   // Reads the last committed result: the inside view never triggers a computation.
   const insideLayer = (insideId && results.get(insideId)) || null
   const example = useMemo(() => findExample(state.committed?.arch), [state.committed?.arch])
+
+  const model = presetInfo(state.draft.name)
+  const keyBlocks = model?.idea.blocks ?? NO_KEY_BLOCKS
 
   const fieldErrors = useMemo(() => listErrors(state.draft, state.errors), [state.draft, state.errors])
 
@@ -197,6 +203,7 @@ export default function App() {
               results={results}
               stale={dirty}
               framework={state.draft.framework}
+              keyBlocks={keyBlocks}
               selectedId={selectedId}
               dispatch={dispatch}
               onSelect={setSelectedId}
@@ -211,6 +218,7 @@ export default function App() {
                   <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
                   <TabsTrigger value="table" data-testid="tab-table" className="px-3 font-hand text-[15px] font-normal">Table</TabsTrigger>
                 </TabsList>
+                <ColorKey />
                 <div className="flex-1" />
                 {example && (
                   <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => { if (!exampleOpen) setTabState('3d'); setExampleOpen((v) => !v) }} data-testid="example-button" title="Play a concrete input through this network">
@@ -229,13 +237,14 @@ export default function App() {
                 )}
               </div>
               <Intro />
+              {model && state.draft.layers.length > 0 && <KeyIdeaBar key={model.preset.id} model={model} />}
               <TabsContent value="table" className="results-panel min-h-0 overflow-x-hidden overflow-y-auto" data-testid="results-panel">
-                <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} moreColumns={moreColumns} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} keyBlocks={keyBlocks} moreColumns={moreColumns} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
               </TabsContent>
               <TabsContent value="3d" className="min-h-0 overflow-hidden">
                 {result && (
                   <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
-                    <Network3D result={result} theme={theme} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                    <Network3D result={result} theme={theme} keyBlocks={keyBlocks} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
                   </Suspense>
                 )}
               </TabsContent>

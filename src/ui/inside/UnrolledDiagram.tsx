@@ -1,6 +1,6 @@
 import { memo, useMemo } from 'react'
 import type { UnrolledRecurrent } from '@/engine'
-import { fillFor } from './kinds'
+import { CELL_COLOR, fillFor, softFill } from './kinds'
 import { layoutUnrolled } from './layout'
 import { roughLine, roughRect } from './sketchSvg'
 import { SubText } from './GraphDiagram'
@@ -64,7 +64,7 @@ export const UnrolledDiagram = memo(function UnrolledDiagram({ info, scale, sele
       ))}
       {lay.boxes.map((b) => (
         <g key={b.id} data-testid={`unrolled-${b.id}`}>
-          <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={6} fill={fillFor(b.kind === 'concat' ? 'concat' : 'input')} />
+          <rect x={b.x} y={b.y} width={b.w} height={b.h} rx={6} fill={fillFor(b.kind === 'concat' ? 'fixed' : 'tensor')} />
           <path d={roughRect(b.x, b.y, b.w, b.h, `ub:${b.id}`)} stroke="var(--foreground)" strokeWidth={1.3} fill="none" />
           <SubText label={b.label} x={b.x + b.w / 2} y={b.y + 17} size={14} />
           <text x={b.x + b.w / 2} y={b.y + 32} textAnchor="middle" fontFamily={MONO} fontSize={11} fill="var(--foreground)">
@@ -85,7 +85,7 @@ export const UnrolledDiagram = memo(function UnrolledDiagram({ info, scale, sele
             onClick={() => onSelectLayer(c.layer)}
             onFocus={() => onSelectLayer(c.layer)}
           >
-            <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={6} fill={fillFor(c.dir === 'forward' ? 'gate' : 'matmul')} />
+            <rect x={c.x} y={c.y} width={c.w} height={c.h} rx={6} fill={softFill(CELL_COLOR[c.dir])} />
             <path d={roughRect(c.x, c.y, c.w, c.h, `uc:${c.id}`)} stroke={sel ? 'var(--primary)' : 'var(--foreground)'} strokeWidth={sel ? 2.2 : 1.4} fill="none" />
             <rect className="focus-ring" x={c.x - 4} y={c.y - 4} width={c.w + 8} height={c.h + 8} rx={9} fill="none" stroke="var(--ring)" strokeWidth={2} opacity={0} />
             <text x={c.x + c.w / 2} y={c.y + 17} textAnchor="middle" fontFamily={HAND} fontSize={14} fill="var(--foreground)">

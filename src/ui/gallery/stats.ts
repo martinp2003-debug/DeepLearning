@@ -1,6 +1,6 @@
 import { runArchitecture } from '@/engine'
-import type { Preset, PresetGroup } from '@/presets'
-import { categoryOf } from '../categories'
+import { keyBlocksOf, type Preset, type PresetGroup } from '@/presets'
+import { styleOf } from '../palette'
 
 /** One bar of a model's silhouette: its colour and height in [0, 1]. */
 export interface Bar {
@@ -48,7 +48,7 @@ export function presetStats(preset: Preset): PresetStats {
   const sizes = layers.map((l) => Math.log10(perSample(l.output) + 1))
   const top = Math.max(...sizes, 1)
   const bars = sample(
-    layers.map((l, i) => ({ color: categoryOf(l.type).color, height: Math.max(0.12, sizes[i] / top) })),
+    layers.map((l, i) => ({ color: styleOf(l.type, keyBlocksOf(preset)).color, height: Math.max(0.12, sizes[i] / top) })),
     MAX_BARS,
   )
   const stats = { params: run.totalTrainable, bars }

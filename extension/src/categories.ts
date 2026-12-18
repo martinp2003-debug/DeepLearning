@@ -1,18 +1,18 @@
-import { categoryKey, CATEGORIES, type CategoryStyle } from '@/ui/categories'
+import { categoryKey, categoryOf, CATEGORIES, type CategoryStyle } from '@/ui/categories'
 
 /**
  * Extension-local layer grouping. The shared catalogue files 20 composite blocks under `conv`;
  * here we keep `Convolution` for core conv primitives (Conv2d first) and give vision and
  * generative blocks their own sections.
  */
-export const EXT_CATEGORIES: Record<string, CategoryStyle> = {
+export const EXT_CATEGORIES: Record<string, { label: string }> = {
   conv: CATEGORIES.conv,
   pooling: CATEGORIES.pooling,
   classic: CATEGORIES.classic,
   recurrent: CATEGORIES.recurrent,
   transformer: CATEGORIES.transformer,
-  vision: { label: 'Vision blocks', color: '#99e9f2' },
-  generative: { label: 'Generative & diffusion', color: '#fcc2d7' },
+  vision: CATEGORIES.vision,
+  generative: { label: 'Generative & diffusion' },
 }
 export const EXT_CATEGORY_ORDER = Object.keys(EXT_CATEGORIES)
 
@@ -33,7 +33,7 @@ export function extCategoryKey(type: string): string {
 }
 
 export const extCategoryOf = (type: string): CategoryStyle =>
-  EXT_CATEGORIES[extCategoryKey(type)] ?? { label: 'Other', color: '#dee2e6' }
+  ({ ...categoryOf(type), label: EXT_CATEGORIES[extCategoryKey(type)]?.label ?? 'Other' })
 
 /** Stable sort by section, then by usefulness inside Convolution (Conv2d first). */
 export function orderByCategory<T extends { type: string }>(defs: T[]): T[] {

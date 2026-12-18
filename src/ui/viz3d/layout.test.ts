@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { runArchitecture } from '@/engine'
 import type { Architecture } from '@/engine'
-import { boxDims, computeLayout, INPUT_ID, isMarkerType, kindOf, scaleDim, shapeLabel } from './layout'
+import { boxDims, computeLayout, INPUT_ID, isMarkerType, scaleDim, shapeLabel } from './layout'
 
 describe('scaleDim', () => {
   it('is monotonic and clamped', () => {
@@ -33,14 +33,7 @@ describe('boxDims', () => {
   })
 })
 
-describe('kindOf / markers', () => {
-  it('classifies pooling separately from conv', () => {
-    expect(kindOf('Conv2d')).toBe('conv')
-    expect(kindOf('MaxPool2d')).toBe('pool')
-    expect(kindOf('AdaptiveAvgPool2d')).toBe('pool')
-    expect(kindOf('Input')).toBe('input')
-    expect(kindOf('LSTM')).toBe('recurrent')
-  })
+describe('markers', () => {
   it('flags shape-preserving layers', () => {
     for (const t of ['ReLU', 'Dropout', 'BatchNorm2d', 'LayerNorm', 'Softmax']) expect(isMarkerType(t)).toBe(true)
     for (const t of ['Conv2d', 'Linear', 'Flatten', 'LSTM']) expect(isMarkerType(t)).toBe(false)

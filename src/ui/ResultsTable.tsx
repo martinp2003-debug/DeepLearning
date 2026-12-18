@@ -1,7 +1,7 @@
 import { Fragment, useState, type KeyboardEvent } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { BYTES_PER_ELEMENT, DTYPE_LABEL, bytesFor, fmt, shapeStr, toMB, type DType, type RunResult } from '@/engine'
-import { categoryOf } from './categories'
+import { styleOf } from './palette'
 import type { LayerFigures } from './draft'
 import { Explanation } from './Explanation'
 import { num } from './format'
@@ -18,6 +18,8 @@ interface Props {
   /** Layers on the left that the last calculation has not seen. */
   pendingLayers: number
   dtype: DType
+  /** Layer types that make the loaded model special. */
+  keyBlocks: readonly string[]
   moreColumns: boolean
   selectedId: string | null
   onSelect: (id: string) => void
@@ -33,7 +35,7 @@ const EXPANDED_WIDTHS = [6, 15, 13, 13, 9.5, 7.5, 12, 12, 12]
 /** Permit narrow columns to wrap between groups of digits. */
 const count = (value: number) => fmt(value).replaceAll('\u202f', ' ')
 
-export function ResultsTable({ result, previous, otherFramework, pendingLayers, dtype, moreColumns, selectedId, onSelect, onOpenInside }: Props) {
+export function ResultsTable({ result, previous, otherFramework, pendingLayers, dtype, keyBlocks, moreColumns, selectedId, onSelect, onOpenInside }: Props) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   if (!result)
     return (
@@ -93,7 +95,7 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
       </thead>
       <tbody>
         {result.layers.map((l, i) => {
-          const cat = categoryOf(l.type)
+          const role = styleOf(l.type, keyBlocks)
           const isOpen = open.has(l.id)
           const bad = !!l.error
           const skipped = !bad && l.input === null
@@ -119,9 +121,9 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
                 <td className="border-b border-border/60 px-1.5 py-1 align-top">
                   <div className="flex flex-wrap items-start gap-x-1.5 gap-y-0.5">
                     <span
-                      title={cat.label}
+                      title={role.name}
                       className="max-w-full wrap-anywhere rounded-[4px_6px_5px_7px] border border-black/15 px-1.5 py-px font-medium text-[#1e1e1e] dark:border-white/10 dark:text-foreground"
-                      style={{ background: `color-mix(in oklab, ${cat.color} var(--chip), transparent)` }}
+                      style={{ background: `color-mix(in oklab, ${role.color} var(--chip), transparent)` }}
                     >
                       {l.type}
                     </span>

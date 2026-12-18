@@ -2,14 +2,11 @@
  * Pure layout helpers for the 3D view: tensor shape -> box dimensions and positions.
  * No Three.js, no DOM: unit-testable in node.
  */
-import { getLayerDef, type RunResult } from '@/engine'
-
-export type BlockKind = 'input' | 'conv' | 'pool' | 'classic' | 'recurrent' | 'transformer'
+import type { RunResult } from '@/engine'
 
 export interface Block {
   /** Layer id, or INPUT_ID for the input tensor. */
   id: string
-  kind: BlockKind
   /** Layer type (e.g. "Conv2d"), or "Input". */
   type: string
   /** Output shape without the batch dimension. */
@@ -62,16 +59,6 @@ export function isMarkerType(type: string): boolean {
   return MARKER_RE.test(type)
 }
 
-export function isPoolType(type: string): boolean {
-  return /^(MaxPool|AvgPool|AdaptiveAvgPool)/.test(type)
-}
-
-export function kindOf(type: string): BlockKind {
-  if (type === 'Input') return 'input'
-  if (isPoolType(type)) return 'pool'
-  return getLayerDef(type)?.category ?? 'classic'
-}
-
 /** Box extents (w, h, d) for a shape without batch dimension. */
 export function boxDims(shape: number[]): { w: number; h: number; d: number } {
   const n = shape.length
@@ -110,7 +97,7 @@ export function computeLayout(result: RunResult): Layout {
     }
     const gap = marker ? MARKER_GAP : GAP
     if (blocks.length > 0) cursor += gap
-    blocks.push({ ...s, kind: kindOf(s.type), marker, w, h, d, x: cursor + w / 2, y: h / 2, z: 0 })
+    blocks.push({ ...s, marker, w, h, d, x: cursor + w / 2, y: h / 2, z: 0 })
     cursor += w
   }
 

@@ -1,6 +1,7 @@
 import type { V3, Layout3D, Text3D, Node3D, Edge3D, Box3D, Part3D } from './types'
 import type { UnrolledRecurrent } from '@/engine'
 import { stepColumns } from '../layout/unrolled'
+import { CELL_COLOR } from '../kinds'
 import { boxOf, extent } from './parts'
 
 /* ---------------- Unrolled RNN grid ---------------- */
@@ -54,7 +55,7 @@ export function layoutUnrolled3D(u: UnrolledRecurrent, maxSteps = 4): Layout3D {
   }
   /** D·H_out: the forward half in front, the backward half behind, touching. */
   const joined = (x: number, y: number, w: number): Part3D[] =>
-    Array.from({ length: D }, (_, d): Part3D => ({ x, y, z: bi ? (d === 0 ? 0.45 : -0.45) : 0, w, h: 0.55, d: 0.9, kind: d === 0 ? 'gate' : 'matmul' }))
+    Array.from({ length: D }, (_, d): Part3D => ({ x, y, z: bi ? (d === 0 ? 0.45 : -0.45) : 0, w, h: 0.55, d: 0.9, kind: 'block', color: d === 0 ? CELL_COLOR.forward : CELL_COLOR.backward }))
 
   for (const s of steps)
     add({ id: `x${s.t}`, key: '', label: `x_${s.t}`, lines: [`(${N}, ${u.inputSize})`], parts: [{ x: s.x, y: 0, z: 0, w: 1.1, h: 0.55, d: 0.9, kind: 'input' }] })
@@ -71,7 +72,7 @@ export function layoutUnrolled3D(u: UnrolledRecurrent, maxSteps = 4): Layout3D {
           id: id(s.t), key: `layer:${l}`,
           label: labelled ? `layer ${l} ${d === 0 ? '→ forward' : '← backward'}` : null,
           lines: labelled ? [`h${u.cellState ? ', c' : ''}: (${N}, ${Hout})`] : [],
-          parts: [{ x: s.x, y: cellY(l), z: z(d), w: CELL[0], h: CELL[1], d: CELL[2], kind: d === 0 ? 'gate' : 'matmul', face: d === 0 ? `${u.cell} →` : `← ${u.cell}` }],
+          parts: [{ x: s.x, y: cellY(l), z: z(d), w: CELL[0], h: CELL[1], d: CELL[2], kind: 'block', color: d === 0 ? CELL_COLOR.forward : CELL_COLOR.backward, face: d === 0 ? `${u.cell} →` : `← ${u.cell}` }],
         })
         if (l === 0) up(`x${s.t}`, id(s.t), 0, z(d))
         else if (bi) up(`cat${l - 1}t${s.t}`, id(s.t), 0, z(d))

@@ -3,7 +3,9 @@ import type { Theme } from '../theme'
 import { useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { useInsideNavigation } from './inside-view/useInsideNavigation'
-import { KIND_STYLE, fillFor } from './kinds'
+import { ROLES, roleOfNode, type Role } from '../palette'
+import { fillFor } from './kinds'
+import { drawnRoles } from './layout3d/parts'
 import { hasConditioning } from './diffusion'
 import { InsideDiagram } from './inside-view/InsideDiagram'
 import { UnrolledPanel } from './inside-view/RecurrentDetails'
@@ -67,7 +69,9 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
   const { view, setView, graphIdx, setGraphIdx, path, uLayer, setULayer, conditioning, setConditioning,
     top, fullGraph, diffusion, graph, unrolled, clear, open, goTo, focus } = navigation
   const def = layer.type
-  const kinds = [...new Map(graph.nodes.map((n) => [KIND_STYLE[n.kind].name, n.kind])).entries()]
+  // In 3D, a glass box also shows the colours of its content.
+  const used = new Set(mode === '3d' ? graph.nodes.flatMap((n) => drawnRoles(n, graph)) : graph.nodes.map(roleOfNode))
+  const roles = (Object.keys(ROLES) as Role[]).filter((r) => used.has(r))
 
   return (
     <>
@@ -175,10 +179,10 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                   <>
                   <Facts graph={graph} dtype={dtype} />
                   <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground" aria-label="Legend">
-                    {kinds.map(([name, kind]) => (
-                      <li key={name} className="flex items-center gap-1">
-                        <span className="inline-block size-3 rounded-[3px] border border-foreground/40" style={{ background: mode === '3d' ? KIND_STYLE[kind].color : fillFor(kind) }} />
-                        {name}
+                    {roles.map((role) => (
+                      <li key={role} className="flex items-center gap-1">
+                        <span className="inline-block size-3 rounded-[3px] border border-foreground/40" style={{ background: mode === '3d' ? ROLES[role].color : fillFor(role) }} />
+                        {ROLES[role].name}
                       </li>
                     ))}
                     {graph.edges.some((e) => e.kind === 'state') && (<li className="flex items-center gap-1">

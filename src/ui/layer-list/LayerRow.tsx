@@ -1,7 +1,8 @@
 import { type ParamValue, type Framework, type LayerResult, getLayerDef, parseParams, shapeStr, fmt, listLayerDefs, type LayerDef } from '@/engine'
 import type { DraftLayer, Action } from '../draft/types'
 import { type Dispatch, memo, useMemo, type KeyboardEvent } from 'react'
-import { categoryOf, CATEGORIES, categoryKey, CATEGORY_ORDER } from '../categories'
+import { CATEGORIES, categoryKey, CATEGORY_ORDER } from '../categories'
+import { styleOf } from '../palette'
 import { Copy, ArrowUp, ArrowDown, X } from 'lucide-react'
 import { ParamField } from './ParamField'
 
@@ -20,15 +21,16 @@ interface RowProps {
   stale: boolean
   selected: boolean
   framework: Framework
+  keyBlocks: readonly string[]
   dispatch: Dispatch<Action>
   onSelect: (id: string) => void
   onDuplicate: (id: string) => void
   onRemove: (id: string) => void
 }
 
-export const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, blockedBy, stale, selected, framework, dispatch, onSelect, onDuplicate, onRemove }: RowProps) {
+export const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, blockedBy, stale, selected, framework, keyBlocks, dispatch, onSelect, onDuplicate, onRemove }: RowProps) {
   const def = getLayerDef(layer.type)
-  const cat = categoryOf(layer.type)
+  const role = styleOf(layer.type, keyBlocks)
   const visibleDefs = useMemo(() => {
     if (!def) return []
     const parsed = parseParams(def, layer.params).params
@@ -56,13 +58,13 @@ export const LayerRow = memo(function LayerRow({ layer, index, count, errors, re
       onKeyDown={onKeyDown}
       onFocusCapture={() => onSelect(layer.id)}
       className={`group/row sketch scroll-my-3 p-2 ${selected ? 'ring-2 ring-primary/50' : ''} ${fieldErrors.length > 0 || (res?.error && !stale) ? 'border-destructive!' : ''}`}
-      style={{ background: `color-mix(in oklab, ${cat.color} var(--tint), var(--card))` }}
+      style={{ background: `color-mix(in oklab, ${role.color} var(--tint), var(--card))` }}
     >
       <div className="flex items-center gap-1.5">
         <span
-          title={cat.label}
+          title={role.name}
           className="flex size-6 shrink-0 items-center justify-center rounded-[5px_7px_6px_8px] border-[1.5px] border-black/30 font-mono text-[11px] font-semibold tabular-nums text-[#1e1e1e]"
-          style={{ background: cat.color }}
+          style={{ background: role.color }}
         >
           {index + 1}
         </span>

@@ -14,6 +14,8 @@ export type { DemoStop } from './network/useDemoOverlay'
 export interface Network3DProps {
   result: RunResult
   theme: 'light' | 'dark'
+  /** Layer types that make the loaded model special. Keep the reference stable: it rebuilds the scene. */
+  keyBlocks: readonly string[]
   selectedId: string | null
   onSelect: (layerId: string) => void
   /** Double-click on a block, or the "Open inside view" button, for layers with internals. */
@@ -22,7 +24,7 @@ export interface Network3DProps {
   demo?: DemoStop | null
 }
 
-export default function Network3D({ result, theme, selectedId, onSelect, onOpenInside, demo }: Network3DProps) {
+export default function Network3D({ result, theme, keyBlocks, selectedId, onSelect, onOpenInside, demo }: Network3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const insideBtnRef = useRef<HTMLButtonElement>(null)
   const resetBtnRef = useRef<HTMLButtonElement>(null)
@@ -120,7 +122,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
   useEffect(() => {
     const s = sceneRef.current
     if (!s) return
-    const { group, items } = buildNetwork(layout, theme)
+    const { group, items } = buildNetwork(layout, theme, keyBlocks)
     s.setSelected(selectedId)
     // Extend below the ground: room for the (possibly staggered) labels.
     // During a demo, keep room above the blocks for the floating output card.
@@ -130,7 +132,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     lastLayout.current = layout
     lastDemoOn.current = demoOn
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedId handled by the effect below
-  }, [layout, theme, demoOn])
+  }, [layout, theme, demoOn, keyBlocks])
 
   const demoObjects = useDemoOverlay(sceneRef, layout, demo, theme)
 

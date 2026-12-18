@@ -14,6 +14,8 @@ interface ListProps {
   results: Map<string, LayerResult>
   stale: boolean
   framework: Framework
+  /** Layer types that make the loaded model special. */
+  keyBlocks: readonly string[]
   selectedId: string | null
   dispatch: Dispatch<Action>
   onSelect: (id: string) => void
@@ -28,7 +30,7 @@ const UNDO_TEXT: Record<UndoPoint['label'], [text: string, title: string]> = {
   edits: ['Back to my edits', 'Return to the network you had before Undo'],
 }
 
-export function LayerList({ layers, errors, results, stale, framework, selectedId, dispatch, onSelect, undo, inputRank }: ListProps) {
+export function LayerList({ layers, errors, results, stale, framework, keyBlocks, selectedId, dispatch, onSelect, undo, inputRank }: ListProps) {
   const { adding, setAdding, duplicate, remove, onKeyDown, openAdd, finalFocus, add } = useLayerListFocus(layers, dispatch)
   const failed = layers.findIndex((l) => results.get(l.id)?.error)
   return (
@@ -88,6 +90,7 @@ export function LayerList({ layers, errors, results, stale, framework, selectedI
             stale={stale}
             selected={selectedId === l.id}
             framework={framework}
+            keyBlocks={keyBlocks}
             dispatch={dispatch}
             onSelect={onSelect}
             onDuplicate={duplicate}

@@ -3,6 +3,7 @@ import type { Box3D, Part3D, V3 } from './types'
 import type { InternalKind, InternalNode, InternalGraph } from '@/engine'
 import { spatialBoxes } from '../layout-vision'
 import { generativeParts } from '../layout3d-generative/parts'
+import { roleOfKind, roleOfNode, type Role } from '../../palette'
 
 /** Above this many heads, only this many slices are drawn (the label keeps the real count). */
 export const MAX_SLICES = 32
@@ -39,8 +40,17 @@ function faceOf(n: InternalNode, attention: boolean): string | undefined {
   return undefined
 }
 
-/** Blocks of a node, centred on the origin. */
+/** Blocks of a node, centred on the origin. Parts of the node's own kind take its colour role. */
 export function nodeParts(n: InternalNode, g: InternalGraph): Part3D[] {
+  const role = roleOfNode(n)
+  return shapeParts(n, g).map((p) => (p.role || p.kind !== n.kind ? p : { ...p, role }))
+}
+
+/** Colour roles visible in the drawing of a node: what the legend has to explain. */
+export const drawnRoles = (n: InternalNode, g: InternalGraph): Role[] =>
+  nodeParts(n, g).filter((p) => !p.color).map((p) => p.role ?? roleOfKind(p.kind))
+
+function shapeParts(n: InternalNode, g: InternalGraph): Part3D[] {
   if (n.channelGroups) {
     const [, , h, w] = n.shapes[0]
     return headSlices(Math.min(n.channelGroups, 6), slabDim(w), slabDim(h)).map((slice) => ({ ...slice, kind: 'linear' }))
@@ -116,7 +126,7 @@ function miniature(detail: InternalGraph): Part3D[] {
   return [
     box,
     ...steps.map((n, i): Part3D => ({
-      x: steps.length > 1 ? -0.95 + (1.9 * i) / (steps.length - 1) : 0, y: 0, z: 0, w: 0.2, h: (2 * scaleDim(dims[i])) / top, d: 1.2, kind: n.kind,
+      x: steps.length > 1 ? -0.95 + (1.9 * i) / (steps.length - 1) : 0, y: 0, z: 0, w: 0.2, h: (2 * scaleDim(dims[i])) / top, d: 1.2, kind: n.kind, role: roleOfNode(n),
     })),
   ]
 }

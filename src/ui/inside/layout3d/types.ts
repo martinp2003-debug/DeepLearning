@@ -1,4 +1,5 @@
 import type { InternalKind } from '@/engine'
+import type { Role } from '../../palette'
 import { spatialBoxes } from '../layout-vision'
 
 export type V3 = [number, number, number]
@@ -15,6 +16,8 @@ export interface Box3D {
 
 export interface Part3D extends Box3D {
   kind: InternalKind
+  /** Colour role, when `kind` alone is not precise enough (a convolution is a `linear` kind). */
+  role?: Role
   /** Short text written on the front face ("Q", "f"). */
   face?: string
   /** Vertical rules on the front face: the heads side by side. */
@@ -25,7 +28,7 @@ export interface Part3D extends Box3D {
   outlines?: ReturnType<typeof spatialBoxes>
   /** See-through container around other parts. */
   glass?: boolean
-  /** Replaces the colour of `kind`. */
+  /** Replaces the colour of the role. */
   color?: string
   /** Random dots: this tensor is noise. */
   speckle?: boolean
