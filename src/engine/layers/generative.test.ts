@@ -120,6 +120,59 @@ describe('DiT layers', () => {
   })
 })
 
+describe('UNet2D / ControlNet', () => {
+  const small = { block_out_channels: [16, 32], attention_levels: [0, 1], num_heads: 4, norm_num_groups: 8 }
+
+  it('defaults are Stable Diffusion v1.5; explanation sums are exact', () => {
+    const l = ok(run([1, 4, 64, 64], 'UNet2D'))
+    expect(l.trainable).toBe(859_520_964)
+    expect(l.output).toEqual([1, 4, 64, 64])
+    // Every "a + b + c = total" line of the Parameters sections adds up.
+    for (const type of ['UNet2D', 'ControlNet']) {
+      const steps = run([1, 4, 64, 64], type).explain.find((s) => s.title === 'Parameters')!.steps
+      const sums = steps.filter((s) => s.substitution && /^[\d\\, +]+$/.test(s.substitution))
+      expect(sums.length).toBeGreaterThan(1)
+      const num = (t: string) => Number(t.replace(/\\,/g, ''))
+      for (const s of sums) expect(s.substitution!.split(' + ').map(num).reduce((a, b) => a + b, 0), s.label).toBe(num(s.result!))
+    }
+  })
+  it('12 skips: every one saved by the down path is concatenated once on the way up', () => {
+    const g = run([1, 4, 64, 64], 'UNet2D').internals!.graphs[0]
+    const skips = g.edges.filter((e) => e.kind === 'residual')
+    const count = skips.reduce((a, e) => a + (e.label === 'skip' ? 1 : Number(e.label!.split(' ')[0])), 0)
+    expect(count).toBe(12)
+    expect(skips.filter((e) => e.to === 'up3').map((e) => [e.from, e.label])).toEqual([['down0', '2 skips'], ['conv_in', 'skip']])
+    const concat = g.nodes.find((x) => x.id === 'up1')!.detail!.nodes.filter((x) => x.kind === 'concat').map((x) => x.shapes[0])
+    expect(concat).toEqual([[1, 2560, 16, 16], [1, 2560, 16, 16], [1, 1920, 16, 16]])
+  })
+  it('cross-attention scores: image positions × text tokens', () => {
+    const top = run([1, 4, 64, 64], 'UNet2D').internals!.graphs[0]
+    const open = (g: InternalGraph, id: string) => g.nodes.find((x) => x.id === id)!.detail!
+    const tr = open(open(top, 'down0'), 'attn0')
+    expect(open(tr, 'attn2').attention).toMatchObject({ cross: true, scoreShape: [1, 8, 4096, 77] })
+    expect(open(tr, 'attn1').attention).toMatchObject({ cross: false, scoreShape: [1, 8, 4096, 4096] })
+  })
+  it('context_length changes no parameter, time_embedding_dim does', () => {
+    const base = ok(run([1, 4, 8, 8], 'UNet2D', small)).trainable
+    expect(ok(run([1, 4, 8, 8], 'UNet2D', { ...small, context_length: 10 })).trainable).toBe(base)
+    expect(ok(run([1, 4, 8, 8], 'UNet2D', { ...small, time_embedding_dim: 128 })).trainable).toBeGreaterThan(base)
+  })
+  it('errors say what to change', () => {
+    expect(run([1, 4, 60, 60], 'UNet2D').error).toMatch(/must be divisible by 8/)
+    expect(run([1, 4, 8, 8], 'UNet2D', { ...small, norm_num_groups: 32 }).error).toMatch(/norm_num_groups = 32 must divide/)
+    expect(run([1, 4, 8, 8], 'UNet2D', { ...small, num_heads: 5 }).error).toMatch(/num_heads = 5 must divide/)
+    expect(run([1, 4, 8, 8], 'UNet2D', { ...small, attention_levels: [1, 1, 1] }).error).toMatch(/attention_levels/)
+    expect(run([1, 4, 8], 'ControlNet').error).toMatch(/rank-4/)
+  })
+  it('ControlNet: the U-Net is frozen, the encoder copy is trained', () => {
+    const l = ok(run([1, 4, 64, 64], 'ControlNet'))
+    expect([l.trainable, l.nonTrainable]).toEqual([361_279_120, 859_520_964])
+    const count = (prefix: string) => l.params.filter((g) => g.name.startsWith(prefix)).reduce((a, g) => a + g.count, 0)
+    for (const part of ['conv_in', 'time_embedding', 'down_blocks', 'mid_block']) expect(count(`controlnet.${part}`), part).toBe(count(`unet.${part}`))
+    expect(l.params.filter((g) => /controlnet_(down_blocks\.\d+|mid_block)\.weight/.test(g.name))).toHaveLength(13)
+  })
+})
+
 describe('explanations of the generative layers', () => {
   const cases: [string, number[], Record<string, ParamValue>][] = [
     ['Upsample', [2, 3, 4, 4], {}],
@@ -138,6 +191,9 @@ describe('explanations of the generative layers', () => {
     ['DiTConditioning', [2, 4, 12], { num_classes: 0 }],
     ['DiTBlock', [2, 4, 12], {}],
     ['DiTFinalLayer', [2, 4, 12], {}],
+    ['UNet2D', [1, 4, 64, 64], {}],
+    ['UNet2D', [1, 4, 8, 8], { block_out_channels: 32, attention_levels: 0, cross_attention_dim: 0 }],
+    ['ControlNet', [1, 4, 64, 64], {}],
   ]
   it.each(cases)('%s %j %j: sections, valid KaTeX, plain-text labels', (type, input, params) => {
     const l = ok(run(input, type, params))

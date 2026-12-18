@@ -85,7 +85,7 @@ export function ditBlockInternals({ N, T, E, h, F, layers }: DiTSpec, get: Looku
   const mlp = ffnGraph({ id: 'mlp', title: 'MLP', prefix: `${pre}mlp.fc`, N, L: T, E, F, activation: 'gelu' }, get)
   const ln = (id: string) => node(id, 'LayerNorm (no γ, β)', 'norm', [x], [], '\\frac{x - \\mu}{\\sqrt{\\sigma^2 + \\epsilon}}', 'No learned scale or shift here: adaLN provides them from c.')
   const mod = (id: string, i: number) => node(id, `scale γ${i}, shift β${i}`, 'elementwise', [x], [], `(1 + \\gamma_${i}) \\odot x + \\beta_${i}`, 'One scale and one shift per feature, the same for all patches of an image.')
-  const gate = (id: string, i: number) => node(id, `gate α${i}`, 'gate', [x], [], `\\alpha_${i} \\odot x`, 'α starts at 0, so at the start of training every block is the identity. This is the "Zero" of adaLN-Zero.')
+  const gate = (id: string, i: number) => node(id, `gate α${i}`, 'elementwise', [x], [], `\\alpha_${i} \\odot x`, 'α starts at 0, so at the start of training every block is the identity. This is the "Zero" of adaLN-Zero.')
   const add = (id: string) => node(id, '+ residual', 'residual', [x], [], 'x + \\alpha \\odot f(\\cdot)', 'Skip connection.')
   return {
     graphs: [

@@ -7746,6 +7746,262 @@
      32
     ]
    }
+  },
+  {
+   "name": "UNet2D small, text conditioning",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     4,
+     16,
+     24
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "UNet2D",
+      "params": {
+       "block_out_channels": [
+        16,
+        32,
+        32
+       ],
+       "layers_per_block": 1,
+       "attention_levels": [
+        0,
+        1,
+        1
+       ],
+       "cross_attention_dim": 24,
+       "num_heads": 4,
+       "norm_num_groups": 8
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       4,
+       16,
+       24
+      ],
+      "trainable": 422708,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 422708,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     4,
+     16,
+     24
+    ]
+   }
+  },
+  {
+   "name": "UNet2D unconditional, 3 layers per block",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     3,
+     16,
+     16
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "UNet2D",
+      "params": {
+       "block_out_channels": [
+        16,
+        24
+       ],
+       "layers_per_block": 3,
+       "attention_levels": [
+        0,
+        0
+       ],
+       "cross_attention_dim": 0,
+       "num_heads": 2,
+       "norm_num_groups": 4
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       3,
+       16,
+       16
+      ],
+      "trainable": 208459,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 208459,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     3,
+     16,
+     16
+    ]
+   }
+  },
+  {
+   "name": "ControlNet small, 2-level condition encoder",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     4,
+     8,
+     8
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "ControlNet",
+      "params": {
+       "block_out_channels": [
+        16,
+        32
+       ],
+       "layers_per_block": 2,
+       "attention_levels": [
+        1,
+        0
+       ],
+       "cross_attention_dim": 24,
+       "num_heads": 4,
+       "norm_num_groups": 8,
+       "conditioning_channels": 1,
+       "hint_channels": [
+        8,
+        12
+       ]
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       8,
+       8
+      ],
+      "trainable": 141044,
+      "non_trainable": 281492
+     }
+    ],
+    "total_trainable": 141044,
+    "total_non_trainable": 281492,
+    "output": [
+     1,
+     4,
+     8,
+     8
+    ]
+   }
+  },
+  {
+   "name": "Stable Diffusion v1.5 U-Net (preset ldm-sd15-unet)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     4,
+     64,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "UNet2D",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       64,
+       64
+      ],
+      "trainable": 859520964,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 859520964,
+    "total_non_trainable": 0,
+    "output": [
+     1,
+     4,
+     64,
+     64
+    ]
+   }
+  },
+  {
+   "name": "ControlNet for Stable Diffusion v1.5 (preset controlnet-sd15)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     1,
+     4,
+     64,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "ControlNet",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       1,
+       4,
+       64,
+       64
+      ],
+      "trainable": 361279120,
+      "non_trainable": 859520964
+     }
+    ],
+    "total_trainable": 361279120,
+    "total_non_trainable": 859520964,
+    "output": [
+     1,
+     4,
+     64,
+     64
+    ]
+   }
   }
  ]
 }

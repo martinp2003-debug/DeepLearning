@@ -16,7 +16,7 @@ export const KNOWN_LAYER_TYPES: readonly string[] = [
   'RNN', 'LSTM', 'GRU',
   'Embedding', 'PositionalEncoding', 'MultiheadAttention', 'FeedForward', 'TransformerEncoder', 'TransformerDecoder', 'Transformer',
   'VAEBottleneck', 'VectorQuantizer', 'ModulatedConv2d', 'StyleBlock',
-  'PatchEmbed', 'DiTConditioning', 'DiTBlock', 'DiTFinalLayer',
+  'PatchEmbed', 'DiTConditioning', 'DiTBlock', 'DiTFinalLayer', 'UNet2D', 'ControlNet',
 ]
 
 /** Serialize an architecture as pretty JSON (stable key order). */

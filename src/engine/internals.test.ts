@@ -76,6 +76,10 @@ describe('internals: params add up to the layer total', () => {
     ['DiTConditioning', { num_classes: 0 }, [2, 4, 16]],
     ['DiTBlock', { num_layers: 3, num_heads: 4 }, [2, 4, 16]],
     ['DiTFinalLayer', {}, [2, 4, 16]],
+    ['UNet2D', {}, [1, 4, 64, 64]],
+    ['UNet2D', { block_out_channels: [16, 32], attention_levels: [0, 1], cross_attention_dim: 0, num_heads: 4, norm_num_groups: 8 }, [2, 3, 8, 8]],
+    ['ControlNet', {}, [1, 4, 64, 64]],
+    ['ControlNet', { block_out_channels: 16, attention_levels: 0, layers_per_block: 1, num_heads: 4, norm_num_groups: 8, hint_channels: 8 }, [1, 4, 8, 8]],
   ]
   it.each(tfCases)('%s %j', (type, params, input) => {
     checkAccounting(run1(type, params, input))

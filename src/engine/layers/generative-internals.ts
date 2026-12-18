@@ -52,7 +52,7 @@ export function vqInternals(N: number, D: number, H: number, W: number, K: numbe
           node('flat', 'one row per position', 'split', [[M, D]], [], '(N, D, H, W) \\to (N H W, D)', 'Channels last, then batch and positions are merged: every row is one vector to quantize.'),
           node('codebook', 'codebook', 'lookup', [[K, D]], [whole(req(get, 'embedding.weight'))], `e \\in \\mathbb{R}^{${n(K)} \\times ${n(D)}}`, `${K} learned vectors: the whole vocabulary of the latent space.`),
           node('dist', '‖z_e − e_k‖²', 'matmul', [[M, K]], [], 'd_{ik} = \\lVert z_i \\rVert^2 + \\lVert e_k \\rVert^2 - 2\\, z_i^\\top e_k', 'Squared distance from every position to every code.'),
-          node('argmin', 'argmin: code indices', 'gate', [[N, H, W]], [], 'k^*_i = \\arg\\min_k d_{ik}', 'One integer per position: this discrete map is the compressed image. The choice has no gradient.'),
+          node('argmin', 'argmin: code indices', 'elementwise', [[N, H, W]], [], 'k^*_i = \\arg\\min_k d_{ik}', 'One integer per position: this discrete map is the compressed image. The choice has no gradient.'),
           node('pick', 'codebook[k*]', 'lookup', [[M, D]], [], 'z_{q,i} = e_{k^*_i}', 'Read the chosen rows of the codebook (no new parameters, same table).'),
           node('grid', 'z_q (quantized grid)', 'concat', [[N, D, H, W]], [], '(N H W, D) \\to (N, D, H, W)', 'Put the vectors back on the grid.'),
           node('ste', 'straight-through', 'residual', [[N, D, H, W]], [], 'z_e + \\operatorname{sg}[z_q - z_e]', 'Forward: equals z_q. Backward: the gradient is copied to z_e as if nothing had been rounded.'),

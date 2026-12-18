@@ -423,6 +423,23 @@ with torch.device("meta"):
     dit("DiT-S/2 (preset dit-s2)", 384, 6, 12)
     dit("DiT-XL/2 (preset dit-xl2)", 1152, 16, 28)
 
+# diffusers-style U-Net and ControlNet (tiny ones run for real, Stable Diffusion sizes on `meta`)
+case("UNet2D small, text conditioning", [2, 4, 16, 24],
+     [L("UNet2D", dict(block_out_channels=[16, 32, 32], layers_per_block=1, attention_levels=[0, 1, 1], cross_attention_dim=24,
+                       num_heads=4, norm_num_groups=8), gen.UNet(4, (16, 32, 32), 1, (0, 1, 1), 24, 4, 8))])
+case("UNet2D unconditional, 3 layers per block", [1, 3, 16, 16],
+     [L("UNet2D", dict(block_out_channels=[16, 24], layers_per_block=3, attention_levels=[0, 0], cross_attention_dim=0,
+                       num_heads=2, norm_num_groups=4), gen.UNet(3, (16, 24), 3, (0, 0), 0, 2, 4))])
+case("ControlNet small, 2-level condition encoder", [1, 4, 8, 8],
+     [L("ControlNet", dict(block_out_channels=[16, 32], layers_per_block=2, attention_levels=[1, 0], cross_attention_dim=24,
+                           num_heads=4, norm_num_groups=8, conditioning_channels=1, hint_channels=[8, 12]),
+        gen.ControlNet(4, (16, 32), 1, (8, 12), layers=2, attn=(1, 0), ctx=24, h=4, g=8))])
+with torch.device("meta"):
+    case("Stable Diffusion v1.5 U-Net (preset ldm-sd15-unet)", [1, 4, 64, 64],
+         [L("UNet2D", {}, gen.UNet(4, (320, 640, 1280, 1280)))], device="meta")
+    case("ControlNet for Stable Diffusion v1.5 (preset controlnet-sd15)", [1, 4, 64, 64],
+         [L("ControlNet", {}, gen.ControlNet(4, (320, 640, 1280, 1280)))], device="meta")
+
 
 def n_params(m):
     return sum(p.numel() for p in m.parameters() if p.requires_grad)
