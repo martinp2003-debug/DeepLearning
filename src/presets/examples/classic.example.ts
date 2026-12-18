@@ -1,39 +1,18 @@
 import type { WorkedExample } from './types'
-import { conv, flatten, kernels, luminance, mapsVisual, maxPool, mix, relu, rng, softmax } from './synth'
+import { conv, flatten, kernels, mapsVisual, rng, softmax } from './synth'
 import {
-  avgPool, blobTemplate, carImage, crop, dense, dot, handwritten, lazy, mapGrid, mean, randomConv, reluVec, standardize, tanhVec,
+  avgPool, blobTemplate, crop, dense, dot, handwritten, lazy, mapGrid, randomConv, reluVec, tanhVec,
 } from './classic.synth'
 
-// ---- Classic classifiers: a toy car (CNN classifier), a handwritten 3 (LeNet-5), a handwritten 7 (MLP) ----
+// ---- Classic classifiers: a handwritten 3 (LeNet-5) and a handwritten 7 (MLP) ----
 // Approximated: hand-made filters and seeded random layers stand in for trained ones; only the shapes and counts are real.
 
-const CIFAR = ['plane', 'car', 'bird', 'cat', 'deer', 'dog', 'frog', 'horse', 'ship', 'truck']
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 const probsVisual = (labels: string[], p: number[], caption: string) => ({
   kind: 'probs' as const,
   items: labels.map((label, i) => ({ label, p: p[i] })),
   caption,
-})
-
-// ---------------------------------------------------------------- CNN classifier: a red toy car
-const car = lazy(() => {
-  const img = carImage(32)
-  const [r, g, b] = img
-  const lum = luminance(img)
-  const c1 = [
-    conv(lum, kernels.edgeX), conv(lum, kernels.edgeY), conv(lum, kernels.diag), conv(lum, kernels.antiDiag),
-    conv(lum, kernels.laplace), mix([r, b], [1, -1]), mix([r, g, b], [-0.5, 1, 0.3]), conv(lum, kernels.blur),
-  ]
-  const bn1 = c1.map(standardize)
-  const a1 = bn1.map(relu)
-  const p1 = a1.map((m) => maxPool(m))
-  const c2 = randomConv(p1, 64, 3, 1, 21).map((m) => relu(standardize(m)))
-  const p2 = c2.map((m) => maxPool(m))
-  const c3 = randomConv(p2, 128, 3, 1, 22).map((m) => relu(standardize(m)))
-  const gap = new Float32Array(c3.map(mean))
-  const logits = [0.4, 5.0, -0.3, -1.2, -1.5, -1.3, -2, -1.4, 0.2, 2.9]
-  return { img, c1, bn1, a1, p1, c2, p2, c3, gap, probs: softmax(logits) }
 })
 
 // ---------------------------------------------------------------- LeNet-5: a handwritten 3
@@ -69,27 +48,6 @@ const seven = lazy(() => {
 })
 
 export const examples: WorkedExample[] = [
-  {
-    presetId: 'cnn-classifier',
-    title: 'Is this tiny photo a car?',
-    input: {
-      kind: 'image',
-      description: 'A batch of 32 tiny colour photos (CIFAR-10), 32×32 pixels each. Follow one of them: a red toy car, 3 × 32 × 32 numbers.',
-      visual: () => ({ kind: 'image', channels: car().img, caption: '3 × 32 × 32' }),
-    },
-    steps: [
-      { layerId: 'conv1', text: '32 filters of 3×3 slide over the photo (896 parameters: 32 × 27 weights + 32 biases). Some answer to edges, one to "red": the car body lights up. Padding 1 keeps 32×32.', visual: () => mapsVisual(car().c1, 32, '8 of the 32 maps, 32 × 32') },
-      { layerId: 'bn1', text: 'Batch norm rescales every map to mean 0 and variance 1, so no filter drowns the others. Same shape; only 64 numbers (a scale and a shift per map) are learned.', visual: () => mapsVisual(car().bn1, 32, 'same 32 × 32 maps, rescaled') },
-      { layerId: 'relu1', text: 'ReLU sets every negative value to 0. A filter now says "found it" or stays silent, so the maps become sparse.', visual: () => mapsVisual(car().a1, 32, 'negatives removed') },
-      { layerId: 'pool1', text: 'Max pooling keeps the strongest answer of each 2×2 square: 32 × 32 becomes 16 × 16 and small shifts of the car stop mattering.', visual: () => mapsVisual(car().p1, 32, '32 maps, 16 × 16') },
-      { layerId: 'conv2', text: '64 filters of 3×3 each read all 32 maps at once (18 496 parameters: 64 × 288 weights + 64 biases): edges and colours combine into corners, wheels, windows. Shown after BN + ReLU.', visual: () => mapsVisual(car().c2, 64, '8 of the 64 maps, 16 × 16') },
-      { layerId: 'pool2', text: 'Pooling again: 8 × 8. Each pixel now summarises a big chunk of the original photo.', visual: () => mapsVisual(car().p2, 64, '64 maps, 8 × 8') },
-      { layerId: 'conv3', text: '128 filters (73 856 parameters) respond to whole parts: "a round wheel at the bottom", "a red box with windows". Shown after BN + ReLU.', visual: () => mapsVisual(car().c3, 128, '8 of the 128 maps, 8 × 8') },
-      { layerId: 'gap', text: 'Global average pooling squeezes each of the 128 maps into one number: "how much wheel is in this photo?". Position is gone, only presence is kept.', visual: () => ({ kind: 'vector', values: car().gap, caption: '128 numbers, one per map' }) },
-      { layerId: 'fc', text: 'The head multiplies those 128 numbers by a 128 × 10 matrix (1 290 parameters: 1 280 weights + 10 biases). The 10 outputs are class scores (logits); softmax turns them into probabilities. "car" wins, "truck" is the runner-up.', visual: () => probsVisual(CIFAR, car().probs, 'softmax of the 10 scores') },
-    ],
-    output: 'For each of the 32 photos, 10 class scores (logits), turned into probabilities by softmax at inference. The red toy car gets most of its probability on "car"; "truck" is a distant second.',
-  },
   {
     presetId: 'lenet5',
     title: 'Reading a handwritten 3 (LeNet-5)',

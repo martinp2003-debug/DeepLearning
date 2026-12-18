@@ -20,7 +20,6 @@ export interface FaceOpts {
   /** −1 (frown) … 1 (big smile). */
   smile?: number
   /** Vertical shift of the right eye (a typical GAN glitch when ≠ 0). */
-  eyeDy?: number
   /** How far the hair hangs below the chin line (0 … 0.3). */
   hairLen?: number
 }
@@ -33,7 +32,6 @@ export function faceImage(size = 64, o: FaceOpts = {}): Grid[] {
   const shirt = o.shirt ?? [0.3, 0.45, 0.75]
   const eyeCol = o.eye ?? [0.25, 0.45, 0.6]
   const smile = o.smile ?? 0.5
-  const eyeDy = o.eyeDy ?? 0
   const hairLen = o.hairLen ?? 0.1
   const cov = (d: number) => clamp01(0.5 - d * size)
   const ell = (u: number, v: number, cx: number, cy: number, rx: number, ry: number) =>
@@ -54,7 +52,7 @@ export function faceImage(size = 64, o: FaceOpts = {}): Grid[] {
     const shade = 0.88 + 0.12 * (1 - Math.min(1, Math.abs(u - 0.5) / 0.22) ** 2)
     c = over(c, skin.map((s) => s * shade) as Rgb, face)
     c = over(c, hair, face * clamp01((0.3 + 0.045 * Math.sin(u * 15) - v) * size * 0.6))
-    for (const [ex, ey] of [[0.4, 0.5], [0.6, 0.5 + eyeDy]]) {
+    for (const [ex, ey] of [[0.4, 0.5], [0.6, 0.5]]) {
       c = over(c, [0.97, 0.97, 0.97], cov(ell(u, v, ex, ey, 0.058, 0.034)))
       c = over(c, eyeCol, cov(Math.hypot(u - ex, v - ey) - 0.027))
       c = over(c, [0.05, 0.05, 0.07], cov(Math.hypot(u - ex, v - ey) - 0.013))
@@ -76,11 +74,6 @@ export function faceImage(size = 64, o: FaceOpts = {}): Grid[] {
 export const faces = {
   fake: (size: number) => faceImage(size, { skin: [0.9, 0.7, 0.55], hair: [0.3, 0.17, 0.08], smile: 0.7, bg: [0.7, 0.82, 0.78], shirt: [0.75, 0.3, 0.3], hairLen: 0.15 }),
   real: (size: number) => faceImage(size, { skin: [0.97, 0.8, 0.68], hair: [0.78, 0.55, 0.22], smile: 0.9, bg: [0.88, 0.8, 0.7], shirt: [0.2, 0.55, 0.5], eye: [0.3, 0.5, 0.25], hairLen: 0.2 }),
-  glitchy: (size: number) => faceImage(size, { skin: [0.88, 0.68, 0.56], hair: [0.2, 0.12, 0.1], smile: -0.2, eyeDy: 0.07, bg: [0.55, 0.65, 0.8] }),
-}
-
-export function addCheckerboard(img: Grid[], amp: number): Grid[] {
-  return img.map((g) => grid(g.w, g.h, (x, y) => clamp01(g.data[y * g.w + x] + (((x + y) & 1) === 0 ? amp : -amp))))
 }
 
 // ---------- resampling and normalisation ----------
@@ -156,22 +149,13 @@ export function modulate(maps: Grid[], seed: number): Grid[] {
 
 // ---------- critic / discriminator ----------
 
-export interface CriticTrace {
+interface CriticTrace {
   c1: Grid[]
   c2: Grid[]
   c3: Grid[]
   c4: Grid[]
-  /** InstanceNorm view of c2 / c4: each map normalised on its own. */
+  /** InstanceNorm view of c2: each map normalised on its own. */
   n2: Grid[]
-  n4: Grid[]
-}
-
-/** Where a critic would "look" for flaws: a bump on the odd eye plus the checkerboard energy, in 64×64 coordinates. */
-export function suspectField(eyeDy: number, artifact: number): Grid {
-  return grid(64, 64, (x, y) => {
-    const u = (x + 0.5) / 64, v = (y + 0.5) / 64
-    return artifact * 0.5 + Math.exp(-((u - 0.6) ** 2 + (v - 0.5 - eyeDy) ** 2) / 0.004) * 2 * (eyeDy ? 1 : 0)
-  })
 }
 
 function nextMaps(prev: Grid[], count: number, seed: number): Grid[] {
@@ -184,7 +168,7 @@ function nextMaps(prev: Grid[], count: number, seed: number): Grid[] {
 }
 
 /** Feature maps of the 4 strided convolutions of a critic (64 → 32 → 16 → 8 → 4), 8 shown per layer. */
-export function criticTrace(img: Grid[], seed: number, suspect?: Grid): CriticTrace {
+export function criticTrace(img: Grid[], seed: number): CriticTrace {
   const lum = luminance(img)
   const checker = [[1, -1, 1], [-1, 1, -1], [1, -1, 1]]
   const s2 = (k: number[][]) => conv(lum, k, 2, 1)
@@ -195,30 +179,10 @@ export function criticTrace(img: Grid[], seed: number, suspect?: Grid): CriticTr
   const c2 = nextMaps(c1, 8, seed)
   const c3 = nextMaps(c2, 8, seed + 1)
   const c4 = nextMaps(c3, 8, seed + 2)
-  if (suspect) {
-    c2[0] = resample(suspect, 16, 16)
-    c3[0] = resample(suspect, 8, 8)
-    c4[0] = resample(suspect, 4, 4)
-  }
-  return { c1, c2, c3, c4, n2: c2.map(zscore), n4: c4.map(zscore) }
+  return { c1, c2, c3, c4, n2: c2.map(zscore) }
 }
-
-// ---------- StyleGAN mapping network ----------
 
 export function noiseVector(n: number, seed: number): Float32Array {
   const r = rng(seed)
   return Float32Array.from({ length: n }, () => gauss(r))
-}
-
-/**
- * Walks from the raw noise z (t = 0) to an organised style vector w (t = 1): values group into bands,
- * the way separate attributes get their own directions. Illustration only.
- */
-export function styleVector(z: Float32Array, t: number, seed: number): Float32Array {
-  const r = rng(seed)
-  const band = 32
-  const levels = Array.from({ length: Math.ceil(z.length / band) }, () => gauss(r) * 1.4)
-  const wobble = Float32Array.from({ length: z.length }, () => gauss(r) * 0.35)
-  const a = Math.sqrt(Math.max(0, 1 - t * t))
-  return Float32Array.from(z, (v, i) => a * v + t * (levels[Math.floor(i / band)] + wobble[i]))
 }

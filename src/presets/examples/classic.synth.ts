@@ -1,6 +1,6 @@
 /**
- * Helpers for the classic-classification demos (CNN classifier, LeNet-5, MLP).
- * Pure TS, deterministic. Builds a toy car, a "handwritten" digit and cheap stand-ins for trained layers.
+ * Helpers for the classic-classification demos (LeNet-5 and MLP).
+ * Pure TS, deterministic. Builds a "handwritten" digit and cheap stand-ins for trained layers.
  */
 import type { Grid } from './types'
 import { at, conv, digitImage, gauss, grid, kernels, mix, rng } from './synth'
@@ -13,17 +13,6 @@ export function lazy<T>(f: () => T): () => T {
 
 export function mapGrid(g: Grid, f: (v: number) => number): Grid {
   return { ...g, data: g.data.map(f) }
-}
-
-/** Zero mean, unit variance (what batch norm does to a map). */
-export function standardize(g: Grid): Grid {
-  let m = 0
-  for (const v of g.data) m += v
-  m /= g.data.length
-  let s = 0
-  for (const v of g.data) s += (v - m) ** 2
-  const sd = Math.sqrt(s / g.data.length) + 1e-6
-  return mapGrid(g, (v) => (v - m) / sd)
 }
 
 /** Average pooling (k×k, stride k). */
@@ -41,8 +30,6 @@ export function avgPool(g: Grid, k = 2): Grid {
 export function crop(g: Grid, m: number): Grid {
   return grid(g.w - 2 * m, g.h - 2 * m, (x, y) => at(g, x + m, y + m))
 }
-
-export const mean = (g: Grid): number => g.data.reduce((a, b) => a + b, 0) / g.data.length
 
 /**
  * A stand-in for a trained conv layer: each output map is a sparse random mix of the input maps,
@@ -73,33 +60,6 @@ export function dense(x: ArrayLike<number>, outputs: number, seed: number, gain 
 
 export const reluVec = (v: Float32Array): Float32Array => v.map((x) => Math.max(0, x))
 export const tanhVec = (v: Float32Array): Float32Array => v.map((x) => Math.tanh(x))
-
-/** A toy red car on a road, RGB in [0, 1] (CIFAR-sized), 3×3 supersampled so edges are smooth. */
-export function carImage(size = 32): Grid[] {
-  const circle = (u: number, v: number, cx: number, cy: number, r: number) => (u - cx) ** 2 + (v - cy) ** 2 <= r * r
-  const px = (u: number, v: number): [number, number, number] => {
-    const wheel = circle(u, v, 0.3, 0.78, 0.1) || circle(u, v, 0.7, 0.78, 0.1)
-    const hub = circle(u, v, 0.3, 0.78, 0.045) || circle(u, v, 0.7, 0.78, 0.045)
-    if (hub) return [0.75, 0.75, 0.78]
-    if (wheel) return [0.08, 0.08, 0.1]
-    const body = u > 0.1 && u < 0.9 && v > 0.5 && v < 0.77
-    const cabin = v > 0.3 && v <= 0.5 && Math.abs(u - 0.5) < 0.2 + (v - 0.3) * 0.5
-    const windows = cabin && v > 0.34 && Math.abs(u - 0.5) < 0.16 + (v - 0.3) * 0.5 && Math.abs(u - 0.5) > 0.015
-    if (windows) return [0.65, 0.82, 0.95]
-    if (circle(u, v, 0.86, 0.58, 0.035)) return [1, 0.9, 0.35]
-    if (body || cabin) return [0.82, 0.12, 0.14]
-    if (v > 0.62) return Math.abs(v - 0.9) < 0.02 && Math.floor(u * 6) % 2 === 0 ? [0.9, 0.9, 0.85] : [0.38, 0.38, 0.4]
-    return [0.55 + 0.25 * v, 0.75 + 0.1 * v, 0.95]
-  }
-  const ss = 3
-  return [0, 1, 2].map((c) =>
-    grid(size, size, (x, y) => {
-      let s = 0
-      for (let j = 0; j < ss; j++) for (let i = 0; i < ss; i++) s += px((x + (i + 0.5) / ss) / size, (y + (j + 0.5) / ss) / size)[c]
-      return s / (ss * ss)
-    }),
-  )
-}
 
 /** A digit that looks hand-written: wobbly strokes (smooth warp), slant, a little blur. */
 export function handwritten(digit: number, size: number, seed: number): Grid {

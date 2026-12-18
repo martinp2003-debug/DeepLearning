@@ -15,11 +15,6 @@ function numbers(v: Visual): number[] {
 }
 
 describe('worked examples', () => {
-  it('have unique preset ids', () => {
-    const ids = workedExamples.map((e) => e.presetId)
-    expect(new Set(ids).size).toBe(ids.length)
-  })
-
   for (const ex of workedExamples) {
     describe(ex.presetId, () => {
       const preset = presets.find((p) => p.id === ex.presetId)

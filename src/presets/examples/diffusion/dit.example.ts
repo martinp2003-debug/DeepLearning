@@ -1,6 +1,6 @@
-import { type Patch, alphaBar, catLatent, gaussGrids, noisy, predictedNoise, tokenVectors, positionMaps, patchAttention, varianceMaps, timestepEmbedding, showRgb, headMaps } from '../diffusion.synth'
+import { type Patch, alphaBar, catLatent, gaussGrids, noisy, predictedNoise, tokenVectors, positionMaps, patchAttention, varianceMaps, timestepEmbedding, showRgb } from '../diffusion.synth'
 import { lazy } from './lazy'
-import { randomVector, mapsVisual, grid, at } from '../synth'
+import { randomVector, mapsVisual } from '../synth'
 import type { WorkedExample } from '../types'
 
 /** Named patches on the 16×16 patch grid of the cat (row, col). */
@@ -74,62 +74,4 @@ export const ditSExample: WorkedExample = {
   ],
   output:
     'A predicted noise ε̂ of 4×32×32 (plus a variance). The sampler subtracts a fraction of ε̂ from x_t to get a slightly cleaner latent, then repeats from t = 199, 198… down to 0. A VAE decoder finally turns the latent into the 256×256 picture.',
-}
-
-// ---------------------------------------------------------------- DiT-XL/2
-const ditXl = lazy(() => {
-  const t = 999
-  const ab = alphaBar(t)
-  const x0 = catLatent(32)
-  const eps = gaussGrids(32, 32, 23, 4)
-  const xt = noisy(x0, eps, ab)
-  const epsHat = predictedNoise(x0, eps, ab, 2)
-  const emb = gaussGrids(16, 16, 77, 8).map((g) => grid(16, 16, (x, y) => at(g, x, y)))
-  return {
-    xt,
-    emb,
-    pos: positionMaps(8),
-    heads: headMaps(x0, [8, 6], 16, 4),
-    out: [...epsHat, ...varianceMaps(x0, 4)],
-  }
-})
-
-export const ditXlExample: WorkedExample = {
-  presetId: 'dit-xl2',
-  title: 'First sampling step: pure noise to a cat (DiT-XL/2)',
-  input: {
-    kind: 'noise',
-    description:
-      'Generation starts from pure noise: a 4×32×32 latent with t = 999 (the cat is 0.005 % of it). Label: “tabby cat”. The batch of 2 again pairs the labelled and the unlabelled version.',
-    visual: () => ({ kind: 'image', channels: showRgb(ditXl().xt, 0.5), caption: 'latent x_999, 4 × 32 × 32: static' }),
-  },
-  steps: [
-    {
-      layerId: 'patch_embed',
-      text: 'Same cut into 256 patches of 2×2, but now each token is a 1152-number vector (3× wider than DiT-S). On pure noise the tokens carry no structure yet: neighbours are no more alike than strangers.',
-      visual: () => mapsVisual(ditXl().emb, 1152, '8 of the 1152 channels, on the 16 × 16 patch grid'),
-    },
-    {
-      layerId: 'pos_embed',
-      text: 'The positions are the only structure the network can lean on at first: it adds waves on the 16×16 grid, so that “top-left patch” and “centre patch” are different tokens even when both are noise.',
-      visual: () => mapsVisual(ditXl().pos, 1152, '8 of the 1152 channels, drawn on the 16 × 16 patch grid'),
-    },
-    {
-      layerId: 'conditioning',
-      text: 't = 999 and the label “tabby cat” give a 1152-number conditioning vector. At t = 999 it says: “nothing to see, draw the average tabby cat”; at t = 10 it will say: “polish the whiskers”.',
-      visual: () => ({ kind: 'vectors', rows: cond(999, 'tabby cat', 21).rows, caption: 'first 64 of the embedding values' }),
-    },
-    {
-      layerId: 'blocks',
-      text: '28 blocks of 16 heads (72 numbers each). Here is where the patch “eye L” looks, head by head: some heads stay local, some seek similar patches, some look everywhere. Together they place a face in the noise.',
-      visual: () => mapsVisual(ditXl().heads, 16, '8 of the 16 heads of one late block: where “eye L” looks on the 16 × 16 grid'),
-    },
-    {
-      layerId: 'final',
-      text: 'The final layer rebuilds 8×32×32. The predicted noise ε̂ is almost the input noise itself; the tiny difference (the average cat) is what the sampler will subtract.',
-      visual: () => mapsVisual(ditXl().out, 8, 'ε̂ (channels 1–4) and variance (5–8)'),
-    },
-  ],
-  output:
-    'ε̂ ≈ the noise that was added. Removing a little of it moves the latent one step toward a cat. After about 250 steps like this one (each is a full pass through 28 blocks), the VAE decoder turns the latent into a 256×256 picture.',
 }

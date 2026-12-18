@@ -10,8 +10,7 @@ export interface ExampleMatch {
 
 /**
  * The demo of the preset the committed architecture comes from (same layer ids and types, in order).
- * Several presets can share a structure (e.g. Transformer and Vaswani base): an exact match on
- * input and hyperparameters wins, otherwise the first structural match.
+ * The first structural match is the fallback when the input or parameters differ from the preset.
  */
 export function findExample(arch: Architecture | null | undefined): ExampleMatch | null {
   if (!arch) return null
