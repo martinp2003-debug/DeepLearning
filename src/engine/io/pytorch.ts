@@ -627,9 +627,10 @@ function adaptiveSpec(n: 1 | 2 | 3): Spec {
   }
 }
 
-function bnSpec(n: 1 | 2 | 3): Spec {
+/** BatchNorm and InstanceNorm share their signature (their defaults differ and live in the layer catalog). */
+function bnSpec(n: 1 | 2 | 3, type = `BatchNorm${n}d`): Spec {
   return {
-    type: `BatchNorm${n}d`,
+    type,
     sig: ['num_features', 'eps', 'momentum', 'affine', 'track_running_stats'],
     declared: ['num_features'],
     build(a, ctx) {
@@ -747,6 +748,52 @@ function transformerStackSpec(decoder: boolean): Spec {
   }
 }
 
+/** scale_factor of nn.Upsample: PyTorch accepts floats such as 2.0, the app only whole factors. */
+function integerScale(a: Args): number | number[] {
+  const e = a.raw('scale_factor')
+  const bad = () => new Unsup(`Argument "scale_factor" must be a whole number, or one per dimension${e ? ` (got ${fmtExpr(e)})` : ''}.`)
+  const whole = (x: Expr): number => {
+    if (x.k !== 'num' || !Number.isInteger(x.v)) throw bad()
+    return x.v
+  }
+  if (e === undefined || e.k === 'none') throw bad()
+  return e.k === 'seq' ? e.items.map(whole) : whole(e)
+}
+
+function upsamplingSpec(mode: 'nearest' | 'bilinear'): Spec {
+  return {
+    type: 'Upsample',
+    sig: ['size', 'scale_factor'],
+    build(a) {
+      const size = a.raw('size')
+      if (size !== undefined && size.k !== 'none') throw new Unsup('A fixed output "size" is not supported: use scale_factor.')
+      return { scale_factor: integerScale(a), mode }
+    },
+  }
+}
+
+/** Standard torch.nn classes without an equivalent layer: say why, and what to use. */
+const KNOWN_UNSUPPORTED: Record<string, string> = {
+  InstanceNorm1d: 'only the 2D variant exists in the app.',
+  InstanceNorm3d: 'only the 2D variant exists in the app.',
+  PixelShuffle: 'sub-pixel upsampling is not in the app: use Upsample or ConvTranspose2d.',
+  ConvTranspose1d: 'only the 2D variant exists in the app.',
+  ConvTranspose3d: 'only the 2D variant exists in the app.',
+}
+
+/** Classes of generative code bases that the app models as one layer of its own. */
+const GENERATIVE_HINTS: Record<string, string> = {
+  UNet2DModel: 'UNet2D',
+  UNet2DConditionModel: 'UNet2D',
+  ControlNetModel: 'ControlNet',
+  DiTBlock: 'DiTBlock',
+  PatchEmbed: 'PatchEmbed',
+  FinalLayer: 'DiTFinalLayer',
+  VectorQuantizer: 'VectorQuantizer',
+  SynthesisLayer: 'StyleBlock',
+  ToRGBLayer: 'ModulatedConv2d',
+}
+
 const SPECS: Record<string, Spec> = {
   Conv1d: convSpec(1),
   Conv2d: convSpec(2),
@@ -796,6 +843,47 @@ const SPECS: Record<string, Spec> = {
       return p
     },
   },
+  Unflatten: {
+    type: 'Reshape',
+    sig: ['dim', 'unflattened_size'],
+    build(a, ctx) {
+      const dim = a.int('dim', true)!
+      if (dim !== 1) throw new Unsup(`Only dim = 1 can be imported (got ${dim}): the app's Reshape layer rebuilds every dimension after the batch.`)
+      const size = a.ints('unflattened_size', true)!
+      ctx.warn('imported as Reshape, which is the same for a (N, F) input.')
+      return { shape: size }
+    },
+  },
+  Upsample: {
+    type: 'Upsample',
+    sig: ['size', 'scale_factor', 'mode', 'align_corners', 'recompute_scale_factor'],
+    ignore: ['align_corners', 'recompute_scale_factor'],
+    build(a) {
+      const size = a.raw('size')
+      if (size !== undefined && size.k !== 'none') throw new Unsup('A fixed output "size" is not supported: use scale_factor.')
+      const p: Record<string, ParamValue> = { scale_factor: integerScale(a) }
+      const mode = a.str('mode')
+      if (mode !== undefined && mode !== 'nearest' && mode !== 'bilinear') throw new Unsup(`mode="${mode}" is not supported (only "nearest" and "bilinear").`)
+      put(p, 'mode', mode)
+      return p
+    },
+  },
+  UpsamplingNearest2d: upsamplingSpec('nearest'),
+  UpsamplingBilinear2d: upsamplingSpec('bilinear'),
+  GroupNorm: {
+    type: 'GroupNorm',
+    sig: ['num_groups', 'num_channels', 'eps', 'affine'],
+    declared: ['num_channels'],
+    build(a) {
+      const p: Record<string, ParamValue> = { num_groups: a.int('num_groups', true)! }
+      put(p, 'eps', a.float('eps'))
+      put(p, 'affine', a.bool('affine'))
+      return p
+    },
+  },
+  InstanceNorm2d: bnSpec(2, 'InstanceNorm2d'),
+  SiLU: simple('SiLU'),
+  Identity: { type: 'Identity', sig: [], build: () => ({}) },
   Dropout: dropoutSpec('Dropout'),
   Dropout1d: dropoutSpec('Dropout1d'),
   Dropout2d: dropoutSpec('Dropout2d'),
@@ -1004,7 +1092,9 @@ function addCall(sc: Scope, call: Extract<Expr, { k: 'call' }>, nc: NameCtx): vo
 
   const spec = SPECS[cls]
   if (!spec || (!qualified && !isBareKnown(cls))) {
-    if (qualified) report(acc, call.line, call.text, `Unknown or unsupported layer "nn.${cls}".`)
+    const hint = GENERATIVE_HINTS[cls.split('.').pop()!]
+    if (qualified) report(acc, call.line, call.text, `Unknown or unsupported layer "nn.${cls}"${KNOWN_UNSUPPORTED[cls] ? `: ${KNOWN_UNSUPPORTED[cls]}` : '.'}`)
+    else if (hint) report(acc, call.line, call.text, `Custom module "${call.fn}": its arguments cannot be analysed statically. Add the ${hint} layer by hand.`)
     else report(acc, call.line, call.text, `Custom module or function call "${call.fn}": cannot be analysed statically.`)
     return
   }

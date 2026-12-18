@@ -20,6 +20,40 @@ model = nn.Sequential(
 )
 `
 
+describe('parsePyTorch: generative layers', () => {
+  it('maps Upsample, GroupNorm, InstanceNorm2d, SiLU, Identity and Unflatten', () => {
+    const r = parsePyTorch(`nn.Sequential(nn.Unflatten(1, (32, 7, 7)), nn.Upsample(scale_factor=2.0, mode='bilinear', align_corners=False),
+      nn.GroupNorm(8, 32, affine=False), nn.SiLU(), nn.InstanceNorm2d(32, affine=True), nn.Identity(), nn.UpsamplingNearest2d(scale_factor=(2, 3)))`)
+    expect(r.unsupported).toEqual([])
+    expect(r.layers.map((l) => [l.type, l.params])).toEqual([
+      ['Reshape', { shape: [32, 7, 7] }],
+      ['Upsample', { scale_factor: 2, mode: 'bilinear' }],
+      ['GroupNorm', { num_groups: 8, affine: false }],
+      ['SiLU', {}],
+      ['InstanceNorm2d', { affine: true }],
+      ['Identity', {}],
+      ['Upsample', { scale_factor: [2, 3], mode: 'nearest' }],
+    ])
+    const run = runArchitecture({ version: 1, framework: 'pytorch', input: [4, 1568], layers: r.layers })
+    expect(run.errors).toEqual([])
+    expect(run.output).toEqual([4, 32, 28, 42])
+  })
+
+  it.each([
+    ['nn.Upsample(size=(8, 8))', /"size" is not supported/],
+    ['nn.Upsample(scale_factor=1.5)', /whole number/],
+    ['nn.Upsample(scale_factor=2, mode="bicubic")', /bicubic/],
+    ['nn.Unflatten(2, (4, 4))', /Only dim = 1/],
+    ['nn.PixelShuffle(2)', /sub-pixel/],
+    ['UNet2DConditionModel(sample_size=64)', /Add the UNet2D layer by hand/],
+    ['DiTBlock(1152, 16)', /Add the DiTBlock layer by hand/],
+  ])('%s is unsupported, with the reason', (code, reason) => {
+    const r = parsePyTorch(`nn.Sequential(nn.ReLU(), ${code})`)
+    expect(r.layers.map((l) => l.type)).toEqual(['ReLU'])
+    expect(r.unsupported[0].reason).toMatch(reason)
+  })
+})
+
 describe('parsePyTorch', () => {
   it('imports the reference CNN as nn.Sequential and it computes to 1 676 602 params', () => {
     const r = parsePyTorch(REFERENCE)
@@ -200,10 +234,10 @@ class Net(nn.Module):
   })
 
   it('reports unknown nn classes', () => {
-    const r = parsePyTorch('m = nn.Sequential(nn.Linear(2, 3), nn.SiLU(), nn.Linear(3, 1))')
+    const r = parsePyTorch('m = nn.Sequential(nn.Linear(2, 3), nn.Bilinear(2, 2, 3), nn.Linear(3, 1))')
     expect(r.layers).toHaveLength(2)
     expect(r.unsupported[0]).toMatchObject({ line: 1 })
-    expect(r.unsupported[0].reason).toMatch(/nn\.SiLU/)
+    expect(r.unsupported[0].reason).toMatch(/nn\.Bilinear/)
   })
 
   it('reports custom modules', () => {
