@@ -1,7 +1,7 @@
 /** Map recurrent, embedding, attention, and Transformer constructors to engine parameters. */
 
 import type { ParamValue } from '../../types'
-import { fmtExpr, put, Unsup, type Args, type BuildCtx, type Spec } from './arguments'
+import { checkDeclaredInputs, fmtExpr, put, Unsup, type Args, type BuildCtx, type Spec } from './arguments'
 
 function rnnSpec(type: 'RNN' | 'LSTM' | 'GRU'): Spec {
   const sig =
@@ -13,7 +13,7 @@ function rnnSpec(type: 'RNN' | 'LSTM' | 'GRU'): Spec {
   return {
     type,
     sig,
-    declared: ['input_size'],
+    declared: [{ argument: 'input_size', axis: -1 }],
     ignore: ['dropout'],
     build(a, ctx) {
       const p: Record<string, ParamValue> = {}
@@ -29,7 +29,6 @@ function rnnSpec(type: 'RNN' | 'LSTM' | 'GRU'): Spec {
       }
       if (a.bool('batch_first') !== true)
         ctx.warn('batch_first is not True: the app assumes batch_first=True, input (N, L, F).')
-      ctx.warn('return_sequences defaults to true. Set it to false to model out[:, -1, :].')
       return p
     },
   }
@@ -50,6 +49,7 @@ function encoderLayerParams(a: Args, ctx: BuildCtx, decoder: boolean): Record<st
   put(p, 'dropout', a.float('dropout'))
   put(p, 'activation', activationParam(a))
   put(p, 'norm_first', a.bool('norm_first'))
+  put(p, 'bias', a.bool('bias'))
   if (a.bool('batch_first') !== true) ctx.warn('batch_first is not True: the app assumes batch_first=True, input (N, L, E).')
   if (decoder) ctx.warn('Decoder cross-attention memory is assumed to have the same dimension E as the input.')
   return p
@@ -59,8 +59,8 @@ function transformerLayerSpec(decoder: boolean): Spec {
   return {
     type: decoder ? 'TransformerDecoder' : 'TransformerEncoder',
     sig: ['d_model', 'nhead', 'dim_feedforward', 'dropout', 'activation', 'layer_norm_eps', 'batch_first', 'norm_first', 'bias'],
-    declared: ['d_model'],
-    ignore: ['layer_norm_eps', 'bias'],
+    declared: [{ argument: 'd_model', axis: -1 }],
+    ignore: ['layer_norm_eps'],
     build: (a, ctx) => encoderLayerParams(a, ctx, decoder),
   }
 }
@@ -78,11 +78,7 @@ function transformerStackSpec(decoder: boolean): Spec {
       const p = spec.build(bound, inner.ctx)
       p.num_layers = a.int('num_layers', true)!
       if (a.raw('norm') !== undefined && a.raw('norm')!.k !== 'none') ctx.warn('The final `norm` module is ignored.')
-      // Surface the inner layer's "declared" args through the outer context.
-      for (const d of spec.declared ?? []) {
-        const e = bound.raw(d)
-        if (e) ctx.warn(`${d} declared = ${fmtExpr(e)} (ignored: inferred from the input shape).`)
-      }
+      checkDeclaredInputs(bound, spec, inner.ctx)
       return p
     },
   }
@@ -94,14 +90,22 @@ export const SEQUENCE_SPECS: Record<string, Spec> = {
   GRU: rnnSpec('GRU'),
   Embedding: {
     type: 'Embedding',
-    sig: ['num_embeddings', 'embedding_dim', 'padding_idx', 'max_norm', 'norm_type', 'scale_grad_by_freq', 'sparse'],
+    sig: ['num_embeddings', 'embedding_dim', 'padding_idx', 'max_norm', 'norm_type', 'scale_grad_by_freq', 'sparse', '_weight', '_freeze', 'device', 'dtype'],
     ignore: ['padding_idx', 'max_norm', 'norm_type', 'scale_grad_by_freq', 'sparse'],
-    build: (a) => ({ num_embeddings: a.int('num_embeddings', true)!, embedding_dim: a.int('embedding_dim', true)! }),
+    build(a, ctx) {
+      const weight = a.raw('_weight')
+      if (weight && weight.k !== 'none') ctx.warn('Custom _weight is not modelled.')
+      const p: Record<string, ParamValue> = {
+        num_embeddings: a.int('num_embeddings', true)!, embedding_dim: a.int('embedding_dim', true)!,
+      }
+      put(p, 'freeze', a.bool('_freeze'))
+      return p
+    },
   },
   MultiheadAttention: {
     type: 'MultiheadAttention',
     sig: ['embed_dim', 'num_heads', 'dropout', 'bias', 'add_bias_kv', 'add_zero_attn', 'kdim', 'vdim', 'batch_first'],
-    declared: ['embed_dim'],
+    declared: [{ argument: 'embed_dim', axis: -1 }],
     ignore: ['dropout'],
     build(a, ctx) {
       const p: Record<string, ParamValue> = { num_heads: a.int('num_heads', true)! }
@@ -122,7 +126,7 @@ export const SEQUENCE_SPECS: Record<string, Spec> = {
       'd_model', 'nhead', 'num_encoder_layers', 'num_decoder_layers', 'dim_feedforward', 'dropout', 'activation',
       'custom_encoder', 'custom_decoder', 'layer_norm_eps', 'batch_first', 'norm_first', 'bias',
     ],
-    declared: ['d_model'],
+    declared: [{ argument: 'd_model', axis: -1, optional: true }],
     ignore: ['layer_norm_eps'],
     build(a, ctx) {
       for (const k of ['custom_encoder', 'custom_decoder']) {
@@ -130,6 +134,7 @@ export const SEQUENCE_SPECS: Record<string, Spec> = {
         if (e !== undefined && e.k !== 'none') throw new Unsup(`Argument "${k}" is not supported.`)
       }
       const p: Record<string, ParamValue> = {}
+      if (!a.has('d_model')) ctx.checkInput('d_model', -1, 512)
       for (const k of ['nhead', 'num_encoder_layers', 'num_decoder_layers', 'dim_feedforward']) put(p, k, a.int(k))
       put(p, 'dropout', a.float('dropout'))
       put(p, 'activation', activationParam(a))

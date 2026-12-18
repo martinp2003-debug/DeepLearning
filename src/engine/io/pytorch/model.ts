@@ -16,22 +16,37 @@ export interface PyTorchImport {
   inputHint: number[] | null
   unsupported: Unsupported[]
   warnings: string[]
+  unverifiedForward?: boolean
+  parameterWarnings: string[]
+}
+
+export function pytorchImportNotes(parsed: PyTorchImport): string[] | undefined {
+  const notes = [...parsed.parameterWarnings]
+  if (parsed.unverifiedForward) notes.unshift('Partial import. Forward execution is unverified.')
+  return notes.length ? notes : undefined
 }
 
 export interface Acc {
   name: string
+  explicit?: boolean
   layers: LayerInstance[]
   unsupported: Unsupported[]
   warnings: string[]
   ids: Set<string>
   vars: Map<string, Expr>
   modules: Map<string, Expr>
+  inventory: Map<string, LayerInstance[]>
   constants: Map<string, Expr>
+  unverifiedForward?: boolean
+  parameterWarnings: string[]
   forward?: { header: Stmt; body: Stmt[] }
 }
 
 export function newAcc(name: string): Acc {
-  return { name, layers: [], unsupported: [], warnings: [], ids: new Set(), vars: new Map(), modules: new Map(), constants: new Map() }
+  return {
+    name, layers: [], unsupported: [], warnings: [], ids: new Set(),
+    vars: new Map(), modules: new Map(), inventory: new Map(), constants: new Map(), parameterWarnings: [],
+  }
 }
 
 export function uniqueId(acc: Acc, base: string | undefined): string {
@@ -53,9 +68,9 @@ export interface Scope {
 }
 
 export function selectModel(candidates: Acc[], topUnsupported: Unsupported[], comments: Comment[]): PyTorchImport {
-  // Pick the model: the last candidate with layers (helper blocks are usually defined first).
+  // An explicit model takes priority over helper classes, even if it failed to import.
   const withLayers = candidates.filter((c) => c.layers.length > 0)
-  const chosen = withLayers[withLayers.length - 1] ?? candidates[candidates.length - 1]
+  const chosen = candidates.filter((c) => c.explicit).at(-1) ?? withLayers.at(-1) ?? candidates.at(-1)
   const warnings: string[] = []
   const unsupported: Unsupported[] = []
   let layers: LayerInstance[] = []
@@ -64,7 +79,7 @@ export function selectModel(candidates: Acc[], topUnsupported: Unsupported[], co
   } else {
     layers = chosen.layers
     unsupported.push(...chosen.unsupported)
-    warnings.push(...chosen.warnings)
+    warnings.push(...chosen.warnings, ...chosen.parameterWarnings)
     if (withLayers.length > 1)
       warnings.push(`${withLayers.length} models found: only "${chosen.name}" (the last one) is imported.`)
     if (layers.length === 0) warnings.push('No supported layer was found.')
@@ -72,7 +87,10 @@ export function selectModel(candidates: Acc[], topUnsupported: Unsupported[], co
   unsupported.push(...topUnsupported)
   unsupported.sort((a, b) => a.line - b.line)
 
-  return { layers, inputHint: findInputHint(comments), unsupported, warnings }
+  return {
+    layers, inputHint: findInputHint(comments), unsupported, warnings,
+    unverifiedForward: chosen?.unverifiedForward, parameterWarnings: chosen?.parameterWarnings ?? [],
+  }
 }
 
 const HINT_RE = /^\s*input(?:\s*shape)?\s*[:=]?\s*(.+?)\s*$/i

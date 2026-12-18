@@ -18,6 +18,7 @@ export function fmtExpr(e: Expr): string {
     case 'seq': return `(${e.items.map(fmtExpr).join(', ')})`
     case 'name': return e.name
     case 'call': return e.text
+    case 'lastStep': return `${fmtExpr(e.receiver)}[:, -1, :]`
     case 'bad': return e.text
   }
 }
@@ -94,6 +95,7 @@ export class Args {
 
 export interface BuildCtx {
   warn(msg: string): void
+  checkInput(argument: string, axis: number, size: number | number[]): void
   /** Resolve the first argument of nn.TransformerEncoder/Decoder to a layer call. */
   resolveLayer(e: Expr | undefined, expected: string): { args: Args; ctx: BuildCtx }
 }
@@ -101,8 +103,8 @@ export interface BuildCtx {
 export interface Spec {
   type: string
   sig: string[]
-  /** Arguments that are inferred by the app: reported in a warning, never stored. */
-  declared?: string[]
+  /** Constructor dimensions that must match the input at the given axis. */
+  declared?: { argument: string; axis: number; optional?: boolean }[]
   /** Arguments without any effect on shapes/param counts. */
   ignore?: string[]
   build(a: Args, ctx: BuildCtx): Record<string, ParamValue>
@@ -112,7 +114,7 @@ export function put(p: Record<string, ParamValue>, k: string, v: ParamValue | un
   if (v !== undefined) p[k] = v
 }
 
-export function bindArgs(call: Extract<Expr, { k: 'call' }>, spec: Spec, cls: string): Args {
+export function bindArgs(call: Extract<Expr, { k: 'call' }>, spec: Pick<Spec, 'sig'>, cls: string): Args {
   const m = new Map<string, Expr>()
   let pos = 0
   for (const arg of call.args) {
@@ -128,4 +130,11 @@ export function bindArgs(call: Extract<Expr, { k: 'call' }>, spec: Spec, cls: st
     }
   }
   return new Args(m, cls)
+}
+
+export function checkDeclaredInputs(args: Args, spec: Spec, ctx: BuildCtx) {
+  for (const { argument, axis, optional } of spec.declared ?? []) {
+    if (optional && !args.has(argument)) continue
+    ctx.checkInput(argument, axis, args.int(argument, true)!)
+  }
 }
