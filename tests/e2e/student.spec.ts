@@ -234,3 +234,21 @@ test('journey 8: at 1024 px editing does not move the page and formulas are not 
   const box = (await page.getByTestId('explain-a').boundingBox())!
   expect(box.x + box.width).toBeLessThanOrEqual(1024)
 })
+
+test('results fit at 1024 px with long shapes and all columns visible', async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 800 })
+  const dims = ['16', '3', '1024', '1024', ...Array(12).fill('2')]
+  await seed(page, [{ id: 'keep', type: 'Identity', params: {} }], dims)
+  const panel = page.getByTestId('results-panel')
+  const noHorizontalOverflow = () => panel.evaluate((el) => el.scrollWidth <= el.clientWidth)
+  const row = page.getByTestId('result-row-keep')
+  await expect(row.getByRole('cell').nth(3)).toHaveText(`(${dims.join(', ')})`)
+  await expect.poll(noHorizontalOverflow).toBe(true)
+  await page.getByTestId('more-columns').click()
+  await expect(page.getByRole('columnheader', { name: 'Activations' })).toBeVisible()
+  await expect(row.getByRole('cell').last()).toContainText('206 158 430 208')
+  await expect.poll(noHorizontalOverflow).toBe(true)
+  await row.click()
+  await expect(page.getByTestId('explain-keep')).toBeVisible()
+  await expect.poll(noHorizontalOverflow).toBe(true)
+})

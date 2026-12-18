@@ -137,7 +137,7 @@ body { font-size: 13px; }
     border-radius: 6px 8px 7px 9px;
     box-shadow: var(--shadow-offset);
   }
-  /* Width reference of the explanation: it stays readable while the table scrolls sideways. */
+  /* The expanded explanation takes its width from the visible results panel. */
   .results-panel { container-type: inline-size; }
   .field {
     height: 1.625rem;

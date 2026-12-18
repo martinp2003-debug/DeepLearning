@@ -57,6 +57,8 @@
   Training to select an optimizer and precision, including mixed FP16 and BF16. Each term shows its
   byte formula inside the panel.
   **More columns** reveals weights, biases, cumulative parameters and per-output activation counts.
+  At widths of 1024 px and above the results panel scrolls vertically, with long shapes and numbers
+  wrapping inside their columns.
 - **Add a layer** (`layerSearch.ts`, pure): matches are ordered by the rank of the current tensor (an image
   gets Conv2d before Conv1d), an exact name always wins, Keras and lecture names work (`dense`, `fc`). ↑ ↓ choose, Enter adds.
 - **Help** (`glossary.ts`): one sentence per hyperparameter, on hovering its label. A unit test fails if one is missing.

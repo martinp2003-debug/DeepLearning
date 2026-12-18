@@ -53,14 +53,16 @@ DiT adds 256·E frozen positional values to the trainable totals, giving 32,963,
 
 The U-Net sum was 11,840 stem + 2,050,560 time + 249,612,480 down + 97,038,080 mid + 510,795,840 up + 12,164 output. ControlNet adds 348,712,960 copied encoder parameters, 1,086,480 in the condition encoder and 11,479,680 in zero convolutions. I checked the v1.5 U-Net configuration and derived ControlNet from the stated companion architecture. I did not load either published checkpoint. [SD v1.5 U-Net configuration](https://huggingface.co/diffusers/stable-diffusion-variants/blob/main/unet/config.json)
 
-Memory uses 8/4/2/2/1 bytes for FP64/FP32/FP16/BF16/INT8. For example, 1,048,576 FP32 elements are 4,194,304 bytes, 4.194304 MB or 4 MiB. The model figure includes the frozen weights and model buffers counted by the engine. Activation memory is the sum of input and layer outputs at the chosen width. Peak execution memory, internal activations, gradients, optimizer state and per-tensor dtype overrides are outside that estimate.
+Memory uses 8/4/2/2/1 bytes for FP64/FP32/FP16/BF16/INT8. For example, 1,048,576 FP32 elements are 4,194,304 bytes, 4.194304 MB or 4 MiB. The inference estimate includes frozen weights, buffers, and the sum of input and layer outputs. The training estimate adds gradients, optimizer states and optional master weights. It uses layer outputs as a proxy for autograd storage. See [the memory model](./ARCHITECTURE.md#memory-model).
 
 ## Code verification and remaining scope
 
 - The engine imports no React, Three.js or DOM APIs. The PyTorch reader tokenizes and inspects expressions without evaluation. An unknown function between supported layers was reported and the neighbors imported. The existing adversarial input tests also passed.
 - The keyboard tests cover clearing a numeric field, editing mid-string without moving the caret, preserving previous results until Calculate and reporting errors without stealing focus. Preset load, import, reset and clear are existing whole-network actions that also commit a result. Their behavior was retained.
 - Stage schedules frames on demand and cleans up scene geometry, materials, texture maps, listeners, resize observer and renderer on teardown. Production Chrome recorded five created and five lost WebGL contexts over three network-tab cycles and two Inside 3D cycles, with zero canvases remaining. A live resize changed the network canvas from 1460×888 to 896×608 while retaining all ten labels.
-- PyTorch forward coverage and exact large-integer arithmetic remain bounded by the existing engine contract. The parser still has limited coverage of dynamic `forward()` code and the estimator uses a single dtype. Hardware-level GPU allocations and a redesign of the dense composite layouts were outside this check.
+- Remaining scope includes dynamic `forward()` graphs, tied trainable weights, exact arithmetic above JavaScript's safe integer range, and hardware-level peak memory.
+
+The follow-up work added static forward chains, training memory, grouped U-Net skips and a collapsed ControlNet overview, and results tables that fit at 1024 px. The supported import and memory contracts are in [Architecture](./ARCHITECTURE.md). The diagram and results behavior is in [UI](./ui.md).
 
 ## Commits and validation
 
