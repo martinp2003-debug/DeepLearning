@@ -10,7 +10,7 @@ Two screens, in the URL hash (`src/ui/route.ts`): **Home** (`#/`) and the **edit
 ├─ Left panel (18rem, can be hidden) ──┬──────────── Results: most of the width ─────────────────────┤
 │ Input (16, 3, 128, 128)            ›  │ [◧] [3D view] [Table] [colour key] ··· ● out of date        │
 │ [1] Conv2d        (64×128×128)     ›  │ Key idea · one line, opens on the loss                      │
-│ [2] MaxPool2d     (64×64×64)       ›  │ 3D network, with the Loss block above its end               │
+│ [2] MaxPool2d     (64×64×64)       ›  │ 3D network, its output compared with the target              │
 │ + Add a layer                         │ or the table: row click → KaTeX explanation                 │
 └───────────────────────────────────────┴─────────────────────────────────────────────────────────────┘
 ```
@@ -65,8 +65,10 @@ The panel is secondary to the 3D view: one line per layer, and one card unfolded
   the network reads, then opens an empty editor. **Continue** reopens the autosaved network. Below, every
   preset is a card in four families, with a layer silhouette, the parameter count and a demo badge. Hover
   or focus a card for its full description and objective.
-- **Loss block:** when the preset has a known loss (`lossName`), the 3D view ends on a pink block above the
-  output. A click opens the key idea on the loss. Networks made by hand have none.
+- **Loss** (`loss` in `src/presets/key-ideas.ts`): not a layer, so never drawn as a solid box. After the
+  output, a pink link compares it with a dashed ghost: the target, or the other network for a GAN. A click
+  opens the key idea; hovering, or keeping it open, shows the error going back over the network. Networks
+  made by hand have none.
 - **Key idea** (`KeyIdeaBar.tsx`): one line above the results says why the loaded preset matters. It
   opens on the loss (or the mechanism), explained term by term. Closed by default.
 - **Colour key** (`ColorKey.tsx`): the palette button beside the tabs lists the colour code.

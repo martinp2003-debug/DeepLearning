@@ -8,6 +8,14 @@ export interface FormulaTerm {
   meaning: string
 }
 
+/** What training does with the output: compare it with something that is not part of the network. */
+export interface Loss {
+  /** A few words. */
+  name: string
+  /** What the output is compared with. Often a target from the data; for a GAN, the other network. */
+  against: { title: string; detail: string }
+}
+
 export interface KeyIdea {
   /** One sentence, always visible above the results. */
   headline: string
@@ -15,11 +23,15 @@ export interface KeyIdea {
   blocks: string[]
   /** Is `Preset.objective` what training minimizes, or the mechanism of the block? */
   formula: 'loss' | 'mechanism'
-  /** A few words for the Loss block at the end of the 3D view. Only with `formula: 'loss'`. */
-  lossName?: string
+  /** Drawn after the output in the 3D view. Only with `formula: 'loss'`. */
+  loss?: Loss
   /** The objective, piece by piece. */
   terms: FormulaTerm[]
 }
+
+const target = (name: string, detail: string): Loss => ({ name, against: { title: 'Target', detail } })
+const CLASSIFICATION = target('cross-entropy', 'the true class')
+const DENOISING = target('error on the noise', 'the noise really added')
 
 const CROSS_ENTROPY: FormulaTerm[] = [
   { tex: 'p_y', meaning: 'probability the softmax gives to the true class y. The loss is 0 when it reaches 1, and grows fast when the model is confidently wrong.' },
@@ -32,23 +44,23 @@ const NOISE: FormulaTerm[] = [
 export const keyIdeas: Record<string, KeyIdea> = {
   'reference-cnn': {
     headline: 'The same small filters slide over the whole image, so a pattern is recognised wherever it appears.',
-    blocks: [], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: [], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   lenet5: {
     headline: 'Filters are learned from the data instead of being designed by hand.',
-    blocks: [], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: [], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   mlp: {
     headline: 'Stacked linear layers need an activation between them: without it, they collapse into a single one.',
-    blocks: [], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: [], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   bilstm: {
     headline: 'Gates decide what to keep, forget and output, so the memory survives long sentences.',
-    blocks: ['LSTM'], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: ['LSTM'], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   'transformer-full': {
     headline: 'Attention lets every token look directly at every other one, with no recurrence.',
-    blocks: ['Transformer'], formula: 'loss', lossName: 'cross-entropy per word',
+    blocks: ['Transformer'], formula: 'loss', loss: target('cross-entropy per word', 'the correct next word'),
     terms: [
       { tex: 'y_{<t}', meaning: 'the correct previous words. In training the decoder receives them all at once, and a mask hides the future.' },
       { tex: 'x', meaning: 'the source sentence, read through cross-attention.' },
@@ -56,23 +68,23 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   googlenet: {
     headline: 'Each block looks at several scales at once, and 1×1 convolutions keep it cheap.',
-    blocks: ['Inception'], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: ['Inception'], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   resnet18: {
     headline: 'Each block learns only a correction to its input, so gradients reach the first layers.',
-    blocks: ['BasicBlock'], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: ['BasicBlock'], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   resnet50: {
     headline: 'Shortcuts make depth trainable, and squeezing the channels before the 3×3 makes it affordable.',
-    blocks: ['Bottleneck'], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: ['Bottleneck'], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   'efficientnet-b0': {
     headline: 'Depthwise convolutions and channel gates give more accuracy for each multiplication.',
-    blocks: ['InvertedResidual'], formula: 'loss', lossName: 'cross-entropy', terms: CROSS_ENTROPY,
+    blocks: ['InvertedResidual'], formula: 'loss', loss: CLASSIFICATION, terms: CROSS_ENTROPY,
   },
   yolov1: {
     headline: 'Detection becomes one regression: a single loss trains boxes, confidence and classes together.',
-    blocks: ['YOLOv1Head'], formula: 'loss', lossName: 'boxes + confidence + classes',
+    blocks: ['YOLOv1Head'], formula: 'loss', loss: target('boxes + confidence + classes', 'the real boxes and classes'),
     terms: [
       { tex: '\\mathcal{L}_{box}=\\sum_{i,j}\\mathbb{1}^{obj}_{ij}\\big[(x_i-\\hat{x}_i)^2+(y_i-\\hat{y}_i)^2+(\\sqrt{w_i}-\\sqrt{\\hat{w}_i})^2+(\\sqrt{h_i}-\\sqrt{\\hat{h}_i})^2\\big]', meaning: 'position and size of the box. Only the box of the cell that overlaps the object best is trained. The square roots make an error of a few pixels cost more on a small box.' },
       { tex: '\\mathcal{L}_{obj}=\\sum_{i,j}\\mathbb{1}^{obj}_{ij}(C_i-\\hat{C}_i)^2', meaning: 'confidence of that box. Its target C is its overlap (IoU) with the real one.' },
@@ -83,7 +95,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   retinanet: {
     headline: 'The focal loss silences easy background boxes, so a one-stage detector can match two-stage ones.',
-    blocks: ['RetinaNetHead'], formula: 'loss', lossName: 'focal loss',
+    blocks: ['RetinaNetHead'], formula: 'loss', loss: target('focal loss', 'the real class of each anchor'),
     terms: [
       { tex: 'p_t', meaning: 'probability given to the correct answer for this anchor.' },
       { tex: '(1-p_t)^\\gamma', meaning: 'almost 0 when the anchor is easy. With γ = 2, an anchor at p_t = 0.9 counts 100 times less.' },
@@ -92,7 +104,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'unet-2015': {
     headline: 'Skip connections hand the fine details of the encoder to the decoder, so borders stay sharp.',
-    blocks: ['UNetClassic'], formula: 'loss', lossName: 'cross-entropy per pixel',
+    blocks: ['UNetClassic'], formula: 'loss', loss: target('cross-entropy per pixel', 'the true class of each pixel'),
     terms: [
       { tex: 'p_{y(x)}(x)', meaning: 'probability given to the true class of pixel x: every pixel is a small classification.' },
       { tex: 'w(x)', meaning: 'weight map, larger on the thin gaps between touching cells, so the network learns to separate them.' },
@@ -100,7 +112,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'mask-rcnn': {
     headline: 'RoIAlign crops features without rounding, and a small extra branch draws a mask for each object.',
-    blocks: ['RoIHeads'], formula: 'loss', lossName: 'class + box + mask',
+    blocks: ['RoIHeads'], formula: 'loss', loss: target('class + box + mask', 'the real classes, boxes and masks'),
     terms: [
       { tex: '\\mathcal{L}_{cls}', meaning: 'cross-entropy on the class of each region.' },
       { tex: '\\mathcal{L}_{box}', meaning: 'smooth L1 on the four box corrections.' },
@@ -110,7 +122,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'vae-mnist': {
     headline: 'Each image becomes a small cloud of codes, so the space between images can be decoded too.',
-    blocks: ['VAEBottleneck'], formula: 'loss', lossName: 'reconstruction + KL',
+    blocks: ['VAEBottleneck'], formula: 'loss', loss: target('reconstruction + KL', 'the input image itself'),
     terms: [
       { tex: '\\lVert x-\\hat{x}\\rVert^2', meaning: 'reconstruction: the decoded image must look like the input.' },
       { tex: 'D_{KL}', meaning: 'pulls every cloud towards the standard Gaussian, which makes random codes decodable.' },
@@ -118,7 +130,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   vqvae: {
     headline: 'The code is a grid of integers, each naming one vector of a learned dictionary.',
-    blocks: ['VectorQuantizer'], formula: 'loss', lossName: 'reconstruction + codebook',
+    blocks: ['VectorQuantizer'], formula: 'loss', loss: target('reconstruction + codebook', 'the input image itself'),
     terms: [
       { tex: '\\lVert x-\\hat{x}\\rVert^2', meaning: 'reconstruction. Its gradient skips the rounding step (straight-through).' },
       { tex: '\\lVert\\mathrm{sg}[z_e]-e\\rVert^2', meaning: 'moves the chosen dictionary vector towards the encoder output.' },
@@ -127,7 +139,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'dcgan-generator': {
     headline: 'The generator never sees a real image: it learns only from a discriminator trying to catch it.',
-    blocks: [], formula: 'loss', lossName: 'fool the discriminator',
+    blocks: [], formula: 'loss', loss: { name: 'fool the discriminator', against: { title: 'Discriminator', detail: 'the other network: real or fake?' } },
     terms: [
       { tex: '\\log D(x)', meaning: 'the discriminator wants a high score for real images.' },
       { tex: '\\log(1-D(G(z)))', meaning: 'it wants a low score for generated ones, and the generator wants the opposite.' },
@@ -135,7 +147,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'wgan-gp-critic': {
     headline: 'The idea is in the loss: the critic gives a score, not a probability, and its slope is kept near 1.',
-    blocks: [], formula: 'loss', lossName: 'score gap + gradient penalty',
+    blocks: [], formula: 'loss', loss: { name: 'score gap + gradient penalty', against: { title: 'Fake image', detail: 'its score, from the same critic' } },
     terms: [
       { tex: '\\mathbb{E}[D(G(z))]-\\mathbb{E}[D(x)]', meaning: 'minimizing it widens the gap between the scores of real and fake images. The gap estimates the distance between the two distributions.' },
       { tex: '\\lambda\\,\\mathbb{E}(\\lVert\\nabla_{\\hat{x}}D(\\hat{x})\\rVert_2-1)^2', meaning: 'gradient penalty: a slope near 1 keeps the estimate valid and the generator always gets a useful gradient.' },
@@ -151,11 +163,11 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'dit-s2': {
     headline: 'A plain Transformer replaces the U-Net, and the timestep steers it through its normalizations.',
-    blocks: ['DiTBlock'], formula: 'loss', lossName: 'error on the noise', terms: NOISE,
+    blocks: ['DiTBlock'], formula: 'loss', loss: DENOISING, terms: NOISE,
   },
   'ldm-sd15-unet': {
     headline: 'Predicting noise is a simple regression, and doing it in a small latent makes it affordable.',
-    blocks: ['UNet2D'], formula: 'loss', lossName: 'error on the noise', terms: NOISE,
+    blocks: ['UNet2D'], formula: 'loss', loss: DENOISING, terms: NOISE,
   },
   'controlnet-sd15': {
     headline: 'A trainable copy steers a frozen model through convolutions that start at zero, so nothing breaks.',

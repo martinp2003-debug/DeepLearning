@@ -47,9 +47,9 @@ export function lineGeometry(pos: number[]): THREE.BufferGeometry {
   return g
 }
 
-/** Add a box + outline to `group`. `opacity` < 1 draws a see-through container. */
-export function addSolid(group: THREE.Group, center: V3, size: V3, color: string, stroke: string, seed: string, opts: { opacity?: number; amp?: number } = {}): Solid {
-  const { opacity = 1, amp = 0.03 } = opts
+/** Add a box + outline to `group`. `opacity` < 1 draws a see-through container, `dash` a dashed outline. */
+export function addSolid(group: THREE.Group, center: V3, size: V3, color: string, stroke: string, seed: string, opts: { opacity?: number; amp?: number; dash?: number } = {}): Solid {
+  const { opacity = 1, amp = 0.03, dash } = opts
   const base = new THREE.Color(color)
   const baseColors = FACE_SHADE.map((s) => base.clone().multiplyScalar(s))
   const glass = opacity < 1 ? { transparent: true, opacity, depthWrite: false } : {}
@@ -59,8 +59,11 @@ export function addSolid(group: THREE.Group, center: V3, size: V3, color: string
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), mats)
   mesh.position.set(...center)
   group.add(mesh)
-  const strokeMat = new THREE.LineBasicMaterial({ color: stroke })
-  group.add(new THREE.LineSegments(lineGeometry(sketchBoxEdges(center, size, seed, 2, amp)), strokeMat))
+  const strokeMat = dash ? new THREE.LineDashedMaterial({ color: stroke, dashSize: dash, gapSize: dash * 0.8 }) : new THREE.LineBasicMaterial({ color: stroke })
+  // One pass when dashed: a second wobbly one would fill the gaps.
+  const outline = new THREE.LineSegments(lineGeometry(sketchBoxEdges(center, size, seed, dash ? 1 : 2, amp)), strokeMat)
+  if (dash) outline.computeLineDistances()
+  group.add(outline)
   const extra = new THREE.LineSegments(lineGeometry(sketchBoxEdges(center, size, seed + '!', 2, amp * 1.85)), strokeMat)
   extra.visible = false
   group.add(extra)

@@ -285,7 +285,7 @@ export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialO
                 )}
                 {result && (
                   <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
-                    <Network3D result={result} theme={theme} keyBlocks={keyBlocks} lossName={model?.idea.lossName} onOpenLoss={openLoss} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                    <Network3D result={result} theme={theme} keyBlocks={keyBlocks} loss={model?.idea.loss} onOpenLoss={openLoss} lossOpen={ideaOpen} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
                   </Suspense>
                 )}
               </TabsContent>

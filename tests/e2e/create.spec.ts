@@ -65,18 +65,23 @@ test('the panel shows parameters of one layer at a time, and can be hidden', asy
   await expect(page.getByTestId('left-panel')).toBeVisible()
 })
 
-test('the 3D network ends on its loss; its label and its block both explain it', async ({ page }) => {
+test('the loss compares the output with a target; its label and its link both explain it', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('preset-yolov1').click()
   await page.getByTestId('tab-3d').click()
   const label = page.getByTestId('label3d-loss')
   const details = page.getByTestId('key-idea-details')
   await expect(label).toContainText('boxes + confidence + classes')
+  await expect(page.getByTestId('label3d-target')).toContainText('the real boxes and classes')
   await expect(details).toBeHidden()
+  const back = page.getByTestId('loss-return')
+  await expect(back).toBeHidden()
+  await label.hover()
+  await expect(back).toBeVisible()
   await label.click()
   await expect(details).toBeVisible()
 
-  // Short network: the block is away from the edge, so right under its label.
+  // Short network: the link is away from the edge, so right under its label.
   await page.getByTestId('home-link').click()
   await page.getByTestId('preset-lenet5').click()
   await expect(label).toBeVisible()
