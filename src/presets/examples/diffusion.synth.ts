@@ -45,9 +45,15 @@ export function noisy(x0: Grid[], eps: Grid[], ab: number): Grid[] {
   return x0.map((g, c) => grid(g.w, g.h, (x, y) => a * at(g, x, y) + b * at(eps[c], x, y)))
 }
 
-/** Shows the first three latent channels as an RGB picture. */
-export function showRgb(latent: Grid[], gain = 0.3): Grid[] {
-  return latent.slice(0, 3).map((g) => grid(g.w, g.h, (x, y) => Math.max(0, Math.min(1, 0.5 + gain * at(g, x, y)))))
+/** Shows the first three latent channels as an RGB picture; `grey` blends toward grey so colour noise does not hide the shapes. */
+export function showRgb(latent: Grid[], gain = 0.3, grey = 0.85): Grid[] {
+  const rgb = latent.slice(0, 3)
+  return rgb.map((g) =>
+    grid(g.w, g.h, (x, y) => {
+      const mean = (at(rgb[0], x, y) + at(rgb[1], x, y) + at(rgb[2], x, y)) / 3
+      return Math.max(0, Math.min(1, 0.5 + gain * ((1 - grey) * at(g, x, y) + grey * mean)))
+    }),
+  )
 }
 
 /**
