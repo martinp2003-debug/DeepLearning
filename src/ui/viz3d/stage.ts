@@ -144,6 +144,7 @@ export class Stage {
   private width = 0
   private height = 0
   private hoverKey: string | null = null
+  private stickyKey: string | null = null
   private selectedKey: string | null = null
   private theme: ThemeName = 'light'
   private readonly ro: ResizeObserver
@@ -153,6 +154,8 @@ export class Stage {
   onSelect: (key: string) => void = () => {}
   onOpen: (key: string) => void = () => {}
   onHover: (key: string | null) => void = () => {}
+  /** A genuine click (not a drag or orbit) on empty space. */
+  onBackground: () => void = () => {}
   /** Called after the highlights changed, to restyle things that are not items (edges). */
   onHighlight: (selected: string | null, theme: ThemeName) => void = () => {}
 
@@ -247,8 +250,8 @@ export class Stage {
     const accent = new THREE.Color(t.accent)
     for (const it of this.items) {
       const selected = !!it.key && it.key === this.selectedKey
-      const hovered = !!it.key && it.key === this.hoverKey
-      const emphasized = selected || !!it.accent
+      const hovered = !!it.key && (it.key === this.hoverKey || it.key === this.stickyKey)
+      const emphasized = selected || !!it.accent || (!!it.key && it.key === this.stickyKey)
       for (const s of it.solids) {
         s.mats.forEach((m, i) => {
           m.color.copy(s.baseColors[i])
@@ -266,6 +269,14 @@ export class Stage {
       }
     }
     this.onHighlight(this.selectedKey, this.theme)
+  }
+
+  /** Keep a block highlighted like a hovered one after the pointer left it (the app remembers the last hovered block). */
+  setSticky(key: string | null): void {
+    if (key === this.stickyKey) return
+    this.stickyKey = key
+    this.applyHighlights()
+    this.requestRender()
   }
 
   setSelected(key: string | null): void {
@@ -493,6 +504,7 @@ export class Stage {
     this.down = null
     if (!d || e.button !== 0 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return
     if (d.key) this.onSelect(d.key)
+    else this.onBackground()
   }
 
   private onDbl = (e: MouseEvent): void => {

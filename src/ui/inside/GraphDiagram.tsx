@@ -52,11 +52,13 @@ interface Props {
   accentId?: string
   onSelect: (id: string) => void
   onHover: (id: string | null) => void
+  /** Click on the empty diagram background. */
+  onBackground?: () => void
   onOpen: (node: InternalNode) => void
   layout?: GraphLayout
 }
 
-export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, accentId, onSelect, onHover, onOpen, layout: given }: Props) {
+export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, accentId, onSelect, onHover, onBackground, onOpen, layout: given }: Props) {
   const layout = useMemo(() => given ?? layoutGraph(graph), [graph, given])
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
   // Skip counts everywhere; the hand-placed vision layouts also name their other edges ("crop + concat").
@@ -78,6 +80,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
       role="group"
       aria-label={`${graph.title}: flow diagram`}
       data-testid={`inside-graph-${graph.id}`}
+      onClick={onBackground}
       style={{ display: 'block', overflow: 'visible', marginInline: layout.compact ? 'auto' : undefined }}
     >
       <g fill="none" strokeLinecap="round" strokeLinejoin="round">
@@ -125,7 +128,10 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
             aria-pressed={sel}
             aria-label={`${n.label}, output ${shape}${src ? `, ${src}` : ''}${pt ? `, ${pt.replace('θ', 'parameters')}` : ''}${n.detail ? ', press Enter to open' : ''}`}
             className="cursor-pointer outline-none [&:focus-visible>.focus-ring]:opacity-100"
-            onClick={() => onSelect(n.id)}
+            onClick={(e) => {
+              e.stopPropagation()
+              onSelect(n.id)
+            }}
             onDoubleClick={() => n.detail && onOpen(n)}
             onKeyDown={(e) => onKey(e, n)}
             onMouseEnter={() => onHover(n.id)}

@@ -113,16 +113,28 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
   const graph = useMemo(() => diffusion ? diffusionGraph(fullGraph, conditioning) : fullGraph, [conditioning, diffusion, fullGraph])
   const unrolled = view === 'unrolled' ? internals.unrolled : undefined
 
-  const open = (n: InternalNode) => {
-    if (!n.detail) return
-    setPath((p) => [...p, n])
+  // `hovered` is sticky: the last block the pointer passed over stays in the details panel, so the
+  // user can move to the panel (scroll, "Open …") without clicking the block first.
+  // Only these reset it: clear(), open(), goTo(), layer picker, conditioning toggle, background click.
+  const clear = () => {
     setSelected(null)
     setHovered(null)
   }
+  const hover = (id: string | null) => {
+    if (id !== null) setHovered(id) // leaving a block (null) keeps the last one
+  }
+  const pick = (id: string) => {
+    setSelected(id)
+    setHovered(id)
+  }
+  const open = (n: InternalNode) => {
+    if (!n.detail) return
+    setPath((p) => [...p, n])
+    clear()
+  }
   const goTo = (depth: number) => {
     setPath((p) => p.slice(0, depth))
-    setSelected(null)
-    setHovered(null)
+    clear()
   }
 
   // Fit the diagram to the available space (never below 55 % or above 125 %).
@@ -147,6 +159,8 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
 
   const focusId = hovered ?? selected
   const focus = focusId ? graph.nodes.find((n) => n.id === focusId) ?? null : null
+  // The highlight follows the node shown in the panel.
+  const shownId = focus?.id ?? null
   const accentId = !unrolled && path.length === 0 && internals.graphs.length > 1 && graphIdx > 0 ? 'ih' : undefined
   const def = layer.type
   const kinds = [...new Map(graph.nodes.map((n) => [KIND_STYLE[n.kind].name, n.kind])).entries()]
@@ -184,8 +198,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                     className={`btn h-6 ${i === graphIdx ? 'border-primary bg-accent' : ''}`}
                     onClick={() => {
                       setGraphIdx(i)
-                      setSelected(null)
-                      setHovered(null)
+                      clear()
                     }}
                   >
                     Layer {i}
@@ -221,8 +234,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                 checked={conditioning}
                 onChange={(e) => {
                   setConditioning(e.target.checked)
-                  setHovered(null)
-                  setSelected(null)
+                  clear()
                 }}
               />
               Show conditioning
@@ -246,10 +258,12 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                   unrolled={unrolled}
                   theme={theme}
                   selectedId={selected}
+                  stickyId={shownId}
                   accentId={accentId}
                   selectedLayer={uLayer}
-                  onSelect={setSelected}
-                  onHover={setHovered}
+                  onSelect={pick}
+                  onHover={hover}
+                  onBackground={clear}
                   onOpen={open}
                   onSelectLayer={setULayer}
                   onUnsupported={() => setMode('2d')}
@@ -258,7 +272,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
             ) : unrolled ? (
               <UnrolledDiagram info={unrolled} scale={scale} selectedLayer={uLayer} onSelectLayer={setULayer} />
             ) : (
-              <GraphDiagram graph={graph} layout={size.layout} scale={scale} selectedId={selected} accentId={accentId} onSelect={setSelected} onHover={setHovered} onOpen={open} />
+              <GraphDiagram graph={graph} layout={size.layout} scale={scale} selectedId={selected} accentId={accentId} onSelect={pick} onHover={hover} onBackground={clear} onOpen={open} />
             )}
           </div>
         </div>
@@ -266,7 +280,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
           {unrolled && uLayer !== null ? (
             <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} />
           ) : !unrolled && focus ? (
-            <NodePanel node={focus} onOpen={open} />
+            <NodePanel node={focus} onOpen={open} onBack={clear} />
           ) : (
             <details key={unrolled ? 'unrolled' : graph.id} open>
               <summary className="cursor-pointer text-[13px] font-medium" data-testid="inside-diagram-details">Diagram details</summary>
@@ -361,11 +375,14 @@ function ParamTable({ params }: { params: InternalNode['params'] }) {
   )
 }
 
-function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalNode) => void }) {
+function NodePanel({ node, onOpen, onBack }: { node: InternalNode; onOpen: (n: InternalNode) => void; onBack: () => void }) {
   const split = nodeSplit(node)
   const total = split.trainable + split.frozen + split.buffers
   return (
     <div className="space-y-3" data-testid="inside-node-details">
+      <button type="button" className="text-[11.5px] text-muted-foreground underline decoration-dashed underline-offset-4 hover:text-primary" onClick={onBack} data-testid="inside-back-to-diagram">
+        ← Diagram details
+      </button>
       <div>
         <h3 className="font-hand text-[19px] leading-tight">
           <RichLabel label={node.label} />
