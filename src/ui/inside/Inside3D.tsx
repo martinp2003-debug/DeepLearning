@@ -16,10 +16,14 @@ interface Props {
   unrolled?: UnrolledRecurrent
   theme: ThemeName
   selectedId: string | null
+  /** Last hovered block: highlighted like the selection, but not selected. */
+  stickyId?: string | null
   accentId?: string
   selectedLayer: number | null
   onSelect: (id: string) => void
   onHover: (id: string | null) => void
+  /** Click on empty canvas (not a drag). */
+  onBackground: () => void
   onOpen: (node: InternalNode) => void
   onSelectLayer: (l: number) => void
   /** WebGL is not available: the caller falls back to the 2D diagram. */
@@ -139,7 +143,7 @@ function textLabel(text: string, theme: ThemeName): HTMLDivElement {
 }
 
 /** Focusable overlay label: the keyboard and screen-reader handle of a block. */
-function nodeLabel(n: Node3D, theme: ThemeName, testid: string, act: { select: () => void; open: () => void } | null, accent = false): HTMLDivElement {
+function nodeLabel(n: Node3D, theme: ThemeName, testid: string, act: { select: () => void; open: () => void; hover: () => void } | null, accent = false): HTMLDivElement {
   const el = document.createElement('div')
   el.dataset.testid = testid
   Object.assign(el.style, labelStyle(theme))
@@ -167,6 +171,7 @@ function nodeLabel(n: Node3D, theme: ThemeName, testid: string, act: { select: (
     el.style.pointerEvents = 'auto'
     el.style.cursor = 'pointer'
     el.addEventListener('focus', act.select)
+    el.addEventListener('mouseenter', act.hover)
     el.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return
       e.preventDefault()
@@ -184,7 +189,7 @@ interface Built {
   labelObstacles: [V3, V3][]
 }
 
-function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, keepLabelsClear: boolean, accentId: string | undefined, act: { select: (key: string) => void; open: (key: string) => void }): Built {
+function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, keepLabelsClear: boolean, accentId: string | undefined, act: { select: (key: string) => void; open: (key: string) => void; hover: (key: string) => void }): Built {
   const t = THEMES[theme]
   const group = new THREE.Group()
   const items: StageItem[] = []
@@ -203,7 +208,7 @@ function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, keepLabels
       return solid
     })
     const testid = unrolled ? `unrolled-${n.key ? 'cell-' : ''}${n.id}` : `inside-node-${n.id}`
-    const label = n.label === null ? null : nodeLabel(n, theme, testid, n.key ? { select: () => act.select(n.key), open: () => act.open(n.key) } : null, accent)
+    const label = n.label === null ? null : nodeLabel(n, theme, testid, n.key ? { select: () => act.select(n.key), open: () => act.open(n.key), hover: () => act.hover(n.key) } : null, accent)
     items.push({
       key: n.key, solids, label, accent,
       min: [n.x - n.w / 2, n.y - n.h / 2, n.z - n.d / 2],
@@ -238,7 +243,7 @@ function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, keepLabels
   return { group, items, edges, labelObstacles }
 }
 
-export default function Inside3D({ graph, unrolled, theme, selectedId, accentId, selectedLayer, onSelect, onHover, onOpen, onSelectLayer, onUnsupported }: Props) {
+export default function Inside3D({ graph, unrolled, theme, selectedId, stickyId = null, accentId, selectedLayer, onSelect, onHover, onBackground, onOpen, onSelectLayer, onUnsupported }: Props) {
   const hostRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Stage | null>(null)
   const shown = useRef<Layout3D | null>(null)
@@ -253,6 +258,7 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, accentId,
       if (n?.detail) onOpen(n)
     },
     hover: (key: string | null) => !unrolled && onHover(key),
+    background: () => !unrolled && onBackground(),
   }
   const actRef = useRef(act)
   useEffect(() => {
@@ -283,6 +289,7 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, accentId,
     stage.onSelect = (k) => actRef.current.select(k)
     stage.onOpen = (k) => actRef.current.open(k)
     stage.onHover = (k) => actRef.current.hover(k)
+    stage.onBackground = () => actRef.current.background()
     stageRef.current = stage
     shown.current = null
     return () => {
@@ -299,6 +306,7 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, accentId,
     const { group, items, edges, labelObstacles } = build(layout, theme, !!unrolled, overview, accentId, {
       select: (k) => actRef.current.select(k),
       open: (k) => actRef.current.open(k),
+      hover: (k) => actRef.current.hover(k),
     })
     stage.onHighlight = (sel) => {
       for (const { edge, mat } of edges) {
@@ -319,6 +327,10 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, accentId,
   useEffect(() => {
     stageRef.current?.setSelected(selectedKey)
   }, [selectedKey, layout])
+  const stickyKey = unrolled ? null : stickyId
+  useEffect(() => {
+    stageRef.current?.setSticky(stickyKey)
+  }, [stickyKey, layout, fontReady])
 
   const t = THEMES[theme]
   return (

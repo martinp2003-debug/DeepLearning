@@ -172,3 +172,54 @@ test('inside view falls back to 2D without WebGL', async ({ page }) => {
   await page.getByTestId('tab-table').click()
   await expect(page.getByTestId('inside-open-bilstm')).toBeVisible()
 })
+
+test('inside view: the last hovered block stays in the panel, "Open" works without clicking it', async ({ page }) => {
+  await loadPreset(page, 'transformer-encoder')
+  await page.getByTestId('inside-open-encoder').click()
+  const canvas = page.getByTestId('inside-canvas')
+  const details = page.getByTestId('inside-details')
+  await expect(page.getByTestId('inside-node-sa')).toBeVisible()
+  // The opening click may leave the pointer over a block: park it on an empty corner first.
+  const corner = (await canvas.boundingBox())!
+  await page.mouse.click(corner.x + 4, corner.y + corner.height - 4)
+  await expect(page.getByTestId('inside-diagram-details')).toBeVisible()
+
+  // Hover a composite block, then leave it for empty canvas: still displayed.
+  const label = await page.getByTestId('inside-node-sa').boundingBox()
+  await page.mouse.move(label!.x + label!.width / 2, label!.y + label!.height / 2)
+  await expect(page.getByTestId('inside-node-details')).toContainText('self-attention')
+  const box = (await canvas.boundingBox())!
+  await page.mouse.move(box.x + 4, box.y + box.height - 4, { steps: 5 })
+  await expect(page.getByTestId('inside-node-details')).toContainText('self-attention')
+
+  // Travel to the right panel and open the block without ever clicking it in 3D.
+  const open = page.getByTestId('inside-open-block')
+  await open.hover()
+  await expect(page.getByTestId('inside-node-details')).toContainText('self-attention')
+  await open.click()
+  await expect(page.getByTestId('inside-breadcrumb')).toContainText('Self-attention')
+  // Drilling in resets to the overview.
+  await expect(page.getByTestId('inside-diagram-details')).toBeVisible()
+
+  // "← Diagram details" returns to the overview.
+  await page.getByTestId('inside-back').click()
+  const l2 = await page.getByTestId('inside-node-ffn').boundingBox()
+  await page.mouse.move(l2!.x + l2!.width / 2, l2!.y + l2!.height / 2)
+  await expect(page.getByTestId('inside-node-details')).toBeVisible()
+  await page.mouse.move(box.x + 4, box.y + box.height - 4, { steps: 5 })
+  await page.getByTestId('inside-back-to-diagram').click()
+  await expect(page.getByTestId('inside-diagram-details')).toBeVisible()
+  await expect(page.getByTestId('inside-node-details')).toHaveCount(0)
+
+  // A click (not a drag) on empty canvas also returns to the overview; a drag does not.
+  await page.mouse.move(l2!.x + l2!.width / 2, l2!.y + l2!.height / 2)
+  await expect(page.getByTestId('inside-node-details')).toBeVisible()
+  await page.mouse.move(box.x + 4, box.y + box.height - 4)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 40, box.y + box.height - 30, { steps: 5 })
+  await page.mouse.up()
+  await expect(page.getByTestId('inside-node-details')).toBeVisible()
+  await page.mouse.click(box.x + 4, box.y + box.height - 4)
+  await expect(page.getByTestId('inside-diagram-details')).toBeVisible()
+  await expect(details.getByTestId('inside-node-details')).toHaveCount(0)
+})
