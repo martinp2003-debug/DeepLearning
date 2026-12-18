@@ -6,15 +6,24 @@ export function fmtCount(value: number): string {
 }
 
 /**
- * Exact decimal megabytes (1 MB = 10^6 bytes), up to 6 decimals with trailing zeros stripped.
- * For integer byte counts this is exact: 6 706 408 B -> "6.706408 MB".
+ * Decimal megabytes (1 MB = 10^6 bytes), rounded for display: 2 decimals, or 3 below 1 MB.
+ * Use `formatMBExact` for the tooltip so no precision is lost.
  */
 export function formatMB(bytes: number): string {
   if (!Number.isFinite(bytes)) return String(bytes)
   if (bytes === 0) return '0 MB'
   const mb = toMB(bytes)
-  const str = mb.toFixed(6).replace(/\.?0+$/, '')
+  const abs = Math.abs(mb)
+  if (abs < 0.0005) return '< 0.001 MB'
+  const str = mb.toFixed(abs < 1 ? 3 : 2).replace(/\.?0+$/, '')
   return `${str} MB`
+}
+
+/** Exact decimal MB (up to 6 decimals) plus the raw byte count, for `title` tooltips. */
+export function formatMBExact(bytes: number): string {
+  if (!Number.isFinite(bytes)) return String(bytes)
+  const str = toMB(bytes).toFixed(6).replace(/\.?0+$/, '')
+  return `${str || '0'} MB (${fmtCount(bytes)} bytes)`
 }
 
 /**
@@ -69,6 +78,12 @@ const SYMBOLS: [RegExp, string][] = [
   [/\\times/g, '×'],
   [/\\cdot/g, '·'],
   [/\\pm/g, '±'],
+  [/\\mathbb\{1\}|\\mathbb1|\\mathbb\s*1/g, '𝟙'],
+  [/\\approx/g, '≈'],
+  [/\\cdots|\\dots|\\ldots/g, '…'],
+  [/\\lVert|\\rVert|\\\|/g, '‖'],
+  [/\\in\b/g, '∈'],
+  [/\\Rightarrow|\\implies/g, '⇒'],
   [/\\leq?/g, '≤'],
   [/\\geq?/g, '≥'],
   [/\\neq/g, '≠'],
@@ -96,10 +111,48 @@ const SYMBOLS: [RegExp, string][] = [
  */
 export function texToPlain(tex: string): string {
   let s = replaceFracs(tex)
-  s = s.replace(/\\(?:text|mathrm|operatorname|mathbf)\{([^{}]*)\}/g, '$1')
+  s = s.replace(/\\(?:text|mathrm|operatorname|mathbf|mathcal|mathit|boldsymbol)\{([^{}]*)\}/g, '$1')
   s = s.replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
   for (const [re, rep] of SYMBOLS) s = s.replace(re, rep)
   s = s.replace(/\^\{2\}|\^2\b/g, '²')
+  const script = (op: string) => (_: string, c: string) => (/^[\p{L}\p{N}]+$/u.test(c) ? `${op}${c}` : `${op}(${c.trim()})`)
+  s = s.replace(/_\{([^{}]*)\}/g, script('_')).replace(/\^\{([^{}]*)\}/g, script('^'))
   s = s.replace(/[{}]/g, '')
   return s.replace(/\s+/g, ' ').trim()
+}
+
+const RELATION_END = /(?:→|=|≥|≤|⇒|≈|≠|∈)$/
+const RELATION_START = /^(?:→|=|≥|≤|⇒|≈|≠|∈)/
+
+/**
+ * Join formula / substitution / result with " = ", except where a part already ends
+ * (or the next one starts) with a relation, so we never print "→ (16, 10) = (16, 10)".
+ */
+export function joinSteps(parts: string[]): string {
+  let out = ''
+  for (const p of parts) {
+    if (!out) out = p
+    else if (RELATION_END.test(out) || RELATION_START.test(p)) out += ` ${p}`
+    else out += ` = ${p}`
+  }
+  return out
+}
+
+export interface NonTrainableSplit {
+  /** Running statistics etc. (`kind === 'buffer'`). */
+  buffers: number
+  /** Frozen weights/biases (`!trainable && kind !== 'buffer'`), e.g. ControlNet's locked U-Net. */
+  frozen: number
+}
+
+/** Split non-trainable parameter groups into buffers vs frozen weights. */
+export function splitNonTrainable(groups: { kind: string; trainable: boolean; count: number }[]): NonTrainableSplit {
+  let buffers = 0
+  let frozen = 0
+  for (const g of groups) {
+    if (g.trainable) continue
+    if (g.kind === 'buffer') buffers += g.count
+    else frozen += g.count
+  }
+  return { buffers, frozen }
 }

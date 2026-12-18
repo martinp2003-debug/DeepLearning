@@ -12,7 +12,7 @@ import {
   type Optimizer,
   type RunResult,
 } from '@/engine'
-import { fmtCount, formatMB, formatMiB } from '../format'
+import { fmtCount, formatMB, formatMBExact, formatMiB, splitNonTrainable } from '../format'
 
 const OPTIMIZERS: Record<Optimizer, string> = {
   sgd: 'SGD',
@@ -45,6 +45,7 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
 
   const failure = result?.errors[0]
   const partial = failure ? ' (partial)' : ''
+  const nonTrainable = splitNonTrainable(result?.layers.flatMap((l) => l.params) ?? [])
   const inference = result ? estimateMemory(result, { dtype }) : null
 
   const mixedPrecision = MIXED.find((d) => trainingPrecision === `mixed-${d}`)
@@ -102,20 +103,33 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
           {result && result.totalNonTrainable > 0 && (
             <div className="font-mono text-[10.5px] tabular-nums text-muted-foreground" data-testid="summary-non-trainable">
               + {fmtCount(result.totalNonTrainable)} non-trainable
+              {nonTrainable.frozen > 0 && nonTrainable.buffers > 0
+                ? ` (${fmtCount(nonTrainable.frozen)} frozen + ${fmtCount(nonTrainable.buffers)} buffers)`
+                : nonTrainable.buffers > 0
+                  ? ' (buffers)'
+                  : ' (frozen)'}
             </div>
           )}
         </div>
 
         <div className="min-w-0">
           <div className="text-[10.5px] text-muted-foreground">Weights</div>
-          <div className="font-mono text-[12.5px] font-medium tabular-nums" data-testid="summary-weights-memory">
+          <div
+            className="font-mono text-[12.5px] font-medium tabular-nums"
+            data-testid="summary-weights-memory"
+            title={inference ? formatMBExact(inference.weights) : undefined}
+          >
             {inference ? `${formatMB(inference.weights)} ${DTYPE_LABEL[dtype]}` : '—'}
           </div>
         </div>
 
         <div className="min-w-0">
           <div className="text-[10.5px] text-muted-foreground">Activations</div>
-          <div className="font-mono text-[12.5px] font-medium tabular-nums" data-testid="summary-activations-memory">
+          <div
+            className="font-mono text-[12.5px] font-medium tabular-nums"
+            data-testid="summary-activations-memory"
+            title={inference ? formatMBExact(inference.inferenceActivations) : undefined}
+          >
             {inference ? formatMB(inference.inferenceActivations) : '—'}
           </div>
         </div>
@@ -154,19 +168,19 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
         >
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-muted-foreground">Weights &amp; buffers</span>
-            <span className="font-mono tabular-nums" data-testid="memory-weights-mib">
+            <span className="font-mono tabular-nums" data-testid="memory-weights-mib" title={formatMBExact(inference.weights)}>
               {formatMB(inference.weights)} · {formatMiB(inference.weights)}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
             <span className="text-muted-foreground">Activations (incl. input)</span>
-            <span className="font-mono tabular-nums" data-testid="memory-activations-mib">
+            <span className="font-mono tabular-nums" data-testid="memory-activations-mib" title={formatMBExact(inference.inferenceActivations)}>
               {formatMB(inference.inferenceActivations)} · {formatMiB(inference.inferenceActivations)}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2 border-t border-border/70 pt-1 font-medium">
             <span>Inference total</span>
-            <span className="font-mono tabular-nums" data-testid="memory-inference-total">
+            <span className="font-mono tabular-nums" data-testid="memory-inference-total" title={formatMBExact(inference.inferenceTotal)}>
               {formatMB(inference.inferenceTotal)} · {formatMiB(inference.inferenceTotal)}
             </span>
           </div>
@@ -174,7 +188,8 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
             <span>Weights / Biases</span>
             <span className="font-mono tabular-nums">
               {fmtCount(result.totalWeights)} w + {fmtCount(result.totalBiases)} b
-              {result.totalNonTrainable > 0 ? ` + ${fmtCount(result.totalNonTrainable)} buf` : ''}
+              {nonTrainable.frozen > 0 ? ` + ${fmtCount(nonTrainable.frozen)} frozen` : ''}
+              {nonTrainable.buffers > 0 ? ` + ${fmtCount(nonTrainable.buffers)} buf` : ''}
             </span>
           </div>
         </div>
@@ -259,7 +274,7 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
             <div className="flex items-baseline justify-between gap-2 border-t border-border/70 pt-1 font-medium">
               <span>Training total</span>
               <span className="font-mono tabular-nums" data-testid="training-total">
-                {formatMB(training.trainingTotal)} · {formatMiB(training.trainingTotal)}
+                <span title={formatMBExact(training.trainingTotal)}>{formatMB(training.trainingTotal)}</span> · {formatMiB(training.trainingTotal)}
               </span>
             </div>
           </div>
@@ -292,7 +307,7 @@ function TrainingRow({
         <div className="font-mono text-[10px] text-muted-foreground">{formula}</div>
       </div>
       <div className="shrink-0 text-right font-mono tabular-nums" data-testid={testid}>
-        <div>{formatMB(bytes)}</div>
+        <div title={formatMBExact(bytes)}>{formatMB(bytes)}</div>
         <div className="text-[10px] text-muted-foreground">{formatMiB(bytes)}</div>
       </div>
     </div>

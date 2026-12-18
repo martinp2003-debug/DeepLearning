@@ -20,9 +20,15 @@ import {
   type LayerResult,
   type ParamValue,
 } from '@/engine'
-import { CATEGORIES, CATEGORY_ORDER, categoryKey, categoryOf } from '@/ui/categories'
+import {
+  EXT_CATEGORIES as CATEGORIES,
+  EXT_CATEGORY_ORDER as CATEGORY_ORDER,
+  extCategoryKey as categoryKey,
+  extCategoryOf as categoryOf,
+  orderByCategory,
+} from '../categories'
 import { helpFor } from '@/ui/glossary'
-import { fmtCount, formatMB, formatMiB, texToPlain } from '../format'
+import { fmtCount, formatMB, formatMBExact, formatMiB, joinSteps, splitNonTrainable, texToPlain } from '../format'
 import type { DraftLayer, ExtensionAction } from '../state'
 
 type VisibleFn = (params: Record<string, ParamValue>, ctx: { framework: Framework }) => boolean
@@ -41,6 +47,9 @@ function breakable(name: string) {
   ))
 }
 
+/** List-valued params get two grid columns so `16, 32, 96, 256` never truncates. */
+const WIDE_KEYS = new Set(['block_out_channels', 'attention_levels', 'hint_channels', 'shape'])
+
 interface FieldProps {
   layerId: string
   layerType: string
@@ -55,6 +64,7 @@ const ParamField = memo(function ParamField({ layerId, layerType, def, value, er
   const id = `param-${layerId}-${def.key}`
   const set = (v: string | boolean) => dispatch({ type: 'setParam', id: layerId, key: def.key, value: v })
   const help = helpFor(layerType, def)
+  const wide = WIDE_KEYS.has(def.key) || (def.kind === 'ints' && typeof value === 'string' && value.length > 9)
 
   let control
   if (def.kind === 'bool') {
@@ -106,7 +116,7 @@ const ParamField = memo(function ParamField({ layerId, layerType, def, value, er
   }
 
   return (
-    <div className="flex min-w-0 flex-col">
+    <div className={`flex min-w-0 flex-col ${wide ? 'col-span-2' : ''} ${def.kind === 'bool' ? 'justify-end' : ''}`}>
       <label
         htmlFor={id}
         title={help}
@@ -129,7 +139,7 @@ function groupDefs(defs: LayerDef[]): [string, LayerDef[]][] {
 }
 
 const TypeOptions = memo(function TypeOptions() {
-  const groups = useMemo(() => groupDefs(listLayerDefs()), [])
+  const groups = useMemo(() => groupDefs(orderByCategory(listLayerDefs())), [])
   return (
     <>
       {groups.map(([cat, defs]) => (
@@ -196,6 +206,8 @@ const LayerCard = memo(function LayerCard({
   const fieldErrors = Object.values(errors ?? {})
   const rowFailed = fieldErrors.length > 0 || Boolean(res?.error && !stale)
   const actBytes = res ? bytesFor(res.activationElements, dtype) : 0
+  const split = splitNonTrainable(res?.params ?? [])
+  const warnings = res && !stale ? res.warnings : []
 
   return (
     <div
@@ -263,7 +275,7 @@ const LayerCard = memo(function LayerCard({
       </div>
 
       {!collapsed && visibleDefs.length > 0 && (
-        <div className="mt-2 grid grid-cols-3 items-end gap-x-1.5 gap-y-1.5">
+        <div className="mt-2 grid grid-flow-dense grid-cols-3 items-end gap-x-2 gap-y-2">
           {visibleDefs.map((p) => (
             <ParamField
               key={p.key}
@@ -306,12 +318,12 @@ const LayerCard = memo(function LayerCard({
               <div className="flex items-baseline gap-2 text-muted-foreground">
                 <span
                   data-testid={`layer-params-${layer.id}`}
-                  title={`${fmtCount(res.weights)} weights + ${fmtCount(res.biases)} biases`}
+                  title={`${fmtCount(res.weights)} weights + ${fmtCount(res.biases)} biases (trainable)`}
                 >
-                  {fmtCount(res.trainable)} p
+                  {fmtCount(res.trainable)} params
                 </span>
                 <span data-testid={`layer-cum-${layer.id}`} title="Cumulative trainable parameters">
-                  Σ {fmtCount(res.cumulative)}
+                  cum. {fmtCount(res.cumulative)}
                 </span>
                 <button
                   type="button"
@@ -325,6 +337,21 @@ const LayerCard = memo(function LayerCard({
                 </button>
               </div>
             </div>
+
+            {warnings.length > 0 && (
+              <ul
+                data-testid={`layer-warnings-${layer.id}`}
+                role="alert"
+                className="mt-1.5 space-y-0.5 rounded-[5px_6px_5px_7px] border border-amber-500/70 bg-amber-300/20 px-2 py-1 font-sans text-[11px] leading-snug text-amber-900 dark:text-amber-200"
+              >
+                {warnings.map((w) => (
+                  <li key={w} className="flex gap-1">
+                    <span aria-hidden>⚠</span>
+                    <span>{w}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
 
             {detailsOpen && (
               <div
@@ -342,14 +369,15 @@ const LayerCard = memo(function LayerCard({
                   <span className="text-muted-foreground">Params</span>
                   <span>
                     {fmtCount(res.weights)} w + {fmtCount(res.biases)} b
-                    {res.nonTrainable > 0 ? ` · ${fmtCount(res.nonTrainable)} non-trainable` : ''}
+                    {split.frozen > 0 ? ` + ${fmtCount(split.frozen)} frozen` : ''}
+                    {split.buffers > 0 ? ` + ${fmtCount(split.buffers)} buffer` : ''}
                   </span>
                 </div>
 
                 <div className="flex items-baseline justify-between gap-2 font-mono text-[10.5px] tabular-nums">
                   <span className="text-muted-foreground">Activations ({DTYPE_LABEL[dtype]})</span>
                   <span>
-                    {fmtCount(res.activationElements)} ({formatMB(actBytes)} · {formatMiB(actBytes)})
+                    {fmtCount(res.activationElements)} (<span title={formatMBExact(actBytes)}>{formatMB(actBytes)}</span> · {formatMiB(actBytes)})
                   </span>
                 </div>
 
@@ -364,7 +392,7 @@ const LayerCard = memo(function LayerCard({
                           <span className="truncate">
                             {g.name}{' '}
                             <span className="text-muted-foreground">
-                              ({g.shape.join('×')}){!g.trainable ? ' · buffer' : ''}
+                              ({g.shape.join('×')}){g.trainable ? '' : g.kind === 'buffer' ? ' · buffer' : ' · frozen'}
                             </span>
                           </span>
                           <span className="shrink-0">{fmtCount(g.count)}</span>
@@ -386,10 +414,11 @@ const LayerCard = memo(function LayerCard({
                           const parts = [st.formula, st.substitution, st.result]
                             .filter((x): x is string => Boolean(x))
                             .map(texToPlain)
+                          const label = texToPlain(st.label ?? '')
                           return (
                             <div key={si} className="text-[10.5px] leading-snug">
-                              <span className="text-muted-foreground">{st.label}: </span>
-                              <span className="font-mono break-words">{parts.join(' = ')}</span>
+                              {label && <span className="text-muted-foreground">{label}: </span>}
+                              <span className="font-mono break-words">{joinSteps(parts)}</span>
                             </div>
                           )
                         })}
