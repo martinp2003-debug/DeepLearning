@@ -1,8 +1,97 @@
 import { describe, expect, it } from 'vitest'
 import { parsePyTorch } from './pytorch'
 import { runArchitecture } from '../index'
+import LENET from '../../../tests/fixtures/lenet.py?raw'
 
 const types = (code: string) => parsePyTorch(code).layers.map((l) => l.type)
+
+describe('parsePyTorch: forward chains', () => {
+  it('imports all LeNet calls in execution order and calculates 61,706 parameters', () => {
+    const r = parsePyTorch(LENET)
+    expect(r.unsupported).toEqual([])
+    expect(r.layers.map((l) => l.type)).toEqual([
+      'Conv2d', 'ReLU', 'MaxPool2d', 'Conv2d', 'ReLU', 'MaxPool2d', 'Reshape',
+      'Linear', 'ReLU', 'Linear', 'ReLU', 'Linear',
+    ])
+    expect(r.layers.filter((l) => l.type === 'MaxPool2d').map((l) => l.id)).toEqual(['pool', 'pool_2'])
+    const run = runArchitecture({ version: 1, framework: 'pytorch', input: r.inputHint!, layers: r.layers })
+    expect(run.output).toEqual([1, 10])
+    expect(run.totalTrainable).toBe(61706)
+  })
+
+  it('resolves constants, constructor defaults and arithmetic in both scopes', () => {
+    const r = parsePyTorch(`N_CLASSES = 10
+WIDTH = 2 ** 3 ** 2
+class Net(nn.Module):
+    def __init__(self, num_classes=N_CLASSES, hidden: int=128):
+        self.b = nn.Linear(hidden * 2, num_classes)
+        self.a = nn.Linear(WIDTH, hidden * 2)
+
+    def forward(self, x):
+        return self.b(self.a(x))`)
+    expect(r.unsupported).toEqual([])
+    expect(r.layers.map((l) => l.params.out_features)).toEqual([256, 10])
+    expect(r.warnings.join(' ')).toContain('in_features declared = 512')
+    const dynamic = parsePyTorch(`class Net(nn.Module):
+    def __init__(self, hidden=choose_width()):
+        self.a = nn.Linear(8, hidden * 2)`)
+    expect(dynamic.unsupported[0].reason).toContain('needs a static literal or arithmetic default')
+  })
+
+  it.each([
+    ['        x = self.a(x) + x', /single tensor chain/],
+    ['        x = torch.cat((x, x), dim=1)', /torch.cat merges tensors/],
+    ['        for layer in self.layers:\n            x = layer(x)', /Loop/],
+    ['        if x:\n            x = self.a(x)', /Conditional/],
+    ['        x = F.relu(__import__("os").system("echo suspicious"))', /dangerous/],
+  ])('falls back on line 6 for %s', (body, reason) => {
+    const r = parsePyTorch(`class Net(nn.Module):
+    def __init__(self):
+        self.a = nn.Linear(8, 8)
+        self.b = nn.Linear(8, 8)
+    def forward(self, x):
+${body}
+        return self.b(x)`)
+    expect(r.layers.map((l) => l.id)).toEqual(['a', 'b'])
+    expect(r.warnings.join(' ')).toContain('Layers are listed in __init__ order')
+    expect(r.unsupported).toEqual(expect.arrayContaining([expect.objectContaining({ line: 6, reason: expect.stringMatching(reason) })]))
+  })
+
+  it('reports a forward signature with multiple inputs', () => {
+    const r = parsePyTorch(`class Net(nn.Module):
+    def __init__(self):
+        self.a = nn.ReLU()
+    def forward(self, x, y):
+        return self.a(x)`)
+    expect(r.unsupported[0]).toMatchObject({ line: 4, reason: expect.stringContaining('one tensor input') })
+  })
+
+  it('reads a single-line return', () => {
+    expect(types(`class Net(nn.Module):
+    def forward(self, x): return F.relu(x)`)).toEqual(['ReLU'])
+  })
+
+  it('maps functional pooling, activations, dropout and batch-preserving shape operations', () => {
+    const r = parsePyTorch(`class Net(nn.Module):
+    def forward(self, x):
+        x = F.max_pool2d(x, 2)
+        x = F.avg_pool2d(x, 2)
+        x = F.adaptive_avg_pool2d(x, 2)
+        x = x.mean(dim=(-2, -1), keepdim=True)
+        x = x.reshape(x.shape[0], -1)
+        x = F.dropout(F.silu(F.gelu(x)), p=0.25)
+        x = torch.flatten(F.sigmoid(F.tanh(x)), 1)
+        x = x.flatten(1)
+        return F.softmax(x, dim=-1)`)
+    expect(r.unsupported).toEqual([])
+    expect(r.layers.map((l) => l.type)).toEqual([
+      'MaxPool2d', 'AvgPool2d', 'AdaptiveAvgPool2d', 'AdaptiveAvgPool2d', 'Reshape',
+      'GELU', 'SiLU', 'Dropout', 'Tanh', 'Sigmoid', 'Flatten', 'Flatten', 'Softmax',
+    ])
+    expect(r.layers[7].params).toEqual({ p: 0.25 })
+    expect(r.layers.at(-1)?.params).toEqual({ dim: -1 })
+  })
+})
 
 const REFERENCE = `
 import torch.nn as nn
@@ -191,30 +280,6 @@ enc = nn.Sequential(nn.TransformerEncoder(layer, num_layers=3))
     expect(c.unsupported[0].reason).toMatch(/custom_encoder/)
   })
 
-  it('imports a class-based model in __init__ assignment order and notes that forward is ignored', () => {
-    const code = `
-import torch.nn.functional as F
-class Net(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.hidden = 64
-        self.conv1 = nn.Conv2d(1, 6, 5)
-        self.pool = nn.MaxPool2d(2)
-        self.fc = nn.Linear(864, 10)
-
-    def forward(self, x):
-        x = self.pool(F.relu(self.conv1(x)))
-        x = x.view(x.size(0), -1)
-        return self.fc(x)
-`
-    const r = parsePyTorch(code)
-    expect(r.layers.map((l) => [l.id, l.type])).toEqual([['conv1', 'Conv2d'], ['pool', 'MaxPool2d'], ['fc', 'Linear']])
-    expect(r.warnings.some((w) => /forward\(\) is not analysed/.test(w))).toBe(true)
-    // functional calls in forward are reported with a line number
-    expect(r.unsupported.some((u) => /F\.relu/.test(u.reason) && u.line === 12)).toBe(true)
-    expect(r.unsupported.some((u) => /view/.test(u.reason))).toBe(true)
-  })
-
   it('nested nn.Sequential in a class is flattened', () => {
     const code = `
 class Net(nn.Module):
@@ -245,8 +310,8 @@ class Net(nn.Module):
     expect(r.unsupported[0].reason).toMatch(/Custom module/)
   })
 
-  it('reports variables as arguments', () => {
-    const r = parsePyTorch('k = 3\nm = nn.Sequential(nn.Conv2d(3, 8, k), nn.Linear(4, hidden))')
+  it('reports unresolved variables as arguments', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.Conv2d(3, 8, k), nn.Linear(4, hidden))')
     expect(r.layers).toHaveLength(0)
     expect(r.unsupported).toHaveLength(2)
     expect(r.unsupported[0].reason).toMatch(/variable "k"/)

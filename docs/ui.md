@@ -62,7 +62,9 @@
   Framework comparison, parameter tensors and model-specific sections open on request.
 - **Warnings** (`warnings.ts`): advisory notes open from the expanded row. A Linear layer on a sequence is
   routine. A Linear layer on a feature map gets a note.
-- **Import:** the PyTorch dialog asks for the input shape. The skipped-line count next to the layers opens the list and can be dismissed.
+- **Import:** the PyTorch dialog asks for the input shape. Straight-line `forward()` calls determine
+  layer order. If the chain is unsupported, the preview reports the offending lines and gives the
+  constructor-order fallback in its notes. The skipped-line count next to the layers opens the list and can be dismissed.
 
 ## 3D view (`src/ui/viz3d/`, lazy-loaded)
 

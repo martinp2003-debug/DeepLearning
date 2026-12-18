@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 /** Conv-only draft so the tests do not depend on other layer types being registered. */
@@ -188,6 +189,21 @@ test('PyTorch import: lists unsupported lines, applies, calculates', async ({ pa
   await expect(page.getByTestId('input-dim-3')).toHaveValue('128')
   await expect(page.getByTestId('summary-total-params')).toHaveText('1 676 602')
   await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
+})
+
+test('PyTorch import follows LeNet forward and calculates both uses of its pool', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-pytorch-item').click()
+  await page.getByTestId('import-pytorch-text').fill(readFileSync('tests/fixtures/lenet.py', 'utf8'))
+  await page.getByTestId('import-pytorch-analyze').click()
+  await expect(page.getByTestId('import-pytorch-report')).toContainText('12 layers recognized')
+  await expect(page.getByTestId('import-pytorch-unsupported')).toHaveCount(0)
+  await page.getByTestId('import-pytorch-apply').click()
+  await expect(page.getByTestId('layer-row-pool')).toBeVisible()
+  await expect(page.getByTestId('layer-row-pool_2')).toBeVisible()
+  await expect(page.getByTestId('summary-total-params')).toHaveText('61 706')
+  await expect(page.getByTestId('summary-output-shape')).toHaveText('(1, 10)')
 })
 
 test('JSON import: invalid JSON shows an error, a valid export round-trips', async ({ page }) => {

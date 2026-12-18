@@ -62,8 +62,6 @@ step, extra clicks. *Polish*: small roughness.
 
 | Journey | What remains | Why |
 |---|---|---|
-| 5 | `forward()` is not followed: a `pool` called twice, `F.relu` or `torch.flatten` are missing from the imported network. They are listed as skipped lines, except the second use of a module. | Needs a data-flow reader in `src/engine/io/pytorch.ts`: a feature, not a UI fix. Most course code is written this way, so it is the best next step. |
-| 5 | `nn.Linear(512, num_classes)` is skipped even when `num_classes=10` is a default argument. | Same parser work. |
 | 5 | When the code says `nn.Linear(28800, …)` but the computed size differs, only a collapsed note mentions the declared size. | Needs the declared sizes in the import result. Would catch most missing Flatten or pooling layers. |
 | 8 | Below about 1270 px the table scrolls sideways (Cumulative, Activations). | Dropping columns would hide figures that exercises ask for. |
 | 8 | No phone layout. | Outside the stated range (1024 px and up). |

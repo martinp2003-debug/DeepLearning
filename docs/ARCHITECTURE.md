@@ -33,7 +33,7 @@ src/
       *.test.ts           Vitest, colocated
     io/
       json.ts             import/export Architecture as JSON
-      pytorch.ts          static parser of simple PyTorch code (never evaluates)
+      pytorch.ts          static reader for PyTorch constructors and single-tensor forward chains
     index.ts              PUBLIC API — the UI imports only from '@/engine'
   presets/                built-in architectures (Architecture objects)
   components/ui/          shadcn components (generated, edit sparingly)
@@ -139,6 +139,14 @@ layers: it gets boxes with a key and a label, and reports the hovered, selected 
 It draws a frame only when something changed, and frees all GPU memory on close.
 
 ## Validation against PyTorch
+
+The PyTorch importer tokenizes paste text and never executes Python. It reads `nn.Sequential`
+and module assignments, resolves simple literals and arithmetic in module constants and constructor
+defaults, and follows a single tensor through nested calls, repeated layer uses, functional
+activations and pooling, batch-preserving flatten and reshape, and spatial mean on 2D feature maps.
+Branches, loops, residual expressions, concatenation and extra inputs trigger constructor order
+with line-numbered diagnostics. Every use is a separate layer row. The serial engine counts tied
+weights separately for repeated parameterized modules.
 
 `scripts/torch_ref.py` builds 121 cases (single layers, edge cases such as `ceil_mode` with
 padding, dilation, groups, `proj_size`, bidirectional RNNs, Transformer stacks, and full models).
