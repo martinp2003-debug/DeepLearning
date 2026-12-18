@@ -43,7 +43,7 @@ export function stridedMaps(prev: Grid[], count: number, seed: number): Grid[] {
 /** Maps of a decoder stage: the picture seen at size `s`, re-weighted per channel (+ a little noise). Sharper as `s` grows. */
 export function decoderMaps(target: Grid, size: number, count: number, seed: number, noise = 0.08): Grid[] {
   const r = rng(seed)
-  const base = resize(blur(target, size <= 7 ? 2 : 1), size, size)
+  const base = resize(blurEdge(target, size <= 7 ? 2 : 1), size, size)
   return Array.from({ length: count }, () => {
     const a = r() < 0.5 ? 1 : -0.4
     const b = gauss(r) * 0.3
@@ -79,4 +79,29 @@ export function quantize(rgb: Grid[], levels = 8): { snapped: Grid[]; codes: Gri
     return q(r.data[i]) * levels * levels + q(g.data[i]) * levels + q(b.data[i])
   })
   return { snapped, codes }
+}
+
+/** Edge-safe blur (clamped borders): a plain zero-padded blur darkens the rim of a photo. */
+export function blurEdge(g: Grid, times = 1): Grid {
+  let o = g
+  const w = [0.25, 0.5, 0.25]
+  for (let t = 0; t < times; t++) {
+    const src = o
+    const px = (x: number, y: number) => src.data[Math.min(src.h - 1, Math.max(0, y)) * src.w + Math.min(src.w - 1, Math.max(0, x))]
+    const h = grid(src.w, src.h, (x, y) => w[0] * px(x - 1, y) + w[1] * px(x, y) + w[2] * px(x + 1, y))
+    o = grid(src.w, src.h, (x, y) => {
+      const q = (yy: number) => h.data[Math.min(h.h - 1, Math.max(0, yy)) * h.w + x]
+      return w[0] * q(y - 1) + w[1] * q(y) + w[2] * q(y + 1)
+    })
+  }
+  return o
+}
+
+/** Average of each `f × f` block (an honest downsample). */
+export function boxDown(g: Grid, f: number): Grid {
+  return grid(Math.floor(g.w / f), Math.floor(g.h / f), (x, y) => {
+    let s = 0
+    for (let j = 0; j < f; j++) for (let i = 0; i < f; i++) s += g.data[(y * f + j) * g.w + x * f + i]
+    return s / (f * f)
+  })
 }

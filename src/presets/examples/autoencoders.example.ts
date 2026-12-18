@@ -1,6 +1,6 @@
-import type { Grid, WorkedExample } from './types'
+import type { WorkedExample } from './types'
 import { catImage, conv, digitImage, flatten, gauss, kernels, mapsVisual, mix, relu, resize, rng } from './synth'
-import { blur, clamp01, decoderMaps, firstMaps, lazy, latentCode, quantize, reconstruct, stridedMaps, toLogits } from './autoencoders.synth'
+import { blurEdge, boxDown, clamp01, decoderMaps, firstMaps, lazy, latentCode, quantize, reconstruct, stridedMaps, toLogits } from './autoencoders.synth'
 
 // ---- Auto-encoder: a handwritten 4 is squeezed into 32 numbers, then redrawn ----
 const ae = lazy(() => {
@@ -107,10 +107,10 @@ const vq = lazy(() => {
   ].map((g, i) => relu(i >= 4 && i < 6 ? resize(g, 32, 32) : g))
   const c2 = stridedMaps(c1, 8, 13)
   const toCodes = stridedMaps(c1, 8, 14).map((m) => resize(m, 16, 16))
-  const small = img.map((g) => resize(blur(g), 16, 16))
+  const small = img.map((g) => boxDown(g, 4))
   const { snapped, codes } = quantize(small)
-  const up = snapped.map((g) => blur(resize(g, 64, 64), 2))
-  const recon = img.map((g, c) => clamp01(mix([up[c], g, blur(g, 2)], [0.6, 0.15, 0.25])))
+  const up = snapped.map((g) => blurEdge(resize(g, 64, 64), 3))
+  const recon = img.map((g, c) => clamp01(mix([up[c], g, blurEdge(g, 2)], [0.6, 0.15, 0.25])))
   const lowRes = (n: number, seed: number) => decoderMaps(mix(snapped, [0.3, 0.6, 0.1]), n, 8, seed, 0.05)
   return { img, c1, c2, toCodes, snapped, codes, d1: lowRes(16, 41), d2: lowRes(32, 42), recon }
 })
