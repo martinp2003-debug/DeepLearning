@@ -12,6 +12,7 @@
  * its bias=False removes the bias of the LayerNorms too. Default config: 44 140 544 params.
  */
 import { group, n, rankMismatch, sequenceHint, shapeTex } from '../tex'
+import { lookup } from '../internals'
 import { embeddingInternals, ffnInternals, mhaInternals, stackInternals, transformerInternals } from './transformer-internals'
 import {
   DimensionError,
@@ -71,12 +72,6 @@ function stackGroups(prefix: string, dec: boolean, layers: number, E: number, F:
 }
 
 const mhaCount = (E: number, bias: boolean) => 4 * E * E + (bias ? 4 * E : 0)
-/** Name → ParamGroup lookup for the internals builders. */
-const lookup = (gs: ParamGroup[]) => {
-  const m = new Map(gs.map((g) => [g.name, g]))
-  return (name: string) => m.get(name)
-}
-
 const ffnCount = (E: number, F: number, bias: boolean) => 2 * E * F + (bias ? F + E : 0)
 
 /* ---------------- Embedding ---------------- */
