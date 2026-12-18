@@ -1,4 +1,26 @@
 import { expect, test, type Page } from '@playwright/test'
+import type { Architecture } from '../../src/engine'
+
+async function importModel(page: Page, input: number[], layers: Architecture['layers']) {
+  await page.addInitScript(() => localStorage.setItem('nn-dims:theme', 'light'))
+  await page.goto('/')
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-json-item').click()
+  await page.getByTestId('import-json-text').fill(JSON.stringify({ version: 1, framework: 'pytorch', input, layers }))
+  await page.getByTestId('import-json-apply').click()
+  await page.getByTestId('calc-button').click()
+}
+
+async function importTransformerStack(page: Page, kind: 'encoder' | 'decoder') {
+  const attention = { num_layers: 2, nhead: 8, dim_feedforward: 1024, dropout: 0.1 }
+  await importModel(page, [16, 64], [
+    { id: 'embedding', type: 'Embedding', params: { num_embeddings: 10000, embedding_dim: 256 } },
+    kind === 'encoder'
+      ? { id: 'encoder', type: 'TransformerEncoder', params: attention }
+      : { id: 'decoder', type: 'TransformerDecoder', params: { ...attention, cross_attention: false } },
+    { id: 'fc', type: 'Linear', params: { out_features: kind === 'encoder' ? 2 : 10000 } },
+  ])
+}
 
 async function loadPreset(page: Page, id: string) {
   await page.addInitScript(() => {
@@ -47,7 +69,10 @@ test('inside view: BiLSTM cell and unrolled view, Esc closes', async ({ page }) 
 })
 
 test('inside view: stacked LSTM distinguishes layer 0 and layer 1', async ({ page }) => {
-  await loadPreset(page, 'lstm-stacked')
+  await importModel(page, [32, 50, 16], [
+    { id: 'lstm', type: 'LSTM', params: { hidden_size: 128, num_layers: 2, bidirectional: false, return_sequences: false } },
+    { id: 'fc', type: 'Linear', params: { out_features: 10 } },
+  ])
   await page.getByTestId('inside-open-lstm').click()
   const dlg = page.getByTestId('inside-view')
   await expect(dlg).toBeVisible()
@@ -68,7 +93,7 @@ test('inside view: stacked LSTM distinguishes layer 0 and layer 1', async ({ pag
 })
 
 test('inside view: Transformer encoder, drill into self-attention, Esc closes', async ({ page }) => {
-  await loadPreset(page, 'transformer-encoder')
+  await importTransformerStack(page, 'encoder')
   // From the expanded explanation this time.
   await page.getByTestId('result-row-encoder').click()
   await page.getByTestId('explain-inside-encoder').click()
@@ -100,9 +125,10 @@ test('inside view: Transformer encoder, drill into self-attention, Esc closes', 
 })
 
 test('inside view opens from the selected block in the 3D view', async ({ page }) => {
-  await loadPreset(page, 'transformer-decoder')
+  await importTransformerStack(page, 'decoder')
   await page.getByTestId('result-row-decoder').click() // selects the layer
   await page.getByTestId('tab-3d').click()
+  await expect(page.getByTestId('label3d-decoder')).toBeVisible()
   await page.getByTestId('open-inside-3d').click()
   await expect(page.getByTestId('inside-view')).toContainText('Inside TransformerDecoder')
   await expect(page.getByTestId('inside-node-sa')).toBeVisible() // GPT-style decoder: no memory input (cross_attention = false)
@@ -112,7 +138,7 @@ test('inside view opens from the selected block in the 3D view', async ({ page }
 })
 
 test('inside view: the 2D toggle keeps the diagram, the selection and the drill-down', async ({ page }) => {
-  await loadPreset(page, 'transformer-encoder')
+  await importTransformerStack(page, 'encoder')
   await page.getByTestId('inside-open-encoder').click()
   await page.getByTestId('inside-node-sa').focus()
   await page.keyboard.press('Enter')
@@ -133,7 +159,7 @@ test('inside view: the 2D toggle keeps the diagram, the selection and the drill-
 })
 
 test('inside view 3D: double-click drills down, dragging does not select, reset view', async ({ page }) => {
-  await loadPreset(page, 'transformer-encoder')
+  await importTransformerStack(page, 'encoder')
   await page.getByTestId('inside-open-encoder').click()
   const label = page.getByTestId('inside-node-ffn')
   await expect(label).toBeVisible()
@@ -174,7 +200,7 @@ test('inside view falls back to 2D without WebGL', async ({ page }) => {
 })
 
 test('inside view: the last hovered block stays in the panel, "Open" works without clicking it', async ({ page }) => {
-  await loadPreset(page, 'transformer-encoder')
+  await importTransformerStack(page, 'encoder')
   await page.getByTestId('inside-open-encoder').click()
   const canvas = page.getByTestId('inside-canvas')
   const details = page.getByTestId('inside-details')
@@ -185,8 +211,7 @@ test('inside view: the last hovered block stays in the panel, "Open" works witho
   await expect(page.getByTestId('inside-diagram-details')).toBeVisible()
 
   // Hover a composite block, then leave it for empty canvas: still displayed.
-  const label = await page.getByTestId('inside-node-sa').boundingBox()
-  await page.mouse.move(label!.x + label!.width / 2, label!.y + label!.height / 2)
+  await page.getByTestId('inside-node-sa').hover()
   await expect(page.getByTestId('inside-node-details')).toContainText('self-attention')
   const box = (await canvas.boundingBox())!
   await page.mouse.move(box.x + 4, box.y + box.height - 4, { steps: 5 })
@@ -203,8 +228,8 @@ test('inside view: the last hovered block stays in the panel, "Open" works witho
 
   // "← Diagram details" returns to the overview.
   await page.getByTestId('inside-back').click()
-  const l2 = await page.getByTestId('inside-node-ffn').boundingBox()
-  await page.mouse.move(l2!.x + l2!.width / 2, l2!.y + l2!.height / 2)
+  const ffn = page.getByTestId('inside-node-ffn')
+  await ffn.hover()
   await expect(page.getByTestId('inside-node-details')).toBeVisible()
   await page.mouse.move(box.x + 4, box.y + box.height - 4, { steps: 5 })
   await page.getByTestId('inside-back-to-diagram').click()
@@ -212,7 +237,7 @@ test('inside view: the last hovered block stays in the panel, "Open" works witho
   await expect(page.getByTestId('inside-node-details')).toHaveCount(0)
 
   // A click (not a drag) on empty canvas also returns to the overview; a drag does not.
-  await page.mouse.move(l2!.x + l2!.width / 2, l2!.y + l2!.height / 2)
+  await ffn.hover()
   await expect(page.getByTestId('inside-node-details')).toBeVisible()
   await page.mouse.move(box.x + 4, box.y + box.height - 4)
   await page.mouse.down()

@@ -130,10 +130,20 @@ function findShapes(graph: InternalGraph, id: string): number[][] | undefined {
 }
 
 describe(`torch ${fixtures.torch} / torchvision ${fixtures.torchvision} vision preset fixtures`, () => {
-  it.each(visionPresets.map((preset) => [preset.id, preset] as const))('%s', (id, preset) => {
+  const maskRcnn = visionPresets.find((preset) => preset.id === 'mask-rcnn')!.architecture
+  const comparisons = [
+    ...visionPresets.map(({ id, architecture }) => [id, architecture] as const),
+    ['faster-rcnn', {
+      ...maskRcnn,
+      layers: maskRcnn.layers.map((layer) => layer.type === 'RoIHeads'
+        ? { ...layer, params: { ...layer.params, mask: false } }
+        : layer),
+    }] as const,
+  ]
+  it.each(comparisons)('%s', (id, architecture) => {
     const fixture = fixtures.cases[id as keyof typeof fixtures.cases]
-    const result = runArchitecture(preset.architecture)
-    expect(preset.architecture.input).toEqual(fixture.input)
+    const result = runArchitecture(architecture)
+    expect(architecture.input).toEqual(fixture.input)
     expect(result.errors).toEqual([])
     expect(result.output).toEqual(fixture.output)
     expect(result.totalTrainable).toBe(fixture.trainable)
@@ -163,5 +173,13 @@ it('imports ReLU6 and points complete torchvision factories to their preset', ()
   const top = parsePyTorch('model = torchvision.models.resnet50(weights=None)')
   expect(top.layers).toEqual([])
   expect(top.unsupported[0]?.reason).toContain('ResNet-50 preset')
+  expect(parsePyTorch('model = torchvision.models.resnet18()').unsupported[0]?.reason).toContain('ResNet-18 preset')
+  expect(parsePyTorch('model = torchvision.models.detection.fasterrcnn_resnet50_fpn()').unsupported[0]?.reason).toContain('Mask R-CNN preset from Presets and set mask=false')
   expect(parsePyTorch('m = nn.Sequential(torchvision.models.detection.maskrcnn_resnet50_fpn())').unsupported[0]?.reason).toContain('Mask R-CNN preset')
+})
+
+it.each(['alexnet', 'vgg16', 'resnext50_32x4d', 'mobilenet_v2'])('recognizes %s and suggests explicit layer definitions', (factory) => {
+  const result = parsePyTorch(`model = torchvision.models.${factory}()`)
+  expect(result.layers).toEqual([])
+  expect(result.unsupported[0]?.reason).toContain('Paste explicit layer definitions')
 })

@@ -4,19 +4,26 @@ import '../engine'
 import { exportArchitecture, importArchitecture } from '../engine/io/json'
 import { runArchitecture } from '../engine'
 import fixtures from '../../tests/fixtures/torch.json'
-import { PRESET_GROUPS, presets } from './index'
+import { PRESET_GROUPS, presets, referenceCnn } from './index'
+import { workedExamples } from './examples'
 
 describe('presets', () => {
   it('has the expected ids', () => {
     expect(presets.map((p) => p.id)).toEqual([
-      'reference-cnn', 'cnn-classifier', 'lenet5', 'mlp', 'lstm-stacked', 'bilstm', 'transformer-encoder', 'transformer-decoder',
-      'transformer-full', 'transformer-base-vaswani',
-      'alexnet', 'vgg16', 'googlenet', 'resnet18', 'resnet50', 'resnext50-32x4d', 'se-resnet50', 'mobilenet-v2', 'efficientnet-b0',
-      'faster-rcnn', 'yolov1', 'retinanet', 'fpn', 'unet-2015', 'mask-rcnn',
-      'ae-mnist', 'vae-mnist', 'vqvae',
-      'dcgan-generator', 'dcgan-discriminator', 'wgan-critic', 'wgan-gp-critic', 'stylegan-mapping', 'stylegan-synthesis-block',
-      'dit-s2', 'dit-xl2', 'ldm-sd15-unet', 'controlnet-sd15',
+      'reference-cnn', 'lenet5', 'mlp',
+      'bilstm',
+      'transformer-full',
+      'googlenet', 'resnet18', 'resnet50', 'efficientnet-b0',
+      'yolov1', 'retinanet',
+      'unet-2015', 'mask-rcnn',
+      'vae-mnist', 'vqvae',
+      'dcgan-generator', 'wgan-gp-critic', 'stylegan-synthesis-block',
+      'dit-s2', 'ldm-sd15-unet', 'controlnet-sd15',
     ])
+  })
+
+  it('has exactly one worked demo per preset', () => {
+    expect(workedExamples.map((e) => e.presetId).sort()).toEqual(presets.map((p) => p.id).sort())
   })
 
   it('every menu group has presets, listed together', () => {
@@ -57,28 +64,16 @@ describe('presets', () => {
   // Totals checked with torch: same models in tests/fixtures/torch.json.
   it.each([
     ['transformer-full', 10_660_624, [16, 48, 10000]],
-    ['transformer-base-vaswani', 82_065_544, [16, 64, 37000]],
     ['dcgan-generator', 3_576_704, [16, 3, 64, 64]],
-    ['dcgan-discriminator', 2_765_568, [16, 1, 1, 1]],
-    ['wgan-critic', 2_765_568, [16, 1, 1, 1]],
     ['wgan-gp-critic', 2_765_568, [16, 1, 1, 1]],
-    ['stylegan-mapping', 2_101_248, [16, 512]],
     ['stylegan-synthesis-block', 2_296_069, [4, 3, 128, 128]],
     ['dit-s2', 32_865_056, [2, 8, 32, 32]],
-    ['dit-xl2', 674_834_720, [2, 8, 32, 32]],
     ['ldm-sd15-unet', 859_520_964, [1, 4, 64, 64]],
     ['controlnet-sd15', 361_279_120, [1, 4, 64, 64]],
   ] as const)('%s: %i params', (id, total, output) => {
     const r = runArchitecture(presets.find((p) => p.id === id)!.architecture)
     expect(r.totalTrainable).toBe(total)
     expect(r.output).toEqual(output)
-  })
-
-  it('transformer-base-vaswani: the shared-matrix count quoted in its description', () => {
-    const p = presets.find((x) => x.id === 'transformer-base-vaswani')!
-    const [embedding, , transformer] = runArchitecture(p.architecture).layers
-    expect(embedding.trainable + transformer.trainable).toBe(63_084_544)
-    expect(p.description).toContain('63 084 544')
   })
 
   // Same architectures in scripts/torch_ref.py: a preset and its torch twin must not drift apart.
@@ -93,34 +88,20 @@ describe('presets', () => {
   })
 
   it('auto-encoders rebuild the shape of their input', () => {
-    for (const id of ['ae-mnist', 'vae-mnist', 'vqvae']) {
+    for (const id of ['vae-mnist', 'vqvae']) {
       const a = presets.find((p) => p.id === id)!.architecture
       expect(runArchitecture(a).output, id).toEqual(a.input)
     }
   })
 
   it('DiT: adding the fixed position table gives the totals of the paper', () => {
-    for (const [id, total] of [['dit-s2', 32_963_360], ['dit-xl2', 675_129_632]] as const) {
-      const r = runArchitecture(presets.find((p) => p.id === id)!.architecture)
-      const [, tokens, E] = r.layers[1].output!
-      expect(r.totalTrainable + tokens * E).toBe(total)
-    }
-  })
-
-  it('transformer-decoder is GPT-style decoder-only: no cross-attention or norm3 is counted', () => {
-    const p = presets.find((x) => x.id === 'transformer-decoder')!
-    const layer = p.architecture.layers.find((l) => l.id === 'decoder')!
-    expect(layer.params.cross_attention).toBe(false)
-    const decoder = runArchitecture(p.architecture).layers.find((l) => l.id === 'decoder')!
-    const names = decoder.params.map((g) => g.name)
-    expect(names.some((x) => x.includes('multihead_attn') || x.includes('norm3'))).toBe(false)
-    // per layer: self-attention 263 168 + FFN 525 568 + 2 LayerNorm 1 024, two layers
-    expect(decoder.trainable).toBe(2 * (263_168 + 525_568 + 1_024))
+    const r = runArchitecture(presets.find((p) => p.id === 'dit-s2')!.architecture)
+    const [, tokens, E] = r.layers[1].output!
+    expect(r.totalTrainable + tokens * E).toBe(32_963_360)
   })
 
   it('reference-cnn computes (Conv2d is registered)', () => {
-    const ref = presets[0].architecture
-    const r = runArchitecture({ ...ref, layers: ref.layers.slice(0, 1) })
+    const r = runArchitecture({ ...referenceCnn, layers: referenceCnn.layers.slice(0, 1) })
     expect(r.totalTrainable).toBe(9472)
   })
 })

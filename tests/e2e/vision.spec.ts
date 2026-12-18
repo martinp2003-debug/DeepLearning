@@ -16,7 +16,10 @@ test('vision presets report torchvision totals and expose the residual and detec
   await expect(residual).toHaveCount(0)
 
   await page.getByTestId('presets-menu').click()
-  await page.getByTestId('preset-faster-rcnn').click()
+  await page.getByTestId('preset-mask-rcnn').click()
+  await expect(page.getByTestId('summary-total-params')).toContainText('44 454 513')
+  await page.getByTestId('param-roi_heads-mask').uncheck()
+  await page.getByTestId('calc-button').click()
   await expect(page.getByTestId('summary-total-params')).toContainText('41 808 406')
   await expect(page.getByTestId('summary-output-shape')).toContainText('(1, 1000, 91)')
   await page.getByTestId('inside-open-rpn').click()

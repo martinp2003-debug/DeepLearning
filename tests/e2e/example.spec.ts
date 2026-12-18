@@ -38,15 +38,16 @@ test('no demo button when the network matches no demo', async ({ page }) => {
   await expect(page.getByTestId('example-button')).toHaveCount(0)
 })
 
-test('the stacked LSTM demo has one step per LSTM layer', async ({ page }) => {
+test('the BiLSTM demo shows token embeddings, both directions, and class scores', async ({ page }) => {
   await page.getByTestId('presets-menu').click()
-  await page.getByTestId('preset-lstm-stacked').click()
+  await page.getByTestId('preset-bilstm').click()
   await page.getByTestId('example-button').click()
   await page.getByTestId('demo-play').click()
   await page.getByTestId('demo-next').click()
-  await expect(page.getByTestId('demo-frame')).toContainText('LSTM · layer 0')
-  await expect(page.getByTestId('demo-shape')).toHaveText('(32, 50, 128)')
+  await expect(page.getByTestId('demo-shape')).toHaveText('(32, 100, 128)')
   await page.getByTestId('demo-next').click()
-  await expect(page.getByTestId('demo-frame')).toContainText('LSTM · layer 1')
   await expect(page.getByTestId('demo-shape')).toHaveText('(32, 128)')
+  await page.getByTestId('demo-next').click()
+  await expect(page.getByTestId('demo-shape')).toHaveText('(32, 2)')
+  await expect(page.getByTestId('demo-output')).toBeVisible()
 })
