@@ -241,7 +241,7 @@ const sdExample: WorkedExample = {
     {
       layerId: U, part: 'sampling loop', shape: [1, 4, 64, 64],
       text: 'The sampler repeats this whole pass about 20–50 times, each time removing a bit of noise. The same latent from pure static (t = 999) to the cat (t = 0).',
-      visual: () => mapsVisual(sd().path, 4, 'x_t at t = 999 · 800 · 600 · 400 · 250 · 120 · 40 · 0 (left to right, grey)'),
+      visual: () => mapsVisual(sd().path, STEPS_T.length, 'x_t at t = 999 · 800 · 600 · 400 · 250 · 120 · 40 · 0 (left to right, grey)'),
     },
   ],
   output:
@@ -291,7 +291,7 @@ const controlnetExample: WorkedExample = {
   steps: [
     {
       layerId: C, part: 'hint encoder', shape: [1, 320, 64, 64],
-      text: 'A small conv stack (16, 32, 96, 256 channels, stride 2 each time) shrinks the 512×512 sketch to the 64×64 size of the latent, then 320 channels are added to conv_in’s output.',
+      text: 'A small conv stack (a stride-1 input conv (16 ch) followed by three stride-2 downsamples (32, 96, 256 ch; ÷8 total)) shrinks the 512×512 sketch to the 64×64 size of the latent, then 320 channels are added to conv_in’s output.',
       visual: () => mapsVisual(cn().enc, 320, '8 of 320 maps, 64 × 64: the lines of the sketch'),
     },
     {
@@ -317,7 +317,7 @@ const controlnetExample: WorkedExample = {
     {
       layerId: C, part: 'sampling loop', shape: [1, 4, 64, 64],
       text: 'Repeated about 20–50 times with the same sketch: static (t = 999) becomes a cat whose outline follows the drawing, while the prompt chooses colours and style.',
-      visual: () => mapsVisual(cn().path, 4, 'x_t at t = 999 · 800 · 600 · 400 · 250 · 120 · 40 · 0 (left to right, grey)'),
+      visual: () => mapsVisual(cn().path, STEPS_T.length, 'x_t at t = 999 · 800 · 600 · 400 · 250 · 120 · 40 · 0 (left to right, grey)'),
     },
   ],
   output:

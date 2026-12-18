@@ -65,6 +65,6 @@ export const examples: WorkedExample[] = [
       { layerId: 'l1', text: 'A fully connected layer mixes all 3 136 clues into 512 higher-level features. This single layer holds 96 % of the parameters of the network.', visual: () => ({ kind: 'vector', values: cnn().hidden, caption: '512 features' }) },
       { layerId: 'l2', text: 'The last layer turns those 512 features into 10 scores, one per class. A softmax makes them probabilities.', visual: () => ({ kind: 'probs', items: CLASSES.map((label, i) => ({ label, p: cnn().probs[i] })), caption: 'softmax of the 10 scores' }) },
     ],
-    output: 'For each of the 16 photos, 10 probabilities. The cat gets its highest score on "cat".',
+    output: 'For each of the 16 photos, 10 class scores (logits), turned into probabilities by softmax at inference. The cat gets its highest score on "cat".',
   },
 ]
