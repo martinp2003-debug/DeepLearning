@@ -9,10 +9,25 @@ export function symbolsFor(type: string): [string, string][] {
     ['s', 'stride'],
     ['p', 'padding'],
   ]
-  if (/^Conv/.test(type)) return [...window, ['d', 'dilation'], ['g', 'groups'], ['C_{out}', 'out_channels'], ['C_{in}', 'input channels']]
+  const batch: [string, string] = ['N', 'batch size']
+  const norm: [string, string][] = [['\\varepsilon', 'eps, a small constant for numerical stability'], ['\\gamma, \\beta', 'learned scale and shift']]
+  const image: [string, string][] = [batch, ['C', 'channels'], ['H, W', 'height and width']]
+  if (type === 'ConvTranspose2d')
+    return [batch, ['k_1, k_2', 'kernel height and width'], ...window, ['d', 'dilation'], ['g', 'groups'], ['p_{out}', 'output_padding: extra rows and columns added to one side of the output'], ['C_{out}', 'out_channels'], ['C_{in}', 'input channels']]
+  if (/^Conv/.test(type))
+    return [batch, ['k_1, k_2', 'kernel size along each spatial axis'], ...window, ['d', 'dilation'], ['g', 'groups'], ['C_{out}', 'out_channels'], ['C_{in}', 'input channels']]
   if (/^MaxPool/.test(type)) return [...window, ['d', 'dilation']]
   if (/^AvgPool/.test(type)) return [...window, ['d', '1 (no dilation)']]
+  if (/^AdaptiveAvgPool/.test(type)) return [batch, ['C', 'channels'], ['H_{out}', 'output_size along that axis']]
   if (type === 'Linear') return [['F', 'last input dimension'], ['\\text{out}', 'out_features']]
+  if (/^BatchNorm/.test(type))
+    return [batch, ['C', 'channels'], ['\\mu_B, \\sigma_B^2', 'mean and variance of the channel over the batch and positions'], ...norm]
+  if (type === 'LayerNorm') return [['\\mathrm{E}[x], \\mathrm{Var}[x]', 'mean and variance over the normalized dimensions of one sample'], ...norm]
+  if (type === 'GroupNorm')
+    return [['C', 'channels'], ['G', 'num_groups'], ['\\mu_{n,g}, \\sigma_{n,g}^2', 'mean and variance of group g of sample n'], ['\\varepsilon', 'eps'], ['\\gamma_c, \\beta_c', 'learned scale and shift of channel c']]
+  if (type === 'InstanceNorm2d')
+    return [['C', 'channels'], ['\\mu_{n,c}, \\sigma_{n,c}^2', 'mean and variance of channel c of sample n over H and W'], ['\\varepsilon', 'eps'], ['\\gamma_c, \\beta_c', 'learned scale and shift of channel c']]
+  if (type === 'Upsample') return [...image, ['H_{out}, W_{out}', 'output height and width'], ['s_H, s_W', 'scale_factor along each axis']]
   if (/^(RNN|LSTM|GRU)$/.test(type))
     return [['F', 'input features'], ['H', 'hidden_size'], ['D', '2 if bidirectional, else 1'], ['I', 'input size of the layer'], ['G', 'gates']]
   if (type === 'Embedding') return [['V', 'num_embeddings'], ['E', 'embedding_dim'], ['L', 'sequence length']]
@@ -22,6 +37,38 @@ export function symbolsFor(type: string): [string, string][] {
     return [['S', 'source length'], ['T', 'target length (tgt_len)'], ['E', 'last input dimension'], ['h', 'nhead'], ['d_k', 'features per head'], ['F', 'dim_feedforward']]
   if (/^Transformer/.test(type)) return [['E', 'last input dimension'], ['h', 'nhead'], ['d_k', 'features per head'], ['F', 'dim_feedforward']]
   if (type === 'FeedForward') return [['E', 'last input dimension'], ['F', 'dim_feedforward']]
+  // Generative and diffusion layers
+  if (type === 'VAEBottleneck')
+    return [['F', 'input features'], ['z', 'latent_dim'], ['\\mu, \\sigma', 'mean and standard deviation of q(z | x)'], ['\\varepsilon', 'noise drawn from N(0, I)'], ['D_{KL}', 'KL divergence to the prior N(0, I)']]
+  if (type === 'VectorQuantizer')
+    return [['K', 'num_embeddings, the codebook size'], ['D', 'embedding_dim'], ['e_k', 'codebook vector k'], ['z_e, z_q', 'encoder output and its quantized version'], ['\\operatorname{sg}', 'stop-gradient'], ['\\beta', 'commitment weight']]
+  if (type === 'ModulatedConv2d' || type === 'StyleBlock')
+    return [['w', 'style vector from the mapping network'], ['d_w', 'its size'], ['s_i', 'style scale of input channel i'], ['\\theta', 'convolution weights'], ['C_{in}', 'input channels'], ['C_{out}', 'output channels'], ['k', 'kernel size']]
+  if (type === 'PatchEmbed') return [['C', 'input channels'], ['H, W', 'image height and width'], ['p', 'patch_size'], ['E', 'embed_dim'], ['T', 'number of tokens, H W / p²']]
+  if (type === 'DiTConditioning') return [['t', 'diffusion timestep'], ['y', 'class label'], ['K', 'num_classes'], ['E', 'token size'], ['d', 'frequency_dim'], ['c', 'conditioning vector']]
+  if (type === 'DiTBlock')
+    return [['E', 'token size'], ['h', 'num_heads'], ['F', 'MLP hidden size'], ['c', 'conditioning vector'], ['\\gamma_i, \\beta_i', 'adaLN scale and shift'], ['\\alpha_i', 'gate applied before the residual add']]
+  if (type === 'DiTFinalLayer') return [['T', 'number of tokens'], ['E', 'token size'], ['p', 'patch_size'], ['C_{out}', 'out_channels'], ['G_H, G_W', 'patch grid']]
+  if (type === 'UNet2D')
+    return [['C', 'input channels'], ['C_i', 'channels at level i'], ['T', 'time-embedding size'], ['d_c', 'cross_attention_dim'], ['h', 'num_heads'], ['H, W', 'height and width'], ['L', 'number of levels'], ['t', 'diffusion timestep']]
+  if (type === 'ControlNet')
+    return [['\\Theta', 'frozen U-Net weights'], ['\\Theta_c', 'trainable copy of the encoder'], ['\\mathcal{Z}_1, \\mathcal{Z}_2', 'zero-initialized 1×1 convolutions'], ['c_f', 'condition image'], ['C_f', 'its channels']]
+  // Vision composites
+  if (type === 'BasicBlock' || type === 'Bottleneck')
+    return [['C_{in}, C_{out}', 'input and output channels'], ['s', 'stride'], ['H, W', 'height and width'], ['G', 'groups (cardinality)'], ['F(x)', 'residual branch'], ['S(x)', 'shortcut: identity or 1×1 projection']]
+  if (type === 'InvertedResidual')
+    return [['C_{in}, C_{out}', 'input and output channels'], ['C_{mid}', 'depthwise channels'], ['t', 'expansion'], ['s', 'stride'], ['k', 'kernel_size']]
+  if (type === 'Inception') return [['C_i', 'output channels of branch i'], ['C_{out}', 'channels after concatenation'], ['H, W', 'height and width, unchanged']]
+  if (type === 'FPN')
+    return [['C_l', 'channels of backbone level l'], ['M_l', 'merged top-down map at level l'], ['P_l', 'pyramid output at level l'], ['C_{out}', 'out_channels'], ['H_l, W_l', 'size of level l']]
+  if (type === 'RPN')
+    return [['A', 'anchors per location'], ['R', 'retained proposals'], ['H_l, W_l', 'size of pyramid level l'], ['C', 'feature channels']]
+  if (type === 'RoIHeads')
+    return [['R', 'RoIs per image'], ['K', 'classes, background included'], ['C', 'feature channels'], ['F', 'features of a flattened crop']]
+  if (type === 'RetinaNetHead')
+    return [['A', 'anchors per location'], ['K', 'classes'], ['H_l, W_l', 'size of pyramid level l'], ['C', 'feature channels'], ['p_t', 'probability of the true class'], ['\\alpha_t, \\gamma', 'focal loss weights']]
+  if (type === 'YOLOv1Head') return [['S', 'grid_size'], ['B', 'boxes_per_cell'], ['C', 'classes (or channels of the input)'], ['F', 'features of the previous layer']]
+  if (type === 'UNetClassic') return [['D', 'depth, the number of pools'], ['c_0', 'base_channels'], ['C_l', 'channels at level l'], ['K', 'classes'], ['H, W', 'height and width']]
   return []
 }
 

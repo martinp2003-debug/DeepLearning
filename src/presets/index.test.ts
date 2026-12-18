@@ -107,6 +107,17 @@ describe('presets', () => {
     }
   })
 
+  it('transformer-decoder is GPT-style decoder-only: no cross-attention or norm3 is counted', () => {
+    const p = presets.find((x) => x.id === 'transformer-decoder')!
+    const layer = p.architecture.layers.find((l) => l.id === 'decoder')!
+    expect(layer.params.cross_attention).toBe(false)
+    const decoder = runArchitecture(p.architecture).layers.find((l) => l.id === 'decoder')!
+    const names = decoder.params.map((g) => g.name)
+    expect(names.some((x) => x.includes('multihead_attn') || x.includes('norm3'))).toBe(false)
+    // per layer: self-attention 263 168 + FFN 525 568 + 2 LayerNorm 1 024, two layers
+    expect(decoder.trainable).toBe(2 * (263_168 + 525_568 + 1_024))
+  })
+
   it('reference-cnn computes (Conv2d is registered)', () => {
     const ref = presets[0].architecture
     const r = runArchitecture({ ...ref, layers: ref.layers.slice(0, 1) })
