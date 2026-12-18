@@ -92,7 +92,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
   const [path, setPath] = useState<InternalNode[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
-  const [uLayer, setULayer] = useState<number | null>(0)
+  const [uLayer, setULayer] = useState<number | null>(null)
 
   const top = internals.graphs[graphIdx] ?? internals.graphs[0]
   const graph: InternalGraph = path.length ? path[path.length - 1].detail! : top
@@ -188,7 +188,6 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
               </li>
             ))}
           </ol>
-          {graph.subtitle && <span className="text-muted-foreground">· <RichLabel label={graph.subtitle} /></span>}
           {path.length === 0 && top.repeatLabel && (
             <span className="rounded-[4px_6px_5px_7px] border border-dashed border-primary px-1.5 font-hand text-[14px] text-primary" data-testid="inside-repeat">
               {top.repeatLabel}
@@ -204,8 +203,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
 
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(240px,22vw,330px)]">
         <div className="flex min-h-0 min-w-0 flex-col">
-          <Facts graph={unrolled ? null : graph} dtype={dtype} />
-          <div ref={host} className={`min-h-0 flex-1 ${mode === '3d' ? 'mt-2 overflow-hidden' : 'overflow-auto p-3'}`} data-testid="inside-canvas">
+          <div ref={host} className={`min-h-0 flex-1 ${mode === '3d' ? 'overflow-hidden' : 'overflow-auto p-3'}`} data-testid="inside-canvas">
             {mode === '3d' ? (
               <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
                 <Inside3D
@@ -227,32 +225,40 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
               <GraphDiagram graph={graph} layout={size.layout} scale={scale} selectedId={selected} onSelect={setSelected} onHover={setHovered} onOpen={open} />
             )}
           </div>
-          {!unrolled && (
-            <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border px-4 py-1.5 text-[11px] text-muted-foreground" aria-label="Legend">
-              {kinds.map(([name, kind]) => (
-                <li key={name} className="flex items-center gap-1">
-                  <span className="inline-block size-3 rounded-[3px] border border-foreground/40" style={{ background: mode === '3d' ? KIND_STYLE[kind].color : fillFor(kind) }} />
-                  {name}
-                </li>
-              ))}
-              {graph.edges.some((e) => e.kind === 'state') && (<li className="flex items-center gap-1">
-                <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--muted-foreground)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>
-                value from / to another time step
-              </li>)}
-              {graph.edges.some((e) => e.kind === 'residual') && (<li className="flex items-center gap-1">
-                <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--inside-residual)" strokeDasharray={mode === '3d' ? undefined : '9 4'} strokeWidth="1.4" /></svg>
-                skip (residual) connection
-              </li>)}
-            </ul>
-          )}
         </div>
         <aside className="min-h-0 overflow-y-auto border-l-[1.5px] border-border bg-muted/30 p-3" data-testid="inside-details" aria-live="polite">
-          {unrolled ? (
+          {unrolled && uLayer !== null ? (
             <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} />
-          ) : focus ? (
+          ) : !unrolled && focus ? (
             <NodePanel node={focus} onOpen={open} />
           ) : (
-            <GraphPanel graph={graph} nested={path.length > 0} layerTotal={layer.trainable + layer.nonTrainable} mode3d={mode === '3d'} />
+            <details key={unrolled ? 'unrolled' : graph.id}>
+              <summary className="cursor-pointer text-[13px] font-medium" data-testid="inside-diagram-details">Diagram details</summary>
+              <div className="mt-3 space-y-3">
+                {unrolled ? <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} /> : (
+                  <>
+                  <GraphPanel graph={graph} layerTotal={layer.trainable + layer.nonTrainable} nested={path.length > 0} mode3d={mode === '3d'} />
+                  <Facts graph={graph} dtype={dtype} />
+                  <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground" aria-label="Legend">
+                    {kinds.map(([name, kind]) => (
+                      <li key={name} className="flex items-center gap-1">
+                        <span className="inline-block size-3 rounded-[3px] border border-foreground/40" style={{ background: mode === '3d' ? KIND_STYLE[kind].color : fillFor(kind) }} />
+                        {name}
+                      </li>
+                    ))}
+                    {graph.edges.some((e) => e.kind === 'state') && (<li className="flex items-center gap-1">
+                      <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--muted-foreground)" strokeDasharray="5 4" strokeWidth="1.4" /></svg>
+                      Recurrent state
+                    </li>)}
+                    {graph.edges.some((e) => e.kind === 'residual') && (<li className="flex items-center gap-1">
+                      <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--inside-residual)" strokeDasharray={mode === '3d' ? undefined : '9 4'} strokeWidth="1.4" /></svg>
+                      Skip connection
+                    </li>)}
+                  </ul>
+                  </>
+                )}
+              </div>
+            </details>
           )}
         </aside>
       </div>
@@ -260,26 +266,25 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
   )
 }
 
-function Facts({ graph, dtype }: { graph: InternalGraph | null; dtype: DType }) {
-  if (!graph) return null
+function Facts({ graph, dtype }: { graph: InternalGraph; dtype: DType }) {
   const a = graph.attention
   if (!graph.facts?.length && !a) return null
   return (
-    <div className="flex flex-wrap gap-2 px-3 pt-2" data-testid="inside-facts">
+    <div className="space-y-1 text-[12px]" data-testid="inside-facts">
       {graph.facts?.map((f) => (
-        <span key={f.label} className="rounded-[4px_6px_5px_7px] border border-border bg-card px-2 py-0.5 text-[12px]">
+        <div key={f.label} className="overflow-x-auto">
           <span className="mr-1.5 text-muted-foreground">{f.label}</span>
           <Tex tex={f.tex} />
-        </span>
+        </div>
       ))}
       {a && (
-        <span className="rounded-[4px_6px_5px_7px] border-[1.5px] border-[#be4bdb]/60 bg-card px-2 py-0.5 text-[12px]" data-testid="inside-attention-size">
+        <div data-testid="inside-attention-size">
           <span className="mr-1.5 text-muted-foreground">Scores {shapeStr(a.scoreShape)}</span>
           <span className="font-mono tabular-nums">
             {fmt(a.scoreElements)} elements · {formatBytes(bytesFor(a.scoreElements, dtype))} in {DTYPE_LABEL[dtype]}
           </span>
           <span className="text-muted-foreground"> ({BYTES_PER_ELEMENT[dtype]} B each; grows as L·S)</span>
-        </span>
+        </div>
       )}
       {a && (
         <p className="w-full text-[12px] text-muted-foreground" data-testid="inside-attention-symbols">
@@ -362,7 +367,7 @@ function GraphPanel({ graph, nested, layerTotal, mode3d }: { graph: InternalGrap
   const one = graphParamTotal({ ...graph, repeat: 1 })
   return (
     <div className="space-y-3 text-[12.5px]">
-      <p className="text-muted-foreground">Hover or click a block to see its formula, its output shape and the parameters it owns. Blocks marked “open ↗” contain their own diagram (double-click or Enter).{mode3d && ' Drag to turn, scroll to zoom, right-drag to move.'}</p>
+      {graph.subtitle && <p><RichLabel label={graph.subtitle} /></p>}
       <div className="font-mono text-[12px] tabular-nums" data-testid="inside-param-sum">
         <p>
           Parameters (θ) in this diagram: <strong>{fmt(one)}</strong>
@@ -374,6 +379,7 @@ function GraphPanel({ graph, nested, layerTotal, mode3d }: { graph: InternalGrap
         )}
         {!nested && <p className="text-muted-foreground">whole layer: {fmt(layerTotal)}</p>}
       </div>
+      <p className="text-muted-foreground">Open a block with double-click or Enter.{mode3d && ' Drag to orbit, scroll to zoom, right-drag to pan.'}</p>
     </div>
   )
 }

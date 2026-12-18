@@ -79,7 +79,7 @@ export interface State {
   attempt: number
 }
 
-export const emptyErrors = (): ErrorMap => ({ input: {}, layers: {} })
+export const emptyErrors = (): ErrorMap => ({ input: {}, layers: Object.create(null) })
 
 export const newId = () => 'l' + Math.random().toString(36).slice(2, 9)
 

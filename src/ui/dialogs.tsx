@@ -33,7 +33,7 @@ export function ImportJsonDialog({ open, onOpenChange, onApply }: BaseProps & { 
       <DialogContent className="gap-2 p-4 sm:max-w-xl" data-testid="import-json-dialog">
         <DialogHeader>
           <DialogTitle className="font-hand text-lg font-normal">Import JSON</DialogTitle>
-          <DialogDescription>Choose a file exported from NN Dims, or paste its content. It replaces the current network.</DialogDescription>
+          <DialogDescription>Open an NN Dims file or paste its JSON.</DialogDescription>
         </DialogHeader>
         <input
           ref={fileRef}
@@ -67,7 +67,7 @@ export function ImportJsonDialog({ open, onOpenChange, onApply }: BaseProps & { 
         )}
         <DialogFooter>
           <button type="button" className="btn-primary" data-testid="import-json-apply" disabled={!text.trim()} onClick={() => run(text)}>
-            Import and calculate
+            Replace network and calculate
           </button>
         </DialogFooter>
       </DialogContent>
@@ -81,7 +81,14 @@ interface PyTorchProps extends BaseProps {
   onApply: (layers: Draft['layers'], input: string[], skipped: Unsupported[]) => void
 }
 
-const splitShape = (s: string) => s.split(/[^\d]+/).filter(Boolean)
+function splitShape(shape: string): string[] {
+  const text = shape.trim()
+  const wrapped = (text.startsWith('(') && text.endsWith(')')) || (text.startsWith('[') && text.endsWith(']'))
+  const body = wrapped ? text.slice(1, -1).trim() : text
+  if (!/^\d+(?:(?:\s*[,x×*]\s*|\s+)\d+)*$/.test(body)) return []
+  const dimensions = body.split(/\s*[,x×*]\s*|\s+/)
+  return dimensions.every((d) => Number.isSafeInteger(Number(d)) && Number(d) > 0) ? dimensions : []
+}
 
 export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply }: PyTorchProps) {
   const [code, setCode] = useState('')
@@ -99,7 +106,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
   const misfit = first !== undefined && dims.length > 0 && !fitsRank(first, dims.length)
   const ready = known.length > 0 && dims.length > 0
   const apply = () => {
-    if (!parsed) return
+    if (!parsed || !ready) return
     onApply(draftFromLayers(known), dims, parsed.unsupported)
     setParsed(null)
     setCode('')
@@ -111,8 +118,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
         <DialogHeader>
           <DialogTitle className="font-hand text-lg font-normal">Import PyTorch code</DialogTitle>
           <DialogDescription>
-            Paste an <code className="font-mono">nn.Sequential(…)</code> or a module's <code className="font-mono">__init__</code>. The code is read, never executed. Add{' '}
-            <code className="font-mono whitespace-nowrap"># input: (16, 3, 128, 128)</code> to set the input shape.
+            Paste <code className="font-mono">nn.Sequential</code> or a module's <code className="font-mono">__init__</code> to read its layers.
           </DialogDescription>
         </DialogHeader>
         <textarea
@@ -186,6 +192,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
               onChange={(e) => setShape(e.target.value)}
             />
             <p id="import-pytorch-input-note" className="mt-0.5 text-[12px] text-destructive" data-testid="import-pytorch-input-note">
+              {dims.length === 0 && 'Enter positive whole dimensions, for example 16, 3, 128, 128.'}
               {misfit && `${first} cannot read a tensor with ${dims.length} ${dims.length === 1 ? 'dimension' : 'dimensions'}: enter the shape used in your exercise.`}
             </p>
           </div>

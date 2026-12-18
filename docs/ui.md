@@ -4,18 +4,19 @@
 
 ```
 ┌─ Topbar: app name · Presets · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
-├─ Summary strip: final shape · total params · model memory (MB + MiB) · activations · #layers · Precision ▾ ─┤
+├─ Summary strip: final shape · trainable params ··· [Memory] ──────────────────────────────────────┤
 ├──────── Left panel (≈ 420px, scroll) ────────┬──────────── Right panel ─────────────────────────┤
-│ Input tensor: N, C, H, W… (add/remove dims)  │ Tabs: [Table] [3D view]            ● out of date │
-│ Layer list:                                  │ Table: # · type · input · output · weights ·      │
-│   [#] [type ▾] [params inline…] [⧉ ↑ ↓ ✕]     │   biases · total · cumulative · activations       │
+│ Input tensor: N, C, H, W… (add/remove dims)  │ [Table] [3D view] [More columns]  ● out of date │
+│ Layer list:                                  │ Table: # · type · input · output · trainable       │
+│   [#] [type ▾] [params inline…] [⧉ ↑ ↓ ✕]     │   params                                            │
 │ + Add layer (searchable, grouped by category)│   row click → expandable KaTeX explanation        │
 └──────────────────────────────────────────────┴──────────────────────────────────────────────────┘
 ```
 
 ## Hard UX rules (tested by Playwright)
 
-1. Typing never computes. Computation runs only on **Calculate** or **⌘/Ctrl+Enter**.
+1. Draft edits compute on **Calculate** or **⌘/Ctrl+Enter**. Initial load, loading a preset or
+   import, Clear, Reset and undo of a reset also commit results.
 2. Inputs are **uncontrolled-by-engine**: their value is the raw draft string. Never reformat
    while typing; empty fields are allowed while editing. Never steal focus, never move caret.
    Use stable React keys (layer `id`), never index keys.
@@ -50,15 +51,18 @@
 
 ## Helping a first-time student
 
-- **First visit:** `Intro.tsx` shows three steps until dismissed (`nn-dims:intro`), and only without a saved network.
+- **First visit:** `Intro.tsx` shows a one-line hint until dismissed (`nn-dims:intro`), and only without a saved network.
+- **Presets:** a grouped list of names. Focus or hover a preset for its description and objective.
+- **Figures:** **Memory** opens model and activation estimates in MB and MiB, with a dtype picker.
+  **More columns** reveals weights, biases, cumulative parameters and per-output activation counts.
 - **Add a layer** (`layerSearch.ts`, pure): matches are ordered by the rank of the current tensor (an image
   gets Conv2d before Conv1d), an exact name always wins, Keras and lecture names work (`dense`, `fc`). ↑ ↓ choose, Enter adds.
 - **Help** (`glossary.ts`): one sentence per hyperparameter, on hovering its label. A unit test fails if one is missing.
-- **Explanation** (`explain.ts`): symbol legend, effect of the last change ("Since the previous Calculate"),
-  and why the other framework counts differently. The comparison figures are computed with the main run, on Calculate.
-- **Warnings** (`warnings.ts`): engine notes shown on the card and in the table. Linear on a (N, L, F) sequence is
-  not flagged; Linear on a feature map is.
-- **Import:** the dialog asks for the input shape; skipped lines stay listed next to the layers until dismissed.
+- **Explanation** (`explain.ts`): shape and parameter math, symbols and the effect of the last change.
+  Framework comparison, parameter tensors and model-specific sections open on request.
+- **Warnings** (`warnings.ts`): advisory notes open from the expanded row. A Linear layer on a sequence is
+  routine. A Linear layer on a feature map gets a note.
+- **Import:** the PyTorch dialog asks for the input shape. The skipped-line count next to the layers opens the list and can be dismissed.
 
 ## 3D view (`src/ui/viz3d/`, lazy-loaded)
 
@@ -76,7 +80,7 @@ Each layer output = a box sized by log-scaled (C, H, W) (or (L, F) for sequences
 category, sketchy edges (rough outlines on paper), labels with the shape. Orbit controls,
 click selects the layer (syncs the table). Labels are never hidden: colliding ones are
 staggered below the network with a dashed leader line (`viz3d/labels.ts`, pure and unit-tested). Imported with `React.lazy` so Three.js is only
-loaded when the tab opens.
+loaded when the tab opens. Without WebGL, the tab directs students to the table.
 
 ## Inside view (`src/ui/inside/`)
 
@@ -127,5 +131,5 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
   2D unrolled (`UnrolledDiagram.tsx`): time steps as columns (1, 2, 3, …, L), layers × directions as rows,
   forward/backward rows staggered so vertical arrows never cross a cell, `⊕ concat (N, 2·H)` between
   bidirectional layers, and the output (every step, or `[→h_L ; ←h_1]`).
-- **Attention:** facts row with `d_k = E / h` and the score matrix `(N, h, L, S)`: elements and bytes in
-  the selected precision.
+- **Diagram details:** legend, graph notes, repeat totals and attention facts. For attention, this includes
+  `d_k = E / h`, the score matrix `(N, h, L, S)`, its element count and bytes in the selected precision.

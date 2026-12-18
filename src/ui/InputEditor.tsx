@@ -1,6 +1,5 @@
 import { memo, type Dispatch } from 'react'
 import { Plus, X } from 'lucide-react'
-import { fmt } from '@/engine'
 import { DIM_NAMES, inputLabels, type Action, type ErrorMap } from './draft'
 
 interface Props {
@@ -13,15 +12,9 @@ interface Props {
 
 export const InputEditor = memo(function InputEditor({ input, firstLayerType, errors, dispatch }: Props) {
   const labels = inputLabels(input.length, firstLayerType)
-  const elems = input.reduce((acc, s) => acc * (Number.isInteger(Number(s)) && s.trim() !== '' ? Number(s) : NaN), 1)
   return (
     <section className="border-b-[1.5px] border-border p-3" data-testid="input-editor">
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="font-hand text-[17px] leading-none">Input tensor</h2>
-        <span className="font-mono text-[11px] tabular-nums text-muted-foreground" data-testid="input-elements">
-          {Number.isFinite(elems) ? `${fmt(elems)} elements` : '—'}
-        </span>
-      </div>
+      <h2 className="mb-2 font-hand text-[17px] leading-none">Input tensor</h2>
       <div className="flex flex-wrap items-end gap-1.5">
         {input.map((v, i) => (
           // index key is correct here: dims are positional, not reorderable
@@ -34,6 +27,7 @@ export const InputEditor = memo(function InputEditor({ input, firstLayerType, er
               data-testid={`input-dim-${i}`}
               className="field w-16"
               aria-invalid={errors[i] ? true : undefined}
+              aria-description={DIM_NAMES[labels[i]]}
               title={errors[i]}
               value={v}
               inputMode="numeric"
@@ -58,15 +52,6 @@ export const InputEditor = memo(function InputEditor({ input, firstLayerType, er
           <Plus className="size-3.5" />
         </button>
       </div>
-      <p className="mt-1.5 text-[11px] text-muted-foreground" data-testid="input-dims-legend">
-        {labels.map((l, i) => (
-          <span key={i}>
-            {i > 0 && ' · '}
-            <span className="font-mono font-semibold">{l}</span> {DIM_NAMES[l] ?? 'dimension'}
-          </span>
-        ))}
-        {labels.includes('C') && ', channels first'}
-      </p>
     </section>
   )
 })

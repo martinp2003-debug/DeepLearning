@@ -21,6 +21,7 @@ export default function App() {
   const [theme, toggleTheme] = useTheme()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [tab, setTab] = useState<string>('table')
+  const [moreColumns, setMoreColumns] = useState(false)
   const [dialog, setDialog] = useState<'json' | 'pytorch' | null>(null)
   const [insideId, setInsideId] = useState<string | null>(null)
   const [skipped, setSkipped] = useState<Unsupported[]>([])
@@ -67,13 +68,13 @@ export default function App() {
   }
   const goToLayer = (id: string) => {
     setSelectedId(id)
-    document.querySelector(`[data-testid="layer-row-${id}"]`)?.scrollIntoView({ block: 'center' })
+    document.getElementById(`layer-row-${id}`)?.scrollIntoView({ block: 'center' })
   }
   // After an explicit Calculate, bring the first problem into view. Focus and caret stay where they are.
   useEffect(() => {
     if (state.attempt === 0) return
     const failed = state.committed?.result.errors[0]?.id
-    const target = fieldErrors[0] ? document.getElementById(fieldErrors[0].fieldId) : failed ? document.querySelector(`[data-testid="layer-row-${failed}"]`) : null
+    const target = fieldErrors[0] ? document.getElementById(fieldErrors[0].fieldId) : failed ? document.getElementById(`layer-row-${failed}`) : null
     target?.scrollIntoView({ block: 'center' })
   }, [state.attempt]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -154,20 +155,20 @@ export default function App() {
             {skipped.length > 0 && (
               <div role="status" data-testid="import-skipped" className="border-b-[1.5px] border-amber-500/70 bg-amber-300/20 px-3 py-2 text-amber-900 dark:text-amber-200">
                 <div className="flex items-start gap-2">
-                  <p className="flex-1 font-medium">
-                    {skipped.length === 1 ? 'One line of your code was' : `${skipped.length} lines of your code were`} skipped. If it matters, add the missing {skipped.length === 1 ? 'layer' : 'layers'} by hand:
-                  </p>
+                  <details className="min-w-0 flex-1">
+                    <summary className="cursor-pointer font-medium">{skipped.length} {skipped.length === 1 ? 'line' : 'lines'} skipped</summary>
+                    <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
+                      {skipped.map((u, i) => (
+                        <li key={i} className="font-mono text-[12px] break-all">
+                          <span className="opacity-80">Line {u.line}:</span> {u.text}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                   <button type="button" className="underline decoration-dotted underline-offset-2" data-testid="import-skipped-dismiss" onClick={() => setSkipped([])}>
                     Dismiss
                   </button>
                 </div>
-                <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
-                  {skipped.map((u, i) => (
-                    <li key={i} className="font-mono text-[12px] break-all">
-                      <span className="opacity-80">line {u.line}:</span> {u.text}
-                    </li>
-                  ))}
-                </ul>
               </div>
             )}
             <InputEditor input={state.draft.input} firstLayerType={state.draft.layers[0]?.type} errors={state.errors.input} dispatch={dispatch} />
@@ -191,11 +192,12 @@ export default function App() {
                   <TabsTrigger value="table" data-testid="tab-table" className="px-3 font-hand text-[15px] font-normal">Table</TabsTrigger>
                   <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
                 </TabsList>
-                <p className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground" data-testid="results-hint">
-                  {tab === 'table'
-                    ? 'Click a row to see the formulas behind its shape and parameters.'
-                    : 'Drag to orbit · scroll to zoom · click a block to select its layer.'}
-                </p>
+                <div className="flex-1" />
+                {tab === 'table' && !!result?.layers.length && (
+                  <button type="button" className="btn" aria-pressed={moreColumns} onClick={() => setMoreColumns((v) => !v)} data-testid="more-columns">
+                    {moreColumns ? 'Fewer columns' : 'More columns'}
+                  </button>
+                )}
                 {dirty && (
                   <span data-testid="dirty-indicator" role="status" className="flex shrink-0 items-center gap-1.5 rounded-[6px_8px_7px_9px] border-[1.5px] border-amber-500/70 bg-amber-300/20 px-2 py-0.5 text-[12px] text-amber-900 dark:text-amber-200">
                     <span className="size-2 rounded-full bg-amber-500" /> Results are out of date: press Calculate
@@ -204,7 +206,7 @@ export default function App() {
               </div>
               <Intro />
               <TabsContent value="table" className="results-panel min-h-0 overflow-auto">
-                <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} moreColumns={moreColumns} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
               </TabsContent>
               <TabsContent value="3d" className="min-h-0 overflow-hidden">
                 {result && (

@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { fmt, shapeStr, type ExplainStep, type Framework, type LayerResult } from '@/engine'
+import { fmt, shapeStr, type ExplainSection, type ExplainStep, type Framework, type LayerResult } from '@/engine'
 import type { LayerFigures } from './draft'
 import { changeNote, frameworkNote, symbolsFor } from './explain'
 import { Tex } from './Tex'
@@ -52,13 +52,27 @@ function MonoNumbers({ text }: { text: string }) {
 
 interface Props {
   res: LayerResult
+  notes: string[]
   previous?: LayerFigures
   other?: LayerFigures
   framework: Framework
   onOpenInside?: (id: string) => void
 }
 
-export const Explanation = memo(function Explanation({ res, previous, other, framework, onOpenInside }: Props) {
+function SectionSteps({ steps }: Pick<ExplainSection, 'steps'>) {
+  return (
+    <dl className="grid grid-cols-[minmax(6rem,15rem)_minmax(0,3fr)] gap-x-4 gap-y-1.5">
+      {steps.map((st, i) => (
+        <div key={i} className="contents">
+          <dt className="pt-0.5 text-[12px] leading-snug text-muted-foreground">{TEX_LABEL.test(st.label) ? <Tex tex={st.label} /> : st.label}</dt>
+          <dd className="min-w-0 overflow-x-auto text-[13px]"><StepMath step={st} /></dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+export const Explanation = memo(function Explanation({ res, notes, previous, other, framework, onOpenInside }: Props) {
   const change = changeNote(res, previous)
   const versus = frameworkNote(res, other, framework)
   const symbols = res.explain.length > 0 ? symbolsFor(res.type) : []
@@ -70,46 +84,44 @@ export const Explanation = memo(function Explanation({ res, previous, other, fra
     )
   return (
     <div className="sticky left-0 w-[min(60rem,100cqw)] space-y-3 px-4 py-3" data-testid={`explain-${res.id}`}>
-      <p className="font-mono text-[12px] tabular-nums">
-        <span className="text-muted-foreground">in</span> {shapeStr(res.input)} <span className="mx-1 text-muted-foreground">→</span>
-        <span className="text-muted-foreground">out</span> <strong>{shapeStr(res.output)}</strong>
-        {res.internals && onOpenInside && (
-          <button type="button" className="btn ml-3 h-6 font-hand text-[14px]" data-testid={`explain-inside-${res.id}`} onClick={() => onOpenInside(res.id)}>
-            Look inside this layer ↗
-          </button>
-        )}
-      </p>
+      {res.internals && onOpenInside && (
+        <button type="button" className="btn h-6" data-testid={`explain-inside-${res.id}`} onClick={() => onOpenInside(res.id)}>
+          Look inside this layer ↗
+        </button>
+      )}
       {change && (
         <p data-testid={`explain-change-${res.id}`}>
           <span className="font-medium">Since the previous Calculate:</span> <span className="font-mono text-[12px] tabular-nums">{change}</span>
         </p>
       )}
       {versus && (
-        <p className="max-w-[46rem]" data-testid={`explain-framework-${res.id}`}>
-          <span className="font-medium">PyTorch vs Keras:</span> <MonoNumbers text={versus} />
-        </p>
+        <details>
+          <summary className="cursor-pointer">PyTorch vs Keras</summary>
+          <p className="mt-1 max-w-[46rem]" data-testid={`explain-framework-${res.id}`}><MonoNumbers text={versus} /></p>
+        </details>
       )}
       {res.error && <p className="text-destructive">{res.error}</p>}
-      {res.warnings.map((w, i) => (
-        <p key={i} className="text-amber-700 dark:text-amber-300">
-          Note: {w}
-        </p>
-      ))}
-      {res.explain.map((sec) => (
-        <section key={sec.title}>
-          <h4 className="mb-1.5 font-hand text-[16px] leading-none">{sec.title}</h4>
-          <dl className="grid grid-cols-[minmax(6rem,15rem)_minmax(0,3fr)] gap-x-4 gap-y-1.5">
-            {sec.steps.map((st, i) => (
-              <div key={i} className="contents">
-                <dt className="pt-0.5 text-[12px] leading-snug text-muted-foreground">{TEX_LABEL.test(st.label) ? <Tex tex={st.label} /> : st.label}</dt>
-                <dd className="min-w-0 overflow-x-auto text-[13px]">
-                  <StepMath step={st} />
-                </dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))}
+      {notes.length > 0 && (
+        <details>
+          <summary className="cursor-pointer">Layer notes</summary>
+          <ul className="mt-1 list-disc pl-4" data-testid={`result-warning-${res.id}`}>
+            {notes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+        </details>
+      )}
+      {res.explain.map(({ title, steps }) =>
+        title === 'Dimensions' || title === 'Parameters' ? (
+          <section key={title}>
+            <h4 className="mb-1.5 font-hand text-[16px] leading-none">{title}</h4>
+            <SectionSteps steps={steps} />
+          </section>
+        ) : (
+          <details key={title}>
+            <summary className="mb-1.5 cursor-pointer">{title}</summary>
+            <SectionSteps steps={steps} />
+          </details>
+        ),
+      )}
       {symbols.length > 0 && (
         <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground" data-testid={`explain-symbols-${res.id}`}>
           {symbols.map(([tex, meaning]) => (
@@ -120,32 +132,34 @@ export const Explanation = memo(function Explanation({ res, previous, other, fra
         </p>
       )}
       {res.params.length > 0 && (
-        <section>
-          <h4 className="mb-1.5 font-hand text-[16px] leading-none">Parameter tensors</h4>
-          <table className="font-mono text-[12px] tabular-nums" data-testid={`param-groups-${res.id}`}>
-            <thead>
-              <tr className="text-left text-muted-foreground">
-                <th className="border-b border-border pr-6 pb-0.5 font-normal">name</th>
-                <th className="border-b border-border pr-6 pb-0.5 font-normal">kind</th>
-                <th className="border-b border-border pr-6 pb-0.5 font-normal">shape</th>
-                <th className="border-b border-border pb-0.5 text-right font-normal">count</th>
-              </tr>
-            </thead>
-            <tbody>
-              {res.params.map((g) => (
-                <tr key={g.name}>
-                  <td className="pr-6">{g.name}</td>
-                  <td className="pr-6 text-muted-foreground">
-                    {g.kind}
-                    {!g.trainable && ' (non-trainable)'}
-                  </td>
-                  <td className="pr-6">{shapeStr(g.shape)}</td>
-                  <td className="text-right">{fmt(g.count)}</td>
+        <details>
+          <summary className="mb-1.5 cursor-pointer">Parameter tensors</summary>
+          <div className="overflow-x-auto">
+            <table className="font-mono text-[12px] tabular-nums" data-testid={`param-groups-${res.id}`}>
+              <thead>
+                <tr className="text-left text-muted-foreground">
+                  <th className="border-b border-border pr-6 pb-0.5 font-normal">name</th>
+                  <th className="border-b border-border pr-6 pb-0.5 font-normal">kind</th>
+                  <th className="border-b border-border pr-6 pb-0.5 font-normal">shape</th>
+                  <th className="border-b border-border pb-0.5 text-right font-normal">count</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+              </thead>
+              <tbody>
+                {res.params.map((g) => (
+                  <tr key={g.name}>
+                    <td className="pr-6">{g.name}</td>
+                    <td className="pr-6 text-muted-foreground">
+                      {g.kind}
+                      {!g.trainable && ' (non-trainable)'}
+                    </td>
+                    <td className="pr-6">{shapeStr(g.shape)}</td>
+                    <td className="text-right">{fmt(g.count)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
     </div>
   )

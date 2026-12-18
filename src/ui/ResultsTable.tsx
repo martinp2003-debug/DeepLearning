@@ -1,5 +1,5 @@
 import { Fragment, useState, type KeyboardEvent } from 'react'
-import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { BYTES_PER_ELEMENT, DTYPE_LABEL, bytesFor, fmt, shapeStr, toMB, type DType, type RunResult } from '@/engine'
 import { categoryOf } from './categories'
 import type { LayerFigures } from './draft'
@@ -18,6 +18,7 @@ interface Props {
   /** Layers on the left that the last calculation has not seen. */
   pendingLayers: number
   dtype: DType
+  moreColumns: boolean
   selectedId: string | null
   onSelect: (id: string) => void
   /** Open the inside view of a composite layer (LSTM, attention…). */
@@ -27,7 +28,7 @@ interface Props {
 const TH = 'sticky top-0 z-10 bg-card px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground border-b-[1.5px] border-border whitespace-nowrap'
 const TD = 'px-2 py-1 whitespace-nowrap font-mono tabular-nums'
 
-export function ResultsTable({ result, previous, otherFramework, pendingLayers, dtype, selectedId, onSelect, onOpenInside }: Props) {
+export function ResultsTable({ result, previous, otherFramework, pendingLayers, dtype, moreColumns, selectedId, onSelect, onOpenInside }: Props) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
   if (!result)
     return (
@@ -64,21 +65,22 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
       toggle(id)
     }
   }
+  const columnCount = moreColumns ? 9 : 5
   return (
-    <table className="min-w-[44rem] border-separate border-spacing-0 text-[12px]" data-testid="results-table">
+    <table className="w-full border-separate border-spacing-0 text-[12px]" data-testid="results-table">
       <thead>
         <tr>
           <th className={TH}>#</th>
           <th className={TH}>Type</th>
           <th className={TH}>Input shape</th>
           <th className={TH}>Output shape</th>
-          <th className={`${TH} text-right`}>Weights</th>
-          <th className={`${TH} text-right`}>Biases</th>
-          <th className={`${TH} text-right`}>Total</th>
-          <th className={`${TH} text-right`}>Cumulative</th>
-          <th className={`${TH} text-right`} title={`Output activation: elements, and megabytes in ${DTYPE_LABEL[dtype]} (${BYTES_PER_ELEMENT[dtype]} B/element)`}>
+          {moreColumns && <th className={`${TH} text-right`}>Weights</th>}
+          {moreColumns && <th className={`${TH} text-right`}>Biases</th>}
+          <th className={`${TH} text-right`}>Trainable params</th>
+          {moreColumns && <th className={`${TH} text-right`}>Cumulative</th>}
+          {moreColumns && <th className={`${TH} text-right`} title={`Output activation: elements, and megabytes in ${DTYPE_LABEL[dtype]} (${BYTES_PER_ELEMENT[dtype]} B/element)`}>
             Activations
-          </th>
+          </th>}
         </tr>
       </thead>
       <tbody>
@@ -133,11 +135,11 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
                 </td>
                 <td className={`${TD} border-b border-border/60`}>{shapeStr(l.input)}</td>
                 <td className={`${TD} border-b border-border/60`}>{bad ? 'error' : shapeStr(l.output)}</td>
-                <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.weights)}</td>
-                <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.biases)}</td>
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.weights)}</td>}
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.biases)}</td>}
                 <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.trainable)}</td>
-                <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.cumulative)}</td>
-                <td className={`${TD} border-b border-border/60 text-right`}>
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.cumulative)}</td>}
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>
                   {skipped || bad ? (
                     '—'
                   ) : (
@@ -145,30 +147,20 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
                       {fmt(l.activationElements)} <span className="text-muted-foreground">· {mb(toMB(bytesFor(l.activationElements, dtype)))}</span>
                     </>
                   )}
-                </td>
+                </td>}
               </tr>
               {bad && (
                 <tr data-testid={`result-error-${l.id}`} className="bg-destructive/10 text-destructive">
                   <td />
-                  <td colSpan={8} className="border-b border-border/60 px-2 pb-1.5">
+                  <td colSpan={columnCount - 1} className="border-b border-border/60 px-2 pb-1.5">
                     <span className="sticky left-2 block max-w-[min(60rem,calc(100cqw-3rem))]">{l.error}</span>
                   </td>
                 </tr>
               )}
-              {notes.map((w) => (
-                <tr key={w} data-testid={`result-warning-${l.id}`} className="bg-amber-300/15 text-amber-900 dark:text-amber-200">
-                  <td />
-                  <td colSpan={8} className="border-b border-border/60 px-2 py-1">
-                    <span className="sticky left-2 flex max-w-[min(60rem,calc(100cqw-3rem))] items-start gap-1.5">
-                      <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {w}
-                    </span>
-                  </td>
-                </tr>
-              ))}
               {isOpen && (
                 <tr>
-                  <td colSpan={9} className="border-b border-border bg-muted/40">
-                    <Explanation res={l} previous={previous?.get(l.id)} other={otherFramework?.get(l.id)} framework={result.framework} onOpenInside={onOpenInside} />
+                  <td colSpan={columnCount} className="border-b border-border bg-muted/40">
+                    <Explanation res={l} notes={notes} previous={previous?.get(l.id)} other={otherFramework?.get(l.id)} framework={result.framework} onOpenInside={onOpenInside} />
                   </td>
                 </tr>
               )}
@@ -179,11 +171,11 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
       <tfoot>
         <tr className="font-semibold">
           <td className={TD} colSpan={4}>{result.ok ? 'Total' : 'Total before the error'}</td>
-          <td className={`${TD} text-right`}>{fmt(result.totalWeights)}</td>
-          <td className={`${TD} text-right`}>{fmt(result.totalBiases)}</td>
+          {moreColumns && <td className={`${TD} text-right`}>{fmt(result.totalWeights)}</td>}
+          {moreColumns && <td className={`${TD} text-right`}>{fmt(result.totalBiases)}</td>}
           <td className={`${TD} text-right`}>{fmt(result.totalTrainable)}</td>
-          <td className={TD} />
-          <td className={`${TD} text-right`}>{fmt(result.totalActivationElements)}</td>
+          {moreColumns && <td className={TD} />}
+          {moreColumns && <td className={`${TD} text-right`}>{fmt(result.totalActivationElements)}</td>}
         </tr>
       </tfoot>
     </table>

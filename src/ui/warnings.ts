@@ -5,7 +5,7 @@ const isSpatial = (type: string) => /^(Conv|ConvTranspose|MaxPool|AvgPool|Adapti
 const NONE: string[] = []
 
 /**
- * Notes worth showing without opening the explanation. Linear on a (N, L, F) sequence is normal after an
+ * Notes worth highlighting in the explanation. Linear on a (N, L, F) sequence is normal after an
  * Embedding or an encoder, so its "only the last dimension" note is kept for feature maps.
  */
 export function shownWarnings(layers: (LayerResult | undefined)[], i: number): string[] {

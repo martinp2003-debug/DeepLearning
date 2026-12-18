@@ -121,7 +121,7 @@ export const generativePresets: Preset[] = [
     objective: '\\min\\ \\lVert x - \\hat{x} \\rVert^2 + D_{KL}(\\mathcal{N}(\\mu, \\sigma^2) \\Vert \\mathcal{N}(0, I))',
   },
   {
-    id: 'vqvae', name: 'VQ-VAE', group: AE, architecture: vqvae,
+    id: 'vqvae', name: 'VQ-VAE (simplified)', group: AE, architecture: vqvae,
     description: 'A 64×64 image becomes a 16×16 grid of indices into 512 learned vectors. Simplified: the residual blocks of the paper are left out.',
     objective: '\\lVert x - \\hat{x} \\rVert^2 + \\lVert \\mathrm{sg}[z_e] - e \\rVert^2 + \\beta \\lVert z_e - \\mathrm{sg}[e] \\rVert^2',
   },
@@ -151,27 +151,27 @@ export const generativePresets: Preset[] = [
     objective: 'w = f(z),\\quad z \\sim \\mathcal{N}(0, I)',
   },
   {
-    id: 'stylegan-synthesis-block', name: 'StyleGAN2 synthesis block', group: GAN, architecture: styleganSynthesisBlock,
-    description: 'Resolution 64 → 128: w rescales the convolution weights of each layer, noise adds fine detail, toRGB gives the image. The sum with the RGB of the previous block has no parameters and is not shown.',
+    id: 'stylegan-synthesis-block', name: 'StyleGAN2 block (simplified)', group: GAN, architecture: styleganSynthesisBlock,
+    description: 'One 64 → 128 synthesis block, with bilinear upsampling. The RGB skip sum and fixed noise buffers are omitted. Style w is an implicit input.',
     objective: "\\theta'' = \\mathrm{demod}(s \\cdot \\theta),\\quad s = A\\,w",
   },
   {
     id: 'dit-s2', name: 'DiT-S/2', group: DIFFUSION, architecture: ditS2,
-    description: 'Diffusion Transformer on a 4×32×32 latent, cut into 256 patches: 32 865 056 trained parameters, 33M in the paper.',
+    description: 'Diffusion Transformer on a 4×32×32 latent, split into 256 patches. The 1D positional encoding stands in for DiT’s fixed 2D table, which adds 98 304 frozen values to the 32 865 056 learned parameters.',
     objective: NOISE_LOSS,
   },
   {
     id: 'dit-xl2', name: 'DiT-XL/2', group: DIFFUSION, architecture: ditXl2,
-    description: '28 blocks, E = 1152: 674 834 720 trained parameters. The paper counts 675M (675 129 632) with the fixed position table, 256 × 1152. Flow matching (SiT) trains the same network to predict a velocity.',
+    description: '28 blocks, E = 1152. The 1D positional encoding stands in for DiT’s fixed 2D table, which adds 294 912 frozen values to the 674 834 720 learned parameters.',
     objective: NOISE_LOSS,
   },
   {
-    id: 'ldm-sd15-unet', name: 'Latent diffusion U-Net (Stable Diffusion v1.5)', group: DIFFUSION, architecture: ldmUnet,
+    id: 'ldm-sd15-unet', name: 'SD v1.5 U-Net', group: DIFFUSION, architecture: ldmUnet,
     description: 'Removes noise from a latent, not from pixels: a separate VAE compresses 3×512×512 to 4×64×64 (8 times smaller per side), and a CLIP text encoder turns the prompt into 77 tokens of size 768. U-Net alone: 859 520 964 parameters.',
     objective: NOISE_LOSS,
   },
   {
-    id: 'controlnet-sd15', name: 'ControlNet (Stable Diffusion v1.5)', group: DIFFUSION, architecture: controlnetSd15,
+    id: 'controlnet-sd15', name: 'SD v1.5 ControlNet', group: DIFFUSION, architecture: controlnetSd15,
     description: 'Adds an image condition (edges, pose, depth) to a locked U-Net. Only a copy of its encoder is trained, connected by convolutions that start at zero: 361 279 120 trained and 859 520 964 frozen parameters.',
     objective: 'y = F(x; \\Theta) + \\mathcal{Z}(F(x + \\mathcal{Z}(c_f); \\Theta_c))',
   },

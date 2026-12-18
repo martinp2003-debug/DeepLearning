@@ -58,9 +58,6 @@ export function ShortcutsPopover() {
                 </div>
               ))}
             </dl>
-            <p className="mt-2.5 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground">
-              Typing never recalculates: results update only when you press Calculate.
-            </p>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

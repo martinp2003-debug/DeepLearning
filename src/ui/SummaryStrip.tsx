@@ -1,5 +1,5 @@
 import { DTYPES, DTYPE_LABEL, bytesFor, fmt, shapeStr, toMB, toMiB, type DType, type RunResult } from '@/engine'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover } from '@base-ui/react/popover'
 import { num } from './format'
 
 interface Props {
@@ -58,59 +58,57 @@ export function SummaryStrip({ result, dtype, onGoToLayer, onDtype }: Props) {
           )}
         </span>
       </div>
-      <Tooltip>
-        <TooltipTrigger render={<div className="cursor-help underline decoration-border decoration-dotted underline-offset-4" data-testid="summary-memory-wrap" />}>
-          <Stat label={`Model memory (${DTYPE_LABEL[dtype]})${partial}`} testid="summary-model-memory">
-            {result ? both(modelBytes) : '—'}
-          </Stat>
-        </TooltipTrigger>
-        <TooltipContent className="block max-w-none p-2">
-          <table className="font-mono text-[11px] tabular-nums" data-testid="memory-table">
-            <thead>
-              <tr className="text-left text-muted-foreground">
-                <th className="pr-3 font-normal">dtype</th>
-                <th className="pr-3 text-right font-normal">model MB</th>
-                <th className="pr-3 text-right font-normal">model MiB</th>
-                <th className="pr-3 text-right font-normal">acts MB</th>
-                <th className="text-right font-normal">acts MiB</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DTYPES.map((d) => (
-                <tr key={d} className={d === dtype ? 'font-semibold' : ''}>
-                  <td className="pr-3">{DTYPE_LABEL[d]}</td>
-                  <td className="pr-3 text-right">{num(toMB(bytesFor(params, d)))}</td>
-                  <td className="pr-3 text-right">{num(toMiB(bytesFor(params, d)))}</td>
-                  <td className="pr-3 text-right">{num(toMB(bytesFor(act, d)))}</td>
-                  <td className="text-right">{num(toMiB(bytesFor(act, d)))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TooltipContent>
-      </Tooltip>
-      <Stat label="Activations (incl. input)" testid="summary-activation-memory">
-        {result ? both(actBytes) : '—'}
-      </Stat>
-      <Stat label="Layers" testid="summary-layer-count">
-        {result ? result.layers.length : '—'}
-      </Stat>
-      <label className="flex flex-col">
-        <span className={LABEL}>Precision</span>
-        <select
-          aria-label="Precision used for the memory figures"
-          data-testid="dtype-select"
-          className="field h-6 w-[4.5rem] font-mono text-[12px]"
-          value={dtype}
-          onChange={(e) => onDtype(e.target.value as DType)}
-        >
-          {DTYPES.map((d) => (
-            <option key={d} value={d}>
-              {DTYPE_LABEL[d]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {result && (
+        <Popover.Root>
+          <Popover.Trigger className="btn ml-auto" data-testid="summary-memory-wrap">Memory</Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Positioner align="end" sideOffset={6} className="z-50">
+              <Popover.Popup className="sketch-pop max-w-[calc(100vw-2rem)] space-y-3 bg-popover p-3 text-popover-foreground" data-testid="memory-popover">
+                <Popover.Title className="text-sm font-medium">Memory estimate{partial}</Popover.Title>
+                <div className="flex flex-wrap gap-4">
+                  <Stat label={`Model (${DTYPE_LABEL[dtype]})`} testid="summary-model-memory">{both(modelBytes)}</Stat>
+                  <Stat label="Activations (including input)" testid="summary-activation-memory">{both(actBytes)}</Stat>
+                  <label className="flex flex-col">
+                    <span className={LABEL}>Precision</span>
+                    <select
+                      aria-label="Precision used for the memory figures"
+                      data-testid="dtype-select"
+                      className="field h-6 w-[4.5rem] font-mono text-[12px]"
+                      value={dtype}
+                      onChange={(e) => onDtype(e.target.value as DType)}
+                    >
+                      {DTYPES.map((d) => <option key={d} value={d}>{DTYPE_LABEL[d]}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <table className="font-mono text-[11px] tabular-nums" data-testid="memory-table">
+                  <thead>
+                    <tr className="text-left text-muted-foreground">
+                      <th className="pr-3 font-normal">dtype</th>
+                      <th className="pr-3 text-right font-normal">model MB</th>
+                      <th className="pr-3 text-right font-normal">model MiB</th>
+                      <th className="pr-3 text-right font-normal">acts MB</th>
+                      <th className="text-right font-normal">acts MiB</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {DTYPES.map((d) => (
+                      <tr key={d} className={d === dtype ? 'font-semibold' : ''}>
+                        <td className="pr-3">{DTYPE_LABEL[d]}</td>
+                        <td className="pr-3 text-right">{num(toMB(bytesFor(params, d)))}</td>
+                        <td className="pr-3 text-right">{num(toMiB(bytesFor(params, d)))}</td>
+                        <td className="pr-3 text-right">{num(toMB(bytesFor(act, d)))}</td>
+                        <td className="text-right">{num(toMiB(bytesFor(act, d)))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="max-w-80 text-[11px] text-muted-foreground">Activations sum the input and each layer output. Peak and training memory depend on the execution strategy.</p>
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
     </div>
   )
 }

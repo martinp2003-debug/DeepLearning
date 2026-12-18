@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
 import { STORAGE_KEY } from './draft'
-import { MOD } from './Shortcuts'
 
 const DISMISSED_KEY = 'nn-dims:intro'
 
@@ -14,7 +13,7 @@ function isFirstVisit(): boolean {
   }
 }
 
-/** One-time hint: the three steps of the app, then where the explanations are. */
+/** Dismissible first-visit hint. */
 export function Intro() {
   const [open, setOpen] = useState(isFirstVisit)
   if (!open) return null
@@ -27,22 +26,8 @@ export function Intro() {
     }
   }
   return (
-    <section aria-label="Getting started" data-testid="intro" className="sketch mx-3 mb-2 flex max-w-[60rem] items-start gap-3 bg-accent px-3 py-2">
-      <div className="min-w-0 flex-1">
-        <p className="font-medium">This is an example network. To solve your own exercise:</p>
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5">
-          <li>
-            Set the <strong className="font-medium">input tensor</strong> on the left, batch size first.
-          </li>
-          <li>
-            Press <strong className="font-medium">Clear</strong> and add your layers, or start from <strong className="font-medium">Presets</strong> or{' '}
-            <strong className="font-medium">File</strong> (PyTorch code).
-          </li>
-          <li>
-            Press <strong className="font-medium">Calculate</strong> ({MOD}+Enter). Then click a table row to read the formulas with your numbers.
-          </li>
-        </ol>
-      </div>
+    <section aria-label="Getting started" data-testid="intro" className="mx-3 mb-2 flex items-center justify-between gap-3 rounded-md bg-accent px-3 py-1 text-[12px]">
+      <p>Edit the example, then press <strong className="font-medium">Calculate</strong>. Open a row to see its math.</p>
       <button type="button" aria-label="Hide this hint" title="Hide this hint" data-testid="intro-dismiss" className="btn-ghost size-6 shrink-0" onClick={dismiss}>
         <X className="size-3.5" />
       </button>
