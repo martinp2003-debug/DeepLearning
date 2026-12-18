@@ -155,7 +155,7 @@ export const transformerDecoder: Architecture = {
   input: [16, 64],
   layers: [
     { id: 'embedding', type: 'Embedding', params: { num_embeddings: 10000, embedding_dim: 256 } },
-    { id: 'decoder', type: 'TransformerDecoder', params: { num_layers: 2, nhead: 8, dim_feedforward: 1024, dropout: 0.1 } },
+    { id: 'decoder', type: 'TransformerDecoder', params: { num_layers: 2, nhead: 8, dim_feedforward: 1024, dropout: 0.1, cross_attention: false } },
     { id: 'lm_head', type: 'Linear', params: { out_features: 10000 } },
   ],
 }

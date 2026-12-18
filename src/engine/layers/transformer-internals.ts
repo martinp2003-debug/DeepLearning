@@ -132,6 +132,8 @@ export function ffnGraph(f: FfnSpec, get: Lookup): InternalGraph {
 /** Build a graph of a (possibly repeated) Transformer encoder/decoder layer. */
 export interface StackSpec {
   decoder: boolean
+  /** Decoder only: include cross-attention + norm3 (PyTorch default). false = GPT-style decoder-only block. Default true. */
+  cross?: boolean
   /** Param name prefix of the stack, e.g. "encoder." inside nn.Transformer. Default "". */
   prefix?: string
   N: number
@@ -160,6 +162,7 @@ const layerNorm = (id: string, label: string, shape: number[], prefix: string, g
 /** One encoder/decoder layer, repeated `numLayers` times. */
 function stackLayerGraph(s: StackSpec, get: Lookup): InternalGraph {
   const { N, L, E } = s
+  const cross = s.decoder && s.cross !== false
   const S = s.S ?? L
   const pre = `${s.prefix ?? ''}layers.0.`
   const sub = (id: string, label: string, g: InternalGraph, note: string): InternalNode =>
@@ -173,14 +176,14 @@ function stackLayerGraph(s: StackSpec, get: Lookup): InternalGraph {
   const blocks: { node: InternalNode; extraIn?: string }[] = [
     { node: sub('sa', s.decoder ? 'masked self-attention' : 'self-attention', sa, `${s.h} heads attend over the ${L} positions.`) },
   ]
-  if (s.decoder) {
+  if (cross) {
     const ca = attentionGraph({ id: 'cross_attn', title: 'Cross-attention', prefix: `${pre}multihead_attn.`, N, L, S, E, h: s.h, masked: false, cross: true }, get)
     blocks.push({ node: sub('ca', 'cross-attention', ca, 'Queries from the decoder, keys and values from the encoder memory.'), extraIn: 'mem' })
   }
   blocks.push({ node: sub('ffn', 'feed-forward', ffn, `E → F → E per position (F = ${s.F}).`) })
 
   const nodes: InternalNode[] = [node('x', 'x', 'input', [[N, L, E]], [], 'x \\in \\mathbb{R}^{N \\times L \\times E}', 'Input of this layer (output of the previous one).')]
-  if (s.decoder) nodes.push(node('mem', 'memory', 'input', [[N, S, E]], [], 'm \\in \\mathbb{R}^{N \\times S \\times E}',
+  if (cross) nodes.push(node('mem', 'memory', 'input', [[N, S, E]], [], 'm \\in \\mathbb{R}^{N \\times S \\times E}',
     s.S === undefined ? 'Encoder output. This layer has no separate memory input: S = L is assumed.' : `Encoder output (S = ${S} source positions). Every decoder layer reads the same memory.`))
   const edges: InternalEdge[] = []
   let cur = 'x'

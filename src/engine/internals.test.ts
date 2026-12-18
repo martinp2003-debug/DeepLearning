@@ -62,6 +62,7 @@ describe('internals: params add up to the layer total', () => {
     ['TransformerEncoder', { num_layers: 1, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
     ['TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 32 }, [4, 7, 16]],
     ['TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
+    ['TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 32, cross_attention: false }, [4, 7, 16]],
     ['Transformer', { num_encoder_layers: 2, num_decoder_layers: 3, nhead: 4, dim_feedforward: 32, tgt_len: 5 }, [4, 7, 16]],
     ['Transformer', { num_encoder_layers: 1, num_decoder_layers: 1, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
     ['Transformer', { num_encoder_layers: 3, num_decoder_layers: 2, nhead: 4, dim_feedforward: 32, bias: false }, [4, 7, 16]],
