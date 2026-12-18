@@ -213,7 +213,59 @@ case("Embedding -> Encoder -> Linear", [2, 12], [
     L("TransformerEncoder", dict(num_layers=2, nhead=4, dim_feedforward=64), encoder(32, 4, 64, 2)),
     L("Linear", dict(out_features=500), nn.Linear(32, 500))], dtype="long")
 
+
+class PositionalEncoding(nn.Module):
+    """Sinusoidal (no state counted) or learned table of max_len x E."""
+
+    def __init__(self, E, max_len=5000, learned=False):
+        super().__init__()
+        self.table = nn.Embedding(max_len, E) if learned else None
+        if not learned:
+            pos = torch.arange(max_len).unsqueeze(1)
+            angle = pos / 10000 ** (torch.arange(0, E, 2) / E)
+            pe = torch.zeros(max_len, E)
+            pe[:, 0::2], pe[:, 1::2] = torch.sin(angle), torch.cos(angle)
+            self.pe = pe  # plain attribute: not a parameter
+
+    def forward(self, x):
+        pe = self.table.weight if self.table is not None else self.pe
+        return x + pe[: x.shape[1]]
+
+
+def full_transformer(E, T, **kw):
+    """nn.Transformer fed with src (N, S, E) and an already embedded target (N, T, E)."""
+    return Fn(nn.Transformer(E, batch_first=True, **kw), lambda m, src: m(src, torch.zeros(src.shape[0], T, E)))
+
+
+def transformer_case(name, inp, T, **kw):
+    case(name, inp, [L("Transformer", dict(tgt_len=T, **kw), full_transformer(inp[2], T or inp[1], **kw))])
+
+
+def transformer_model(name, inp, V, E, T, **kw):
+    case(name, inp, [
+        L("Embedding", dict(num_embeddings=V, embedding_dim=E), nn.Embedding(V, E)),
+        L("PositionalEncoding", dict(max_len=5000, learned=False), PositionalEncoding(E)),
+        L("Transformer", dict(tgt_len=T, **kw), full_transformer(E, T, **kw)),
+        L("Linear", dict(out_features=V), nn.Linear(E, V))], dtype="long")
+
+
+case("PositionalEncoding sinusoidal", [2, 10, 32],
+     [L("PositionalEncoding", {}, PositionalEncoding(32))])
+case("PositionalEncoding learned", [2, 10, 32],
+     [L("PositionalEncoding", dict(max_len=64, learned=True), PositionalEncoding(32, 64, True))])
+transformer_case("Transformer default config (44 140 544)", [2, 10, 512], 0)
+transformer_case("Transformer small, T != S", [2, 10, 32], 7,
+                 nhead=4, num_encoder_layers=2, num_decoder_layers=3, dim_feedforward=64)
+transformer_case("Transformer norm_first gelu", [2, 6, 32], 9,
+                 nhead=2, num_encoder_layers=1, num_decoder_layers=2, dim_feedforward=48, activation="gelu", norm_first=True)
+transformer_case("Transformer bias=false", [2, 6, 32], 4,
+                 nhead=4, num_encoder_layers=2, num_decoder_layers=1, dim_feedforward=64, bias=False)
+
 # ---------- full models ----------
+transformer_model("Transformer encoder-decoder (preset transformer-full)", [16, 64], 10000, 256, 48,
+                  nhead=8, num_encoder_layers=3, num_decoder_layers=3, dim_feedforward=1024)
+transformer_model("Transformer base (preset transformer-base-vaswani)", [16, 64], 37000, 512, 64,
+                  nhead=8, num_encoder_layers=6, num_decoder_layers=6, dim_feedforward=2048)
 case("Reference CNN (preset)", [16, 3, 128, 128], [
     L("Conv2d", dict(out_channels=64, kernel_size=7, stride=1, padding=3), nn.Conv2d(3, 64, 7, 1, 3)),
     L("MaxPool2d", dict(kernel_size=2, stride=2), nn.MaxPool2d(2, 2)),

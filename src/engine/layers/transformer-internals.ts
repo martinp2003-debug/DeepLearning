@@ -6,6 +6,7 @@
  * Encoder layer (post-norm):  x = norm1(x + SA(x));            x = norm2(x + FFN(x))
  *                (norm_first): x = x + SA(norm1(x));            x = x + FFN(norm2(x))
  * Decoder layer adds masked self-attention and cross-attention (K, V from memory) with norm1..3.
+ * nn.Transformer = encoder stack → encoder.norm → memory → decoder stack (fed by the target) → decoder.norm.
  */
 import { n } from '../tex'
 import { owned, slice, whole } from '../internals'
@@ -150,8 +151,12 @@ export function ffnGraph(f: FfnSpec, get: Lookup): InternalGraph {
 /** Build a graph of a (possibly repeated) Transformer encoder/decoder layer. */
 export interface StackSpec {
   decoder: boolean
+  /** Param name prefix of the stack, e.g. "encoder." inside nn.Transformer. Default "". */
+  prefix?: string
   N: number
   L: number
+  /** Memory length of the decoder cross-attention. Undefined = no separate memory input, S = L assumed. */
+  S?: number
   E: number
   h: number
   F: number
@@ -161,13 +166,24 @@ export interface StackSpec {
 }
 
 export function stackInternals(s: StackSpec, get: Lookup): Internals {
+  return { graphs: [stackLayerGraph(s, get)] }
+}
+
+const layerNorm = (id: string, label: string, shape: number[], prefix: string, get: Lookup): InternalNode => {
+  const b = get(`${prefix}.bias`)
+  return node(id, label, 'norm', [shape], owned(whole(req(get, `${prefix}.weight`)), b && whole(b)),
+    `\\gamma \\odot \\frac{x - \\mu}{\\sqrt{\\sigma^2 + \\epsilon}}${b ? ' + \\beta' : ''}`,
+    b ? 'Normalize each position over its E features; γ and β (size E each) are learned.' : 'Normalize each position over its E features; γ (size E) is learned, no β because bias = False.')
+}
+
+/** One encoder/decoder layer, repeated `numLayers` times. */
+function stackLayerGraph(s: StackSpec, get: Lookup): InternalGraph {
   const { N, L, E } = s
-  const pre = 'layers.0.'
+  const S = s.S ?? L
+  const pre = `${s.prefix ?? ''}layers.0.`
   const sub = (id: string, label: string, g: InternalGraph, note: string): InternalNode =>
     node(id, label, 'block', [[N, L, E]], [], undefined, note, { detail: g })
-  const norm = (id: string, i: number): InternalNode =>
-    node(id, `LayerNorm (norm${i})`, 'norm', [[N, L, E]], [whole(req(get, `${pre}norm${i}.weight`)), whole(req(get, `${pre}norm${i}.bias`))],
-      `\\gamma \\odot \\frac{x - \\mu}{\\sqrt{\\sigma^2 + \\epsilon}} + \\beta`, 'Normalize each position over its E features; γ and β (size E each) are learned.')
+  const norm = (id: string, i: number): InternalNode => layerNorm(id, `LayerNorm (norm${i})`, [N, L, E], `${pre}norm${i}`, get)
   const add = (id: string): InternalNode =>
     node(id, '+ residual', 'residual', [[N, L, E]], [], 'x + \\operatorname{Sublayer}(\\cdot)', 'Skip connection: add the block input back (dropout before it in training).')
 
@@ -177,13 +193,14 @@ export function stackInternals(s: StackSpec, get: Lookup): Internals {
     { node: sub('sa', s.decoder ? 'masked self-attention' : 'self-attention', sa, `${s.h} heads attend over the ${L} positions.`) },
   ]
   if (s.decoder) {
-    const ca = attentionGraph({ id: 'cross_attn', title: 'Cross-attention', prefix: `${pre}multihead_attn.`, N, L, S: L, E, h: s.h, masked: false, cross: true }, get)
+    const ca = attentionGraph({ id: 'cross_attn', title: 'Cross-attention', prefix: `${pre}multihead_attn.`, N, L, S, E, h: s.h, masked: false, cross: true }, get)
     blocks.push({ node: sub('ca', 'cross-attention', ca, 'Queries from the decoder, keys and values from the encoder memory.'), extraIn: 'mem' })
   }
   blocks.push({ node: sub('ffn', 'feed-forward', ffn, `E → F → E per position (F = ${s.F}).`) })
 
   const nodes: InternalNode[] = [node('x', 'x', 'input', [[N, L, E]], [], 'x \\in \\mathbb{R}^{N \\times L \\times E}', 'Input of this layer (output of the previous one).')]
-  if (s.decoder) nodes.push(node('mem', 'memory', 'input', [[N, L, E]], [], 'm \\in \\mathbb{R}^{N \\times S \\times E}', 'Encoder output. This app has no separate memory input: S = L is assumed.'))
+  if (s.decoder) nodes.push(node('mem', 'memory', 'input', [[N, S, E]], [], 'm \\in \\mathbb{R}^{N \\times S \\times E}',
+    s.S === undefined ? 'Encoder output. This layer has no separate memory input: S = L is assumed.' : `Encoder output (S = ${S} source positions). Every decoder layer reads the same memory.`))
   const edges: InternalEdge[] = []
   let cur = 'x'
   blocks.forEach((b, i) => {
@@ -207,18 +224,74 @@ export function stackInternals(s: StackSpec, get: Lookup): Internals {
 
   const kind = s.decoder ? 'Decoder' : 'Encoder'
   return {
+    id: 'layer',
+    title: `Transformer${kind}Layer`,
+    subtitle: s.normFirst ? 'norm_first = True (pre-norm): LayerNorm before each block' : 'norm_first = False (post-norm): LayerNorm after each residual',
+    nodes,
+    edges,
+    repeat: s.numLayers,
+    repeatLabel: s.numLayers > 1 ? `× ${s.numLayers} layers (same structure, own weights)` : undefined,
+    facts: [
+      { label: 'Shape preserved', tex: `(N, L, E) = (${n(N)}, ${n(L)}, ${n(E)})` },
+      { label: 'Head size', tex: `d_k = E / h = ${n(E)} / ${s.h} = ${n(E / s.h)}` },
+    ],
+  }
+}
+
+export interface TransformerSpec {
+  N: number
+  /** Source length. */
+  S: number
+  /** Target length. */
+  T: number
+  E: number
+  h: number
+  F: number
+  activation: string
+  normFirst: boolean
+  encoderLayers: number
+  decoderLayers: number
+}
+
+/** Inside nn.Transformer: both stacks are `block` nodes whose detail graph repeats × num layers. */
+export function transformerInternals(t: TransformerSpec, get: Lookup): Internals {
+  const { N, S, T, E } = t
+  const common = { N, E, h: t.h, F: t.F, activation: t.activation, normFirst: t.normFirst }
+  const enc = stackLayerGraph({ ...common, decoder: false, prefix: 'encoder.', L: S, numLayers: t.encoderLayers }, get)
+  const dec = stackLayerGraph({ ...common, decoder: true, prefix: 'decoder.', L: T, S, numLayers: t.decoderLayers }, get)
+  const src = [N, S, E]
+  const tgt = [N, T, E]
+  const copies = (k: number) => (k > 1 ? ` (${k} layers with the same structure and their own weights)` : '')
+  return {
     graphs: [
       {
-        id: 'layer',
-        title: `Transformer${kind}Layer`,
-        subtitle: s.normFirst ? 'norm_first = True (pre-norm): LayerNorm before each block' : 'norm_first = False (post-norm): LayerNorm after each residual',
-        nodes,
-        edges,
-        repeat: s.numLayers,
-        repeatLabel: s.numLayers > 1 ? `× ${s.numLayers} layers (same structure, own weights)` : undefined,
+        id: 'transformer',
+        title: 'Transformer (Encoder–Decoder)',
+        subtitle: 'the encoder reads the source once; every decoder layer looks at its output',
+        nodes: [
+          node('src', 'source (embedded)', 'input', [src], [], 'src \\in \\mathbb{R}^{N \\times S \\times E}', 'Output of the previous layer: embedded source tokens, usually with positional encoding.'),
+          node('encoder', `Encoder × ${t.encoderLayers}`, 'block', [src], [], 'x_{l+1} = \\operatorname{EncoderLayer}_l(x_l)', `Self-attention and feed-forward over the ${S} source positions${copies(t.encoderLayers)}.`, { detail: enc }),
+          layerNorm('encoder_norm', 'LayerNorm (encoder)', src, 'encoder.norm', get),
+          node('memory', 'memory', 'output', [src], [], 'm \\in \\mathbb{R}^{N \\times S \\times E}', 'Final encoder output. It gives the keys and values of the cross-attention in every decoder layer.'),
+          node('tgt', 'target (embedded)', 'input', [tgt], [], 'tgt \\in \\mathbb{R}^{N \\times T \\times E}', 'Second input: the target tokens, shifted right and already embedded. The target embedding is not part of nn.Transformer, so its V × E parameters are not counted here.'),
+          node('decoder', `Decoder × ${t.decoderLayers}`, 'block', [tgt], [], 'y_{l+1} = \\operatorname{DecoderLayer}_l(y_l, m)', `Masked self-attention over the ${T} target positions, cross-attention to the memory, then feed-forward${copies(t.decoderLayers)}.`, { detail: dec }),
+          layerNorm('decoder_norm', 'LayerNorm (decoder)', tgt, 'decoder.norm', get),
+          node('y', 'output', 'output', [tgt], [], 'y \\in \\mathbb{R}^{N \\times T \\times E}', 'One vector per target position. A Linear layer then maps it to vocabulary scores.'),
+        ],
+        edges: [
+          { from: 'src', to: 'encoder' },
+          { from: 'encoder', to: 'encoder_norm' },
+          { from: 'encoder_norm', to: 'memory' },
+          { from: 'tgt', to: 'decoder' },
+          { from: 'memory', to: 'decoder', label: 'K, V (cross-attention)' },
+          { from: 'decoder', to: 'decoder_norm' },
+          { from: 'decoder_norm', to: 'y' },
+        ],
+        repeat: 1,
         facts: [
-          { label: 'Shape preserved', tex: `(N, L, E) = (${n(N)}, ${n(L)}, ${n(E)})` },
-          { label: 'Head size', tex: `d_k = E / h = ${n(E)} / ${s.h} = ${n(E / s.h)}` },
+          { label: 'Source length', tex: `S = ${n(S)}` },
+          { label: 'Target length', tex: `T = ${n(T)}` },
+          { label: 'Head size', tex: `d_k = E / h = ${n(E)} / ${t.h} = ${n(E / t.h)}` },
         ],
       },
     ],
