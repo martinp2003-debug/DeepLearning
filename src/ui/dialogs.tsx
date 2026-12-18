@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { getLayerDef, importArchitecture, parsePyTorch, type PyTorchImport, type Unsupported } from '@/engine'
+import { getLayerDef, importArchitecture, parsePyTorch, type PyTorchImport } from '@/engine'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { draftFromArchitecture, draftFromLayers, inputLabels, type Draft } from './draft'
 import { fitsRank } from './layerSearch'
@@ -78,7 +78,7 @@ export function ImportJsonDialog({ open, onOpenChange, onApply }: BaseProps & { 
 interface PyTorchProps extends BaseProps {
   /** Input tensor of the current network: the starting value when the code does not give one. */
   currentInput: string[]
-  onApply: (layers: Draft['layers'], input: string[], skipped: Unsupported[]) => void
+  onApply: (layers: Draft['layers'], input: string[], report: PyTorchImport) => void
 }
 
 function splitShape(shape: string): string[] {
@@ -100,6 +100,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
     setShape((p.inputHint?.map(String) ?? currentInput).join(', '))
   }
   const unknownTypes = parsed?.layers.filter((l) => !getLayerDef(l.type)).map((l) => l.type) ?? []
+  const notes = parsed?.warnings.filter((warning) => !parsed.parameterWarnings.includes(warning)) ?? []
   const known = parsed?.layers.filter((l) => getLayerDef(l.type)) ?? []
   const dims = splitShape(shape)
   const first = known[0]?.type
@@ -107,7 +108,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
   const ready = known.length > 0 && dims.length > 0
   const apply = () => {
     if (!parsed || !ready) return
-    onApply(draftFromLayers(known), dims, parsed.unsupported)
+    onApply(draftFromLayers(known), dims, parsed)
     setParsed(null)
     setCode('')
     onOpenChange(false)
@@ -145,6 +146,14 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
               )}
             </p>
             {unknownTypes.length > 0 && <p className="text-destructive">Not available in this app (will be skipped): {unknownTypes.join(', ')}</p>}
+            {parsed.unverifiedForward && (
+              <p className="font-medium text-destructive">Partial preview: layer order comes from __init__. Forward execution is unverified.</p>
+            )}
+            {parsed.parameterWarnings.length > 0 && (
+              <ul className="list-disc space-y-0.5 pl-5 text-destructive">
+                {parsed.parameterWarnings.map((warning) => <li key={warning}>{warning}</li>)}
+              </ul>
+            )}
             {parsed.unsupported.length > 0 && (
               <div>
                 <p className="font-medium text-destructive">Skipped: {parsed.unsupported.length} unsupported {parsed.unsupported.length === 1 ? 'line' : 'lines'}</p>
@@ -161,13 +170,13 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
                 </ul>
               </div>
             )}
-            {parsed.warnings.length > 0 && (
+            {notes.length > 0 && (
               <details className="text-[12px] text-muted-foreground">
                 <summary className="cursor-pointer select-none">
-                  {parsed.warnings.length} {parsed.warnings.length === 1 ? 'note' : 'notes'} (e.g. in_channels inferred from the previous layer)
+                  {notes.length} {notes.length === 1 ? 'note' : 'notes'}
                 </summary>
                 <ul className="mt-1 list-disc space-y-0.5 pl-5">
-                  {parsed.warnings.map((w, i) => (
+                  {notes.map((w, i) => (
                     <li key={i}>{w}</li>
                   ))}
                 </ul>

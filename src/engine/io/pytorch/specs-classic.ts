@@ -1,13 +1,14 @@
 /** Map dense, shape, normalization, activation, and dropout constructors to engine parameters. */
 
 import type { ParamValue } from '../../types'
-import { fmtExpr, put, Unsup, type Spec } from './arguments'
+import { put, Unsup, type Spec } from './arguments'
 
 function bnSpec(n: 1 | 2 | 3, type = `BatchNorm${n}d`): Spec {
+  const batch = type.startsWith('BatchNorm')
   return {
     type,
-    sig: ['num_features', 'eps', 'momentum', 'affine', 'track_running_stats'],
-    declared: ['num_features'],
+    sig: ['num_features', 'eps', 'momentum', 'affine', 'track_running_stats', 'device', 'dtype'],
+    declared: [{ argument: 'num_features', axis: 1 }],
     build(a, ctx) {
       const p: Record<string, ParamValue> = {}
       put(p, 'eps', a.float('eps'))
@@ -15,6 +16,11 @@ function bnSpec(n: 1 | 2 | 3, type = `BatchNorm${n}d`): Spec {
       else put(p, 'momentum', a.float('momentum'))
       put(p, 'affine', a.bool('affine'))
       put(p, 'track_running_stats', a.bool('track_running_stats'))
+      if (batch) {
+        put(p, 'bias', a.bool('bias'))
+        if (p.track_running_stats !== false)
+          ctx.warn('Buffer totals include running_mean and running_var. The scalar num_batches_tracked is excluded by the app convention.')
+      }
       return p
     },
   }
@@ -42,7 +48,7 @@ export const CLASSIC_SPECS: Record<string, Spec> = {
   Linear: {
     type: 'Linear',
     sig: ['in_features', 'out_features', 'bias'],
-    declared: ['in_features'],
+    declared: [{ argument: 'in_features', axis: -1 }],
     build(a) {
       const p: Record<string, ParamValue> = { out_features: a.int('out_features', true)! }
       put(p, 'bias', a.bool('bias'))
@@ -73,7 +79,7 @@ export const CLASSIC_SPECS: Record<string, Spec> = {
   GroupNorm: {
     type: 'GroupNorm',
     sig: ['num_groups', 'num_channels', 'eps', 'affine'],
-    declared: ['num_channels'],
+    declared: [{ argument: 'num_channels', axis: 1 }],
     build(a) {
       const p: Record<string, ParamValue> = { num_groups: a.int('num_groups', true)! }
       put(p, 'eps', a.float('eps'))
@@ -120,11 +126,9 @@ export const CLASSIC_SPECS: Record<string, Spec> = {
     sig: ['normalized_shape', 'eps', 'elementwise_affine', 'bias'],
     ignore: ['eps'],
     build(a, ctx) {
-      const e = a.raw('normalized_shape')
-      if (e === undefined) throw new Unsup('Required argument "normalized_shape" is missing.')
       const shape = a.ints('normalized_shape', true)!
       const dims = Array.isArray(shape) ? shape.length : 1
-      ctx.warn(`normalized_shape declared = ${fmtExpr(e)} (ignored: normalized_dims = ${dims}, sizes inferred from the input).`)
+      ctx.checkInput('normalized_shape', -dims, shape)
       const p: Record<string, ParamValue> = { normalized_dims: dims }
       put(p, 'elementwise_affine', a.bool('elementwise_affine'))
       put(p, 'bias', a.bool('bias'))

@@ -53,7 +53,7 @@ export function reducer(s: State, a: Action): State {
     case 'setDtype':
       return { ...s, dtype: a.dtype }
     case 'addLayer':
-      return setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, params: draftParamsFor(a.layerType) }] })
+      return setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) }] })
     case 'removeLayer':
       return withUndo('delete', { ...s, draft: { ...d, layers: d.layers.filter((l) => l.id !== a.id) } })
     case 'duplicateLayer': {
@@ -74,7 +74,7 @@ export function reducer(s: State, a: Action): State {
     }
     case 'changeType':
       return setDraft(
-        { ...d, layers: d.layers.map((l) => (l.id === a.id ? { ...l, type: a.layerType, params: draftParamsFor(a.layerType) } : l)) },
+        { ...d, layers: d.layers.map((l) => (l.id === a.id ? { ...l, type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) } : l)) },
         { ...s.errors, layers: { ...s.errors.layers, [a.id]: {} } },
       )
     case 'load': {
@@ -84,7 +84,7 @@ export function reducer(s: State, a: Action): State {
     case 'reset':
       return calculate(withUndo('reset', { ...s, draft: s.origin, errors: emptyErrors() }))
     case 'clearLayers':
-      return calculate(withUndo('clear', { ...s, draft: { ...d, layers: [] }, errors: emptyErrors() }))
+      return calculate(withUndo('clear', { ...s, draft: { ...d, layers: [], importNotes: undefined }, errors: emptyErrors() }))
     case 'undoReset': {
       if (!s.undo) return s
       const back = { ...s, draft: s.undo.draft, undo: undefined, errors: emptyErrors() }

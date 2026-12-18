@@ -83,7 +83,7 @@ export function reducer(s: ExtensionState, a: ExtensionAction): ExtensionState {
     case 'addLayer':
       return setDraft({
         ...d,
-        layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, params: draftParamsFor(a.layerType) }],
+        layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) }],
       })
     case 'removeLayer':
       return setDraft({ ...d, layers: d.layers.filter((l) => l.id !== a.id) })
@@ -100,7 +100,7 @@ export function reducer(s: ExtensionState, a: ExtensionAction): ExtensionState {
         {
           ...d,
           layers: d.layers.map((l) =>
-            l.id === a.id ? { ...l, type: a.layerType, params: draftParamsFor(a.layerType) } : l,
+            l.id === a.id ? { ...l, type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) } : l,
           ),
         },
         { ...s.errors, layers: { ...s.errors.layers, [a.id]: {} } },
@@ -118,7 +118,7 @@ export function reducer(s: ExtensionState, a: ExtensionAction): ExtensionState {
     case 'reset':
       return calculate({ ...s, draft: cloneDraft(s.origin), errors: emptyErrors() })
     case 'clearLayers':
-      return calculate({ ...s, draft: { ...d, layers: [] }, errors: emptyErrors() })
+      return calculate({ ...s, draft: { ...d, layers: [], importNotes: undefined }, errors: emptyErrors() })
     case 'saveModel':
       return saveModel(s, a)
     case 'switchModel': {

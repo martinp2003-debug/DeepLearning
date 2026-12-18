@@ -28,12 +28,12 @@ export function draftFromLayers(layers: LayerInstance[]): DraftLayer[] {
     let id = l.id
     if (!id || seen.has(id)) id = newId()
     seen.add(id)
-    return { id, type: l.type, params: draftParamsFor(l.type, l.params) }
+    return { ...l, id, params: draftParamsFor(l.type, l.params) }
   })
 }
 
 export function draftFromArchitecture(a: Architecture): Draft {
-  return { name: a.name, framework: a.framework, input: a.input.map(String), layers: draftFromLayers(a.layers) }
+  return { name: a.name, framework: a.framework, importNotes: a.importNotes, input: a.input.map(String), layers: draftFromLayers(a.layers) }
 }
 
 export const draftKey = (d: Draft) => JSON.stringify([d.framework, d.input, d.layers])
@@ -60,10 +60,10 @@ export function buildArchitecture(d: Draft): { arch: Architecture | null; errors
     }
     const r = parseParams(def, l.params)
     if (Object.keys(r.errors).length) errors.layers[l.id] = r.errors
-    layers.push({ id: l.id, type: l.type, params: r.params })
+    layers.push({ ...l, params: r.params })
   })
   if (listErrors(d, errors).length) return { arch: null, errors }
-  return { arch: { version: 1, name: d.name, framework: d.framework, input, layers }, errors }
+  return { arch: { version: 1, name: d.name, framework: d.framework, importNotes: d.importNotes, input, layers }, errors }
 }
 
 /** Errors in visual order. Derived from the draft, so fixed fields and deleted layers drop out at once. */

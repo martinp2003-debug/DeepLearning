@@ -259,6 +259,14 @@ export interface LayerInstance {
   id: string
   type: string
   params: Record<string, ParamValue>
+  /** Input sizes declared by the source model, with negative axes relative to the end. */
+  inputConstraints?: InputConstraint[]
+}
+
+export interface InputConstraint {
+  argument: string
+  axis: number
+  sizes: number[]
 }
 
 export interface Architecture {
@@ -267,6 +275,8 @@ export interface Architecture {
   framework: Framework
   /** Input shape, batch included. */
   input: Shape
+  /** Accuracy notes retained with imported models. */
+  importNotes?: string[]
   layers: LayerInstance[]
 }
 

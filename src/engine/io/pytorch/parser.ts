@@ -14,14 +14,19 @@ export type Expr =
   | { k: 'str'; v: string }
   | { k: 'seq'; items: Expr[] }
   | { k: 'name'; name: string; line: number }
-  | { k: 'call'; fn: string; args: Arg[]; line: number; text: string }
+  | { k: 'call'; fn: string; args: Arg[]; line: number; text: string; receiver?: Expr }
+  | { k: 'lastStep'; receiver: Expr; line: number }
   | { k: 'bad'; reason: string; line: number; text: string; root?: string }
 
 export const OPEN = new Set(['(', '[', '{'])
 export const CLOSE = new Set([')', ']', '}'])
+const MAX_EXPRESSION_DEPTH = 64
+const DEPTH_REASON = 'Expression nesting exceeds the static parser depth limit.'
+class ExpressionDepthError extends Error {}
 
 export class Parser {
   pos = 0
+  private depth = 0
   constructor(
     readonly toks: Tok[],
     readonly src: string,
@@ -91,8 +96,13 @@ export class Parser {
   }
 
   parseWhole(): Expr {
+    try {
     const value = this.parseItem()
-    return this.done() ? value : this.bad(`Unexpected "${this.peek()?.text}" in expression.`, 0)
+      return this.done() ? value : this.bad(`Unexpected "${this.peek()?.text}" in expression.`, 0)
+    } catch (error) {
+      if (!(error instanceof ExpressionDepthError)) throw error
+      return this.bad(DEPTH_REASON, 0)
+    }
   }
 
   private fold(l: Expr, op: string, r: Expr, start: number): Expr {
@@ -143,6 +153,16 @@ export class Parser {
   }
 
   parseUnary(): Expr {
+    if (this.depth >= MAX_EXPRESSION_DEPTH) throw new ExpressionDepthError()
+    this.depth++
+    try {
+      return this.parseUnaryValue()
+    } finally {
+      this.depth--
+    }
+  }
+
+  private parseUnaryValue(): Expr {
     const start = this.pos
     if (this.atOp('-') || this.atOp('+')) {
       const neg = this.peek()!.text === '-'
@@ -222,16 +242,36 @@ export class Parser {
     }
     if (name === 'True' || name === 'False') return { k: 'bool', v: name === 'True' }
     if (name === 'None') return { k: 'none' }
-    if (this.forwardInput && name === `${this.forwardInput}.shape` && this.atOp('[') &&
+    if (this.forwardInput && name.endsWith('.shape') && this.atOp('[') &&
       this.peek(1)?.kind === 'num' && this.peek(1)?.text === '0' && this.atOp(']', 2)) {
       this.pos += 3
-      return { k: 'call', fn: `${this.forwardInput}.size`, args: [{ value: { k: 'num', v: 0, int: true } }], line: t.line, text: this.textFrom(start) }
+      return { k: 'call', fn: `${name.slice(0, -6)}.size`, args: [{ value: { k: 'num', v: 0, int: true } }], line: t.line, text: this.textFrom(start) }
+    }
+    if (this.forwardInput && this.atOp('[') && this.peek(1)?.kind === 'num' &&
+      /^\d+$/.test(this.peek(1)!.text) && this.atOp(']', 2) && this.atOp('(', 3)) {
+      name += `[${this.peek(1)!.text}]`
+      this.pos += 3
     }
     let expr: Expr
     if (this.atOp('(')) {
       expr = this.parseCall(name, start)
     } else {
       expr = this.resolveConstant(name) ?? { k: 'name', name, line: t.line }
+    }
+    if (this.forwardInput) {
+      let chainLength = 0
+      while (this.atOp('.') && this.peek(1)?.kind === 'name' && this.atOp('(', 2)) {
+        if (++chainLength > MAX_EXPRESSION_DEPTH) throw new ExpressionDepthError()
+        const method = this.peek(1)!.text
+        this.pos += 2
+        const call = this.parseCall(method, start)
+        if (call.k !== 'call') return call
+        expr = { ...call, receiver: expr }
+      }
+      if (['[', ':', ',', '-', '1', ',', ':', ']'].every((op, i) => this.peek(i)?.text === op)) {
+        this.pos += 8
+        return { k: 'lastStep', receiver: expr, line: t.line }
+      }
     }
     // Postfix: chained calls (`a(...).b(...)`), subscripts, attribute access after a call.
     if (this.atOp('(') || this.atOp('[') || (expr.k === 'call' && this.atOp('.'))) {
@@ -282,7 +322,16 @@ export class Parser {
         name = this.peek()!.text
         this.pos += 2
       }
-      const value = this.parseItem()
+      let value: Expr
+      try {
+        value = this.parseItem()
+      } catch (error) {
+        if (!(error instanceof ExpressionDepthError) || this.depth !== 1) throw error
+        // Restart recovery at the argument boundary to skip all of its nested brackets.
+        this.pos = argStart
+        this.recover()
+        value = this.bad(DEPTH_REASON, argStart)
+      }
       args.push({ name, star, value })
       if (this.atOp(',')) this.pos++
       else if (!this.atOp(')')) {

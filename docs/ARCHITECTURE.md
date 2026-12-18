@@ -140,13 +140,18 @@ It draws a frame only when something changed, and frees all GPU memory on close.
 
 ## PyTorch import
 
-The PyTorch importer tokenizes paste text and never executes Python. It reads `nn.Sequential`
-and module assignments, resolves simple literals and arithmetic in module constants and constructor
-defaults, and follows a single tensor through nested calls, repeated layer uses, functional
-activations and pooling, batch-preserving flatten and reshape, and spatial mean on 2D feature maps.
-Branches, loops, residual expressions, concatenation and extra inputs trigger constructor order
-with line-numbered diagnostics. Every use is a separate layer row. The serial engine counts tied
-weights separately for repeated parameterized modules.
+The PyTorch importer in `src/engine/io/pytorch/` tokenizes paste text without executing Python.
+It reads `nn.Sequential` and final module attribute bindings. It resolves static constructor
+arguments and traces one tensor through supported nested calls, local assignments, fixed
+`ModuleList` loops and indexing, and batch-preserving shape operations. A batch-first GRU or
+LSTM can return a single final time step. Imported constructor dimensions are stored as input
+constraints and checked against the shape entering each layer. Applying a paste selects PyTorch formulas.
+
+Unsupported forward statements produce line-numbered diagnostics and an unverified preview in
+constructor order. Each traced call occupies a row. Import warnings identify repeated calls whose
+shared parameters are counted per row and registered modules whose unused parameters are excluded. The accuracy notes remain with saved and exported models.
+BatchNorm buffer totals use the academic `2C` convention for running mean and variance. PyTorch's
+scalar `num_batches_tracked` is excluded and called out in the import notes.
 
 ## Memory model
 

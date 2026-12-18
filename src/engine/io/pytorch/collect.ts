@@ -5,7 +5,16 @@ import { addModule, SPECS } from './constructors'
 import type { Stmt, Tok } from './lexer'
 import { newAcc, report, type Acc, type Scope, type Unsupported } from './model'
 import { isConstant, Parser, type Expr } from './parser'
-import { BLOCK_KEYWORDS, inlineBody, parameters, splitAssign, stmtText } from './statements'
+import { BLOCK_KEYWORDS, inlineBody, splitAssign, stmtText } from './statements'
+import { Unsup } from './arguments'
+import { bindConstructor, readConstructorParameters, type ConstructorParameters } from './constructor-parameters'
+
+interface ClassSource {
+  indent: number
+  acc: Acc
+  constructorParams?: ConstructorParameters
+  init: Stmt[]
+}
 
 export function collectModels(code: string, stmts: Stmt[]) {
   const globalsMap = new Map<string, Expr>()
@@ -14,13 +23,17 @@ export function collectModels(code: string, stmts: Stmt[]) {
   const topUnsupported: Unsupported[] = []
   const topAcc = newAcc('<module>')
 
-  let cls: { indent: number; acc: Acc } | null = null
+  const classes = new Map<string, ClassSource>()
+  const sources: ClassSource[] = []
+  const instantiated = new Set<Acc>()
+  let cls: ClassSource | null = null
   let initIndent: number | null = null
   let skipIndent: number | null = null
   let skipIsForward = false
 
   const parse = (toks: Tok[], acc?: Acc) =>
-    new Parser(toks, code, (name) => acc?.constants.get(name) ?? globalConstants.get(name))
+    new Parser(toks, code, (name) =>
+      acc?.constants.get(name) ?? acc?.vars.get(name) ?? acc?.modules.get(name) ?? globalConstants.get(name) ?? globalsMap.get(name))
 
   const scopeFor = (acc: Acc): Scope => ({ acc, globals: globalsMap })
 
@@ -30,7 +43,7 @@ export function collectModels(code: string, stmts: Stmt[]) {
   const isLayerCall = (e: Expr) => {
     if (e.k !== 'call') return false
     const s = stripNn(e.fn)
-    return s.cls in SPECS || s.cls === 'Sequential' || s.cls === 'ModuleList'
+    return Object.hasOwn(SPECS, s.cls) || s.cls === 'Sequential' || s.cls === 'ModuleList'
   }
 
   for (const st of stmts) {
@@ -64,7 +77,9 @@ export function collectModels(code: string, stmts: Stmt[]) {
     if (first.text === 'class' && first.kind === 'name') {
       const name = st.toks[1]?.text ?? '<anonymous>'
       const acc = newAcc(name)
-      cls = { indent: st.indent, acc }
+      cls = { indent: st.indent, acc, init: [] }
+      classes.set(name, cls)
+      sources.push(cls)
       candidates.push(acc)
       const bases = st.toks.slice(2).map((t) => t.text).join('')
       if (!/Module/.test(bases)) acc.warnings.push(`Class ${name} does not inherit from nn.Module: layers are imported anyway.`)
@@ -74,16 +89,8 @@ export function collectModels(code: string, stmts: Stmt[]) {
       const fname = st.toks[1]?.text
       if (cls && fname === '__init__') {
         initIndent = st.indent
-        for (const arg of parameters(st)?.slice(1) ?? []) {
-          if (arg[0]?.kind !== 'name') continue
-          const equal = arg.findIndex((t) => t.kind === 'op' && t.text === '=')
-          const name = arg[0].text
-          const value = equal < 0 ? undefined : parse(arg.slice(equal + 1)).parseWhole()
-          cls.acc.constants.set(name, value && isConstant(value) ? value : {
-            k: 'bad', line: st.line, text: name,
-            reason: `Constructor parameter "${name}" needs a static literal or arithmetic default.`,
-          })
-        }
+        cls.constructorParams = readConstructorParameters(st, code, (name) => globalConstants.get(name))
+        cls.init = inlineBody(st)
         continue
       }
       skipIndent = st.indent
@@ -93,23 +100,46 @@ export function collectModels(code: string, stmts: Stmt[]) {
     }
 
     if (cls && initIndent !== null && st.indent > initIndent) {
-      handleInit(st, cls.acc)
+      cls.init.push(st)
+      if (first.kind === 'name' && Object.hasOwn(BLOCK_KEYWORDS, first.text)) {
+        skipIndent = st.indent
+        skipIsForward = false
+      }
       continue
     }
     if (cls) continue // class attributes and other statements in the class body
 
     // Module level (or inside plain functions).
-    if (first.kind === 'name' && BLOCK_KEYWORDS[first.text]) continue
+    if (first.kind === 'name' && Object.hasOwn(BLOCK_KEYWORDS, first.text)) continue
     handleTop(st)
+  }
+
+  function buildClass(source: ClassSource, acc: Acc, call?: Extract<Expr, { k: 'call' }>) {
+    if (call) {
+      acc.warnings = [...source.acc.warnings]
+      acc.unsupported = [...source.acc.unsupported]
+    }
+    try {
+      acc.constants = bindConstructor(source.acc.name, source.constructorParams, call)
+    } catch (error) {
+      if (!(error instanceof Unsup) || !call) throw error
+      report(acc, call.line, call.text, error.reason)
+      return
+    }
+    acc.forward = source.acc.forward
+    for (const st of source.init) handleInit(st, acc)
+    for (const [name, module] of acc.modules) {
+      const start = acc.layers.length
+      addModule(scopeFor(acc), module, { name: name.slice(5) })
+      acc.inventory.set(name, acc.layers.slice(start))
+    }
   }
 
   function handleInit(st: Stmt, acc: Acc) {
     const first = st.toks[0]
     const sc = scopeFor(acc)
-    if (first.kind === 'name' && BLOCK_KEYWORDS[first.text]) {
+    if (first.kind === 'name' && Object.hasOwn(BLOCK_KEYWORDS, first.text)) {
       report(acc, st.line, stmtText(code, st), BLOCK_KEYWORDS[first.text])
-      skipIndent = st.indent
-      skipIsForward = false
       return
     }
     if (first.text === 'super' || first.text === 'return' || first.text === 'pass') return
@@ -122,9 +152,12 @@ export function collectModels(code: string, stmts: Stmt[]) {
       report(acc, st.line, stmtText(code, st), danger ? dangerReason(danger.text) : 'Statement in __init__ is not an assignment of a layer: ignored.')
       return
     }
+    const binding = selfAttr ? `self.${target}` : target
+    acc.constants.delete(binding)
+    if (!selfAttr) acc.vars.delete(binding)
     if (isConstant(e)) {
-      acc.constants.set(selfAttr ? `self.${target}` : target, e)
-      if (selfAttr) acc.modules.delete(`self.${target}`)
+      acc.constants.set(binding, e)
+      if (selfAttr) acc.modules.delete(binding)
       return
     }
     if (!selfAttr) {
@@ -134,12 +167,8 @@ export function collectModels(code: string, stmts: Stmt[]) {
       else if (e.k === 'call') addModule(sc, e, {}) // reports custom/dangerous calls
       return
     }
-    if (e.k === 'name' && !(acc.vars.get(e.name) ?? globalsMap.get(e.name))) {
-      report(acc, st.line, stmtText(code, st), `Attribute "${target}" is assigned a non-layer value "${e.name}": not analysed.`)
-      return
-    }
-    acc.modules.set(`self.${target}`, e.k === 'name' ? (acc.vars.get(e.name) ?? globalsMap.get(e.name) ?? e) : e)
-    addModule(sc, e, { name: target })
+    const value = e.k === 'name' ? (acc.vars.get(e.name) ?? acc.modules.get(e.name) ?? globalsMap.get(e.name) ?? e) : e
+    acc.modules.set(binding, value)
   }
 
   function handleTop(st: Stmt) {
@@ -147,6 +176,21 @@ export function collectModels(code: string, stmts: Stmt[]) {
     if (exprToks.length === 0) return
     const danger = exprToks.find((t, i) => t.kind === 'name' && SUSPICIOUS.has(t.text) && (exprToks[i + 1]?.text === '(' || exprToks[i + 1]?.text === '.'))
     const e = parse(exprToks).parseWhole()
+    if (e.k === 'bad' && e.reason.includes('parser depth limit')) {
+      report(topAcc, e.line, e.text, e.reason)
+      return
+    }
+    if (e.k === 'call' && st.indent === 0) {
+      const source = classes.get(e.fn)
+      if (source) {
+        const acc = newAcc(target ?? source.acc.name)
+        acc.explicit = true
+        buildClass(source, acc, e)
+        instantiated.add(source.acc)
+        candidates.push(acc)
+        return
+      }
+    }
     const vision = e.k === 'call' ? visionFactoryReason(e.fn) : undefined
     if (vision) {
       topUnsupported.push({ line: st.line, text: stmtText(code, st).slice(0, 200), reason: vision })
@@ -154,10 +198,12 @@ export function collectModels(code: string, stmts: Stmt[]) {
     }
     if (target && st.indent === 0) {
       globalConstants.delete(target)
+      globalsMap.delete(target)
       if (isConstant(e)) globalConstants.set(target, e)
     }
     if (isSequentialCall(e)) {
       const acc = newAcc(target ?? 'Sequential')
+      acc.explicit = true
       candidates.push(acc)
       addModule(scopeFor(acc), e, {})
       return
@@ -166,9 +212,17 @@ export function collectModels(code: string, stmts: Stmt[]) {
       globalsMap.set(target, e)
       return
     }
+    if (e.k === 'call' && stripNn(e.fn).qualified) {
+      addModule(scopeFor(topAcc), e, {})
+      return
+    }
     if (danger) topUnsupported.push({ line: st.line, text: stmtText(code, st).slice(0, 200), reason: dangerReason(danger.text) })
     else if (e.k === 'bad' && dangerousRoot(e.root)) topUnsupported.push({ line: st.line, text: stmtText(code, st).slice(0, 200), reason: dangerReason(dangerousRoot(e.root)!) })
   }
 
-  return { candidates, globalsMap, globalConstants, topUnsupported }
+  for (const source of sources) if (!instantiated.has(source.acc)) buildClass(source, source.acc)
+  return {
+    candidates: candidates.filter((acc) => !instantiated.has(acc)),
+    globalsMap, globalConstants, topUnsupported: [...topUnsupported, ...topAcc.unsupported],
+  }
 }

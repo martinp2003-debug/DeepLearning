@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { exportArchitecture, type Unsupported } from '@/engine'
+import { exportArchitecture, pytorchImportNotes, type Unsupported } from '@/engine'
 import { presets } from '@/presets'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -161,6 +161,11 @@ export default function App() {
                 </ul>
               </div>
             )}
+            {state.draft.importNotes?.length ? (
+              <ul role="status" data-testid="pytorch-import-notes" className="list-disc space-y-0.5 border-b border-amber-500/70 bg-amber-300/20 py-2 pl-7 pr-3 text-amber-900 dark:text-amber-200">
+                {state.draft.importNotes.map((note) => <li key={note}>{note}</li>)}
+              </ul>
+            ) : null}
             {skipped.length > 0 && (
               <div role="status" data-testid="import-skipped" className="border-b-[1.5px] border-amber-500/70 bg-amber-300/20 px-3 py-2 text-amber-900 dark:text-amber-200">
                 <div className="flex items-start gap-2">
@@ -169,7 +174,7 @@ export default function App() {
                     <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto">
                       {skipped.map((u, i) => (
                         <li key={i} className="font-mono text-[12px] break-all">
-                          <span className="opacity-80">Line {u.line}:</span> {u.text}
+                          <span className="opacity-80">Line {u.line}:</span> {u.text} · {u.reason}
                         </li>
                       ))}
                     </ul>
@@ -246,9 +251,9 @@ export default function App() {
           open={dialog === 'pytorch'}
           onOpenChange={(o) => setDialog(o ? 'pytorch' : null)}
           currentInput={state.draft.input}
-          onApply={(layers, input, unsupported) => {
-            dispatch({ type: 'load', draft: { ...state.draft, layers, input, name: undefined }, calculate: true })
-            setSkipped(unsupported)
+          onApply={(layers, input, report) => {
+            dispatch({ type: 'load', draft: { ...state.draft, layers, input, framework: 'pytorch', name: undefined, importNotes: pytorchImportNotes(report) }, calculate: true })
+            setSkipped(report.unsupported)
             flash(`${layers.length} ${layers.length === 1 ? 'layer' : 'layers'} imported`)
           }}
         />

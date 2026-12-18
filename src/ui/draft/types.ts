@@ -1,14 +1,10 @@
-import type { DraftValue, Framework, LayerResult, Architecture, RunResult, DType } from '@/engine'
+import type { DraftValue, Framework, LayerInstance, LayerResult, Architecture, RunResult, DType } from '@/engine'
 
-export interface DraftLayer {
-  id: string
-  type: string
+export interface DraftLayer extends Pick<LayerInstance, 'id' | 'type' | 'inputConstraints'> {
   params: Record<string, DraftValue>
 }
 
-export interface Draft {
-  name?: string
-  framework: Framework
+export interface Draft extends Pick<Architecture, 'name' | 'framework' | 'importNotes'> {
   /** Input shape, batch included, raw strings. */
   input: string[]
   layers: DraftLayer[]

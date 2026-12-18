@@ -1,4 +1,4 @@
-import { type DType, DTYPES, type DraftValue } from '@/engine'
+import { type DType, DTYPES, type DraftValue, readImportNotes, readInputConstraints } from '@/engine'
 import type { Draft, DraftLayer, SavedModel, ExtensionState, PersistedState } from './types'
 import { newId, cloneDraft } from './draft'
 
@@ -33,11 +33,13 @@ function normalizeDraft(raw: unknown): Draft | null {
         else if (Array.isArray(v)) params[k] = v.map(String).join(', ')
       }
     }
-    layers.push({ id, type: item.type, params })
+    const inputConstraints = readInputConstraints(item.inputConstraints)
+    layers.push({ id, type: item.type, params, ...(inputConstraints ? { inputConstraints } : {}) })
   }
   return {
     name: typeof raw.name === 'string' ? raw.name : undefined,
     framework: raw.framework,
+    importNotes: readImportNotes(raw.importNotes),
     input: raw.input.map(String),
     layers,
   }

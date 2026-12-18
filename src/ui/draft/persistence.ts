@@ -1,7 +1,7 @@
 import type { State, Draft, DraftLayer } from './types'
 import { draftFromArchitecture, emptyErrors } from './conversion'
 import { referenceCnn } from '@/presets'
-import type { DType } from '@/engine'
+import { readImportNotes, readInputConstraints, type DType } from '@/engine'
 import { calculate } from './reducer'
 
 /* ---------- persistence ---------- */
@@ -37,8 +37,14 @@ function normalizeDraft(dr: any): Draft {
   return {
     name: typeof dr.name === 'string' ? dr.name : undefined,
     framework: dr.framework,
+    importNotes: readImportNotes(dr.importNotes),
     input: dr.input.map(String),
-    layers: dr.layers.map((l: DraftLayer) => ({ id: String(l.id), type: String(l.type), params: { ...l.params } })),
+    layers: dr.layers.map((l: DraftLayer) => ({
+      id: String(l.id),
+      type: String(l.type),
+      params: { ...l.params },
+      inputConstraints: readInputConstraints(l.inputConstraints),
+    })),
   }
 }
 

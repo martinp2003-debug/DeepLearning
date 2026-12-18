@@ -1,3 +1,4 @@
+import { readImportNotes, readInputConstraints } from '../architecture-metadata'
 import { getLayerDef } from '../registry'
 import { parseParams } from '../params'
 import type { Architecture, Framework, LayerInstance, ParamValue } from '../types'
@@ -27,7 +28,8 @@ export function exportArchitecture(arch: Architecture): string {
   if (arch.name !== undefined) doc.name = arch.name
   doc.framework = arch.framework
   doc.input = arch.input
-  doc.layers = arch.layers.map((l) => ({ id: l.id, type: l.type, params: l.params }))
+  if (arch.importNotes?.length) doc.importNotes = arch.importNotes
+  doc.layers = arch.layers.map((l) => ({ id: l.id, type: l.type, params: l.params, inputConstraints: l.inputConstraints }))
   return JSON.stringify(doc, null, 2)
 }
 
@@ -58,6 +60,9 @@ export function importArchitecture(text: string): ImportResult {
   if (doc.framework !== 'pytorch' && doc.framework !== 'keras')
     errors.push('"framework" must be "pytorch" or "keras".')
   if (doc.name !== undefined && typeof doc.name !== 'string') errors.push('"name" must be a string.')
+
+  const importNotes = readImportNotes(doc.importNotes)
+  if (doc.importNotes !== undefined && !importNotes) errors.push('"importNotes" must be an array of strings.')
 
   let input: number[] = []
   if (!Array.isArray(doc.input) || doc.input.length === 0) {
@@ -142,7 +147,12 @@ export function importArchitecture(text: string): ImportResult {
         if (unknown.length > 0) warnings.push(`${where} (${type}): unknown parameter(s) ignored: ${unknown.join(', ')}.`)
         params = parsed.params
       }
-      layers.push({ id, type, params })
+      const inputConstraints = readInputConstraints(raw.inputConstraints)
+      if (raw.inputConstraints !== undefined && !inputConstraints) {
+        errors.push(`${where} (${type}): invalid input constraints.`)
+        return
+      }
+      layers.push({ id, type, params, ...(inputConstraints ? { inputConstraints } : {}) })
     })
   }
 
@@ -152,6 +162,7 @@ export function importArchitecture(text: string): ImportResult {
     ...(typeof doc.name === 'string' ? { name: doc.name } : {}),
     framework: doc.framework as Framework,
     input,
+    ...(importNotes?.length ? { importNotes } : {}),
     layers,
   }
   return { ok: true, architecture, warnings }

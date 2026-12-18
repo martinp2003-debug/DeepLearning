@@ -127,16 +127,19 @@ test('loads side panel, computes Reference CNN, preserves focus while typing, an
     await page.getByTestId('calc-button').click()
     await expect(page.getByTestId('layer-error-c1')).toBeVisible()
 
-    // PyTorch static import works cleanly
+    // PyTorch paste replaces the previously selected framework.
+    await page.getByTestId('framework-keras').click()
     await page.getByTestId('io-button').click()
     await page.getByTestId('io-pytorch').click()
     await page.getByTestId('import-pytorch-text').fill(
-      '# input: (8, 32)\nnn.Sequential(\n  nn.Linear(32, 64),\n  nn.ReLU(),\n  nn.Linear(64, 4),\n)',
+      '# input: (3, 7, 8)\nnn.Sequential(nn.RNN(8, 12, batch_first=True))',
     )
     await page.getByTestId('import-pytorch-analyze').click()
-    await expect(page.getByTestId('import-pytorch-report')).toContainText('3 layers recognized')
+    await expect(page.getByTestId('import-pytorch-report')).toContainText('1 layer recognized')
     await page.getByTestId('import-pytorch-apply').click()
-    await expect(page.getByTestId('summary-output-shape')).toContainText('(8, 4)')
+    await expect(page.getByTestId('framework-pytorch')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.getByTestId('summary-output-shape')).toContainText('(3, 7, 12)')
+    await expect(page.getByTestId('summary-total-params')).toContainText('264')
 
     expect(errors).toEqual([])
   } finally {

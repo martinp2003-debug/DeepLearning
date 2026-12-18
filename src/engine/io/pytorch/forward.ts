@@ -1,125 +1,75 @@
-/** Lower a supported forward body atomically, retaining constructor order on any diagnostic. */
+/** Trace supported forward statements as one serial tensor chain. */
 
-import type { ParamValue } from '../../types'
-import { bindArgs, Unsup, type Spec } from './arguments'
+import { bindArgs, Unsup } from './arguments'
 import { dangerReason, stripNn, SUSPICIOUS } from './call-names'
-import { addModule, SPECS } from './constructors'
+import { addModule, SPECS, moduleListItems } from './constructors'
+import { lowerOperation } from './forward-operations'
 import type { Stmt } from './lexer'
-import { newAcc, report, uniqueId, type Acc, type Scope } from './model'
-import { isConstant, Parser, type Expr } from './parser'
+import { newAcc, report, type Acc, type Scope } from './model'
+import { Parser, type Expr } from './parser'
 import { BLOCK_KEYWORDS, parameters, splitAssign, stmtText } from './statements'
+import { reportInventory, storesParameters, type Invocation } from './forward-inventory'
 
-const FUNCTIONAL: Record<string, Spec> = {
-  relu: SPECS.ReLU,
-  relu6: SPECS.ReLU6,
-  gelu: SPECS.GELU,
-  silu: SPECS.SiLU,
-  sigmoid: SPECS.Sigmoid,
-  tanh: SPECS.Tanh,
-  softmax: { ...SPECS.Softmax, sig: ['dim', '_stacklevel', 'dtype'], ignore: ['_stacklevel', 'dtype'] },
-  dropout: { ...SPECS.Dropout, sig: ['p', 'training', 'inplace'], ignore: ['training', 'inplace'] },
-  max_pool2d: { ...SPECS.MaxPool2d, sig: ['kernel_size', 'stride', 'padding', 'dilation', 'ceil_mode', 'return_indices'] },
-  avg_pool2d: SPECS.AvgPool2d,
-  adaptive_avg_pool2d: SPECS.AdaptiveAvgPool2d,
-  flatten: { ...SPECS.Flatten, build: (a) => ({ start_dim: a.int('start_dim') ?? 0, end_dim: a.int('end_dim') ?? -1 }) },
+interface Trace {
+  locals: Map<string, number>
+  calls: Map<Expr, Invocation>
+  recurrent?: number
 }
 
-function appendLayer(acc: Acc, type: string, params: Record<string, ParamValue>) {
-  acc.layers.push({ id: uniqueId(acc, undefined), type, params })
+function requireCurrentTensor(sc: Scope, trace: Trace, name: string) {
+  if (trace.locals.get(name) !== sc.acc.layers.length)
+    throw new Unsup(`"${name}" is not the current tensor. Forward must be a single tensor chain.`)
 }
 
-/** Lower one tensor expression, inside out, into the existing serial layer model. */
-function lowerForward(sc: Scope, e: Expr, input: string): void {
-  if (e.k === 'name' && e.name === input) return
+function lowerForward(sc: Scope, e: Expr, trace: Trace): void {
+  if (e.k === 'name') return requireCurrentTensor(sc, trace, e.name)
   if (e.k === 'bad') throw new Unsup(`Forward must be a single tensor chain. ${e.reason}`)
-  if (e.k !== 'call') throw new Unsup(`Expected a call on the current tensor "${input}".`)
-  if (e.fn === 'torch.cat' || e.fn === 'torch.concat' || e.fn === 'torch.concatenate')
+  if (e.k === 'lastStep') {
+    lowerForward(sc, e.receiver, trace)
+    if (trace.recurrent !== sc.acc.layers.length)
+      throw new Unsup('Last-step selection requires the current batch-first GRU or LSTM sequence.')
+    const last = sc.acc.layers.at(-1)!
+    last.params.return_sequences = false
+    // The slice is folded into the row, so earlier names for the full sequence are stale.
+    for (const [name, position] of trace.locals) {
+      if (position === sc.acc.layers.length) trace.locals.set(name, -1)
+    }
+    trace.recurrent = undefined
+    return
+  }
+  if (e.k !== 'call') throw new Unsup('Forward must be a single tensor chain.')
+  if (['torch.cat', 'torch.concat', 'torch.concatenate'].includes(e.fn))
     throw new Unsup(`${e.fn} merges tensors. Forward must be a single tensor chain.`)
-  const module = sc.acc.modules.get(e.fn)
+
+  const module = e.receiver ? undefined : sc.acc.modules.get(e.fn)
   if (module) {
     if (e.args.length !== 1 || e.args[0].star || e.args[0].name)
       throw new Unsup(`${e.fn} must be called with one positional tensor argument.`)
-    lowerForward(sc, e.args[0].value, input)
-    if (module.k === 'call' && stripNn(module.fn).cls === 'ModuleList')
-      throw new Unsup('nn.ModuleList cannot be called as a single layer.')
+    lowerForward(sc, e.args[0].value, trace)
+    const type = module.k === 'call' ? stripNn(module.fn).cls : undefined
+    if (type === 'ModuleList') throw new Unsup('nn.ModuleList cannot be called as a single layer.')
+    const start = sc.acc.layers.length
     const before = sc.acc.unsupported.length
-    addModule(sc, module, { name: e.fn.slice(5) })
+    addModule(sc, module, { name: e.fn.replace(/^self\./, '') })
     if (sc.acc.unsupported.length !== before)
       throw new Unsup(sc.acc.unsupported.splice(before).map((u) => u.reason).join(' '))
-    return
-  }
-
-  const method = e.fn.startsWith(`${input}.`) ? e.fn.slice(input.length + 1) : undefined
-  const functional = /^(?:F|torch(?:\.nn\.functional)?|nn\.functional|functional)\.(\w+)$/.exec(e.fn)?.[1]
-  if (method === 'view' || method === 'reshape' || e.fn === 'torch.reshape') {
-    const bound = e.fn === 'torch.reshape' ? bindArgs(e, { ...SPECS.Flatten, sig: ['input', 'shape'] }, e.fn) : null
-    const source = bound?.raw('input')
-    if (bound) {
-      if (!source || [...bound.m.keys()].some((k) => k !== 'input' && k !== 'shape'))
-        throw new Unsup('torch.reshape requires an input tensor and a shape.')
-      lowerForward(sc, source, input)
-    } else if (e.args.some((arg) => arg.name || arg.star)) {
-      throw new Unsup('Use a positional shape tuple or dimensions with view/reshape.')
-    }
-    const shapeArgs = bound ? [bound.raw('shape')] : e.args.map((arg) => arg.value)
-    const dims = shapeArgs.length === 1 && shapeArgs[0]?.k === 'seq' ? shapeArgs[0].items : shapeArgs
-    const batch = dims[0]
-    const batchArg = batch?.k === 'call' ? batch.args[0] : undefined
-    if (source && (source.k !== 'name' || source.name !== input))
-      throw new Unsup('Reshape must preserve the batch of the current tensor.')
-    if (batch?.k !== 'call' || batch.fn !== `${input}.size` || batch.args.length !== 1 ||
-      batchArg?.name || batchArg?.star || batchArg?.value.k !== 'num' || batchArg.value.v !== 0)
-      throw new Unsup('Use x.size(0) or x.shape[0] as the first reshape dimension to preserve the batch.')
-    const shape = dims.slice(1).map((d) => {
-      if (d?.k !== 'num' || !d.int || !Number.isSafeInteger(d.v) || (d.v !== -1 && d.v < 1))
-        throw new Unsup('Reshape dimensions after the batch must be positive integers or one -1.')
-      return d.v
+    const batchFirstRecurrent = module.k === 'call' && (type === 'GRU' || type === 'LSTM') &&
+      bindArgs(module, SPECS[type], type).bool('batch_first') === true
+    const previous = trace.calls.get(module)
+    if (previous) previous.count++
+    else trace.calls.set(module, {
+      name: e.fn, count: 1, batchFirstRecurrent, parameterized: sc.acc.layers.slice(start).some(storesParameters),
     })
-    if (shape.length === 0 || shape.filter((d) => d === -1).length > 1)
-      throw new Unsup('Use at least one reshape dimension after the batch, with at most one -1.')
-    appendLayer(sc.acc, 'Reshape', { shape })
     return
   }
 
-  if (method === 'mean' || e.fn === 'torch.mean') {
-    const isFunction = method !== 'mean'
-    const a = bindArgs(e, { ...SPECS.Flatten, sig: isFunction ? ['input', 'dim', 'keepdim'] : ['dim', 'keepdim'] }, e.fn)
-    if ([...a.m.keys()].some((n) => !['input', 'dim', 'keepdim'].includes(n)))
-      throw new Unsup('Only dim and keepdim are supported for spatial mean.')
-    const dims = a.ints('dim', true)
-    const keep = a.bool('keepdim')
-    if (!Array.isArray(dims) || !['2,3', '-2,-1'].includes([...dims].sort((a, b) => a - b).join(',')))
-      throw new Unsup('Only mean over the two spatial dimensions of a 2D feature map is supported.')
-    if (isFunction) {
-      const source = a.raw('input')
-      if (!source) throw new Unsup('torch.mean requires an input tensor.')
-      lowerForward(sc, source, input)
-    }
-    appendLayer(sc.acc, 'AdaptiveAvgPool2d', { output_size: 1 })
-    if (!keep) appendLayer(sc.acc, 'Flatten', { start_dim: 1 })
-    return
-  }
-
-  const spec = method === 'flatten' ? FUNCTIONAL.flatten : functional && Object.hasOwn(FUNCTIONAL, functional) ? FUNCTIONAL[functional] : undefined
-  if (!spec) throw new Unsup(`Call "${e.fn}" is unsupported in a straight-line forward().`)
-  const a = bindArgs(e, method ? spec : { ...spec, sig: ['input', ...spec.sig] }, e.fn)
-  if (!method) {
-    const source = a.raw('input')
-    if (!source) throw new Unsup(`${e.fn} requires an input tensor.`)
-    lowerForward(sc, source, input)
-    a.m.delete('input')
-  }
-  for (const [name, value] of a.m) {
-    if (!spec.sig.includes(name) || !isConstant(value))
-      throw new Unsup(value.k === 'bad' ? value.reason : `Argument "${name}" of ${e.fn} must be a supported static value.`)
-  }
-  if (functional === 'max_pool2d' && a.bool('return_indices'))
-    throw new Unsup('max_pool2d with return_indices=True returns multiple tensors.')
-  if (functional === 'softmax') a.int('dim', true)
-  const params = spec.build(a, { warn: () => {}, resolveLayer: () => { throw new Unsup('Expected a tensor operation.') } })
-  if (spec.type === 'Flatten' && params.start_dim === 0)
-    throw new Unsup('Flatten from dimension 0 merges the batch. Use start_dim=1 to keep it.')
-  appendLayer(sc.acc, spec.type, params)
+  const dot = e.fn.lastIndexOf('.')
+  const namedReceiver = dot > 0 ? e.fn.slice(0, dot) : undefined
+  const method = e.receiver ? e.fn : namedReceiver && trace.locals.has(namedReceiver) ? e.fn.slice(dot + 1) : undefined
+  if (e.receiver) lowerForward(sc, e.receiver, trace)
+  if (method && !e.receiver && namedReceiver) requireCurrentTensor(sc, trace, namedReceiver)
+  const receiverName = e.receiver?.k === 'name' ? e.receiver.name : namedReceiver
+  lowerOperation(sc, e, (source) => lowerForward(sc, source, trace), method, receiverName)
 }
 
 export function applyForward(acc: Acc, code: string, globals: Map<string, Expr>, globalConstants: Map<string, Expr>) {
@@ -129,46 +79,98 @@ export function applyForward(acc: Acc, code: string, globals: Map<string, Expr>,
   const param = signature?.[1]
   const input = param?.[0]?.text
   const forward = newAcc(acc.name)
-  forward.modules = acc.modules
+  forward.modules = new Map(acc.modules)
   forward.vars = acc.vars
+  for (const [name, module] of acc.modules) {
+    moduleListItems(module)?.forEach((item, index) => forward.modules.set(`${name}[${index}]`, item))
+  }
   const sc: Scope = { acc: forward, globals }
   const skip = (st: Stmt, reason: string) => report(acc, st.line, stmtText(code, st), reason)
   const originalCount = acc.unsupported.length
+  const trace: Trace = { locals: new Map(), calls: new Map() }
   if (signature?.length !== 2 || signature[0]?.length !== 1 || signature[0][0].text !== 'self' ||
     !input || param?.[0]?.kind !== 'name' || (param.length > 1 && param[1].text !== ':')) {
     skip(header, 'Expected one tensor input: forward(self, x).')
   } else {
+    trace.locals.set(input, 0)
     let returned = false
     const bodyIndent = body[0]?.indent
-    for (const [i, st] of body.entries()) {
+    const parse = (st: Stmt, returning: boolean) => {
+      const assign = splitAssign(st.toks)
+      const tuple = st.toks[0].kind === 'name' && st.toks[1]?.text === ',' &&
+        st.toks[2]?.kind === 'name' && st.toks[3]?.text === '='
+      const target = tuple ? st.toks[0].text : assign.target
+      if (assign.selfAttr || (!returning && (!target || target.includes('.'))))
+        throw new Unsup('Assign the current tensor to a local name or return it.')
+      const toks = tuple ? st.toks.slice(4) : assign.exprToks
+      const expr = new Parser(toks, code, (name) =>
+        trace.locals.has(name) ? undefined : name.startsWith('self.') ? acc.constants.get(name) : globalConstants.get(name),
+      input).parseWhole()
+      lowerForward(sc, expr, trace)
+      if (tuple) {
+        const module = expr.k === 'call' && !expr.receiver ? forward.modules.get(expr.fn) : undefined
+        if (!module || target === st.toks[2].text || !trace.calls.get(module)?.batchFirstRecurrent)
+          throw new Unsup('Tuple unpacking requires a batch-first GRU or LSTM call and an ignored hidden state.')
+        trace.recurrent = forward.layers.length
+        trace.locals.set(st.toks[2].text, -1)
+      }
+      if (target) trace.locals.set(target, forward.layers.length)
+    }
+    for (let i = 0; i < body.length; i++) {
+      const st = body[i]
       const first = st.toks[0]
       if (i === 0 && first.kind === 'str') continue
-      const returning = first.text === 'return'
-      const assign = splitAssign(st.toks)
-      const danger = st.toks.find((t) => t.kind === 'name' && SUSPICIOUS.has(t.text))
-      if (danger) skip(st, dangerReason(danger.text))
-      else if (Object.hasOwn(BLOCK_KEYWORDS, first.text)) skip(st, BLOCK_KEYWORDS[first.text])
-      else if (st.indent !== bodyIndent || returned) skip(st, 'Statement is outside the straight-line forward chain.')
-      else if (assign.selfAttr || (!returning && assign.target !== input))
-        skip(st, `Assign each operation back to "${input}" or return the result directly.`)
-      else {
-        const expr = new Parser(assign.exprToks, code, (name) => name === input ? undefined : globalConstants.get(name), input).parseWhole()
-        try {
-          lowerForward(sc, expr, input)
-        } catch (error) {
-          if (!(error instanceof Unsup)) throw error
-          skip(st, error.reason)
+      try {
+        const danger = st.toks.find((t) => t.kind === 'name' && SUSPICIOUS.has(t.text))
+        if (danger) throw new Unsup(dangerReason(danger.text))
+        if (st.indent !== bodyIndent || returned)
+          throw new Unsup('Statement is outside the straight-line forward chain.')
+        if (first.text === 'for') {
+          const match = /^for\s+(\w+)\s+in\s+(self\.\w+)\s*:$/.exec(stmtText(code, st))
+          const container = match && forward.modules.get(match[2])
+          const items = container && moduleListItems(container)
+          const operation = body[i + 1]
+          if (!match || !items || !operation || operation.indent <= st.indent ||
+              body[i + 2]?.indent > st.indent)
+            throw new Unsup(BLOCK_KEYWORDS.for)
+          const [, name, module] = match
+          if (trace.locals.has(name) || forward.modules.has(name))
+            throw new Unsup('The ModuleList loop variable must have its own name.')
+          const { target, selfAttr, exprToks } = splitAssign(operation.toks)
+          if (selfAttr || !target || exprToks.length !== 4 || exprToks[0].text !== name ||
+              exprToks[1].text !== '(' || exprToks[2].text !== target || exprToks[3].text !== ')')
+            throw new Unsup('A ModuleList loop must repeatedly assign the current tensor, as in x = layer(x).')
+          requireCurrentTensor(sc, trace, target)
+          for (const [index, item] of items.entries()) {
+            const member = `${module}[${index}]`
+            forward.modules.set(member, item)
+            lowerForward(sc, {
+              k: 'call', fn: member, args: [{ value: { k: 'name', name: target, line: operation.line } }],
+              line: operation.line, text: stmtText(code, operation),
+            }, trace)
+            trace.locals.set(target, forward.layers.length)
+          }
+          i++
+        } else if (Object.hasOwn(BLOCK_KEYWORDS, first.text)) {
+          throw new Unsup(BLOCK_KEYWORDS[first.text])
+        } else {
+          returned = first.text === 'return'
+          parse(st, returned)
         }
-        returned = returning
+      } catch (error) {
+        if (!(error instanceof Unsup)) throw error
+        skip(st, error.reason)
       }
     }
     if (!returned) skip(header, 'Forward must end with a return of the current tensor or a call on it.')
   }
   if (acc.unsupported.length !== originalCount) {
-    acc.warnings.push(`${acc.name}.forward() is not a supported straight-line chain. Layers are listed in __init__ order.`)
+    acc.unverifiedForward = true
+    acc.warnings.push(`${acc.name}.forward() is unverified. Layers are listed in __init__ order as a partial preview.`)
     return
   }
-  const initLayerWarnings = /^Layer \d+ \(/
+  const initLayerWarnings = /^Layer \d+ \(|^nn\.ModuleList:/
   acc.warnings = acc.warnings.filter((w) => !initLayerWarnings.test(w)).concat(forward.warnings)
+  reportInventory(acc, trace.calls)
   acc.layers = forward.layers
 }

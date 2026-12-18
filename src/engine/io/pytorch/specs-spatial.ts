@@ -8,7 +8,7 @@ function convSpec(n: 1 | 2 | 3): Spec {
   return {
     type: `Conv${n}d`,
     sig: ['in_channels', 'out_channels', 'kernel_size', 'stride', 'padding', 'dilation', 'groups', 'bias', 'padding_mode'],
-    declared: ['in_channels'],
+    declared: [{ argument: 'in_channels', axis: 1 }],
     build(a, ctx) {
       const p: Record<string, ParamValue> = {}
       p.out_channels = a.int('out_channels', true)!
@@ -96,7 +96,7 @@ export const SPATIAL_SPECS: Record<string, Spec> = {
   ConvTranspose2d: {
     type: 'ConvTranspose2d',
     sig: ['in_channels', 'out_channels', 'kernel_size', 'stride', 'padding', 'output_padding', 'groups', 'bias', 'dilation', 'padding_mode'],
-    declared: ['in_channels'],
+    declared: [{ argument: 'in_channels', axis: 1 }],
     build(a, ctx) {
       const p: Record<string, ParamValue> = {}
       p.out_channels = a.int('out_channels', true)!
