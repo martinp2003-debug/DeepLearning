@@ -78,19 +78,24 @@ describe('computeLayout', () => {
   })
 })
 
-describe('loss block', () => {
-  it('sits above the output, inside the framed bounds', () => {
-    const l = computeLayout(runArchitecture(referenceCnn), 'cross-entropy')
-    const last = l.blocks[l.blocks.length - 1]
-    expect(l.loss).toMatchObject({ name: 'cross-entropy', x: last.x, from: last.h })
-    expect(l.loss!.y - l.loss!.size / 2).toBeGreaterThan(last.h)
-    expect(l.max[1]).toBeGreaterThanOrEqual(l.loss!.y + l.loss!.size / 2)
+describe('loss link', () => {
+  const info = { name: 'cross-entropy', against: { title: 'Target', detail: 'the true class' } }
+  it('faces the output with a ghost of the same size, inside the framed bounds', () => {
+    const l = computeLayout(runArchitecture(referenceCnn), info)
+    const { w, h, d, x, y } = l.blocks[l.blocks.length - 1]
+    expect(l.loss!.ghost).toMatchObject({ w, h, d, y })
+    expect(l.loss!.from).toBeCloseTo(x + w / 2)
+    expect(l.loss!.to).toBeGreaterThan(l.loss!.from)
+    expect(l.max[0]).toBeCloseTo(l.loss!.ghost.x + w / 2)
+    // The error travels back over every block.
+    for (const b of l.blocks) expect(l.loss!.returnY).toBeGreaterThan(b.h)
+    expect(l.max[1]).toBe(l.loss!.returnY)
   })
   it('is absent without a known loss, without layers and after an error', () => {
     expect(computeLayout(runArchitecture(referenceCnn)).loss).toBeNull()
-    expect(computeLayout(runArchitecture({ ...referenceCnn, layers: [] }), 'x').loss).toBeNull()
+    expect(computeLayout(runArchitecture({ ...referenceCnn, layers: [] }), info).loss).toBeNull()
     const bad = { ...referenceCnn, layers: [{ id: 'bad', type: 'Conv2d', params: { kernel_size: 999 } }] }
-    expect(computeLayout(runArchitecture(bad), 'x').loss).toBeNull()
+    expect(computeLayout(runArchitecture(bad), info).loss).toBeNull()
   })
 })
 

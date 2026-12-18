@@ -12,7 +12,7 @@ describe('key ideas', () => {
     const idea = keyIdeas[id]
     expect(idea.headline.length).toBeLessThanOrEqual(115)
     expect(idea.terms.length).toBeGreaterThan(0)
-    expect(!!idea.lossName).toBe(idea.formula === 'loss')
+    expect(!!idea.loss).toBe(idea.formula === 'loss')
     for (const tex of [p.objective, ...idea.terms.map((t) => t.tex)])
       expect(() => katex.renderToString(tex, { throwOnError: true }), tex).not.toThrow()
     const types = p.architecture.layers.map((l) => l.type)

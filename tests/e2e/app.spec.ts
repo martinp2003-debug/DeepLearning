@@ -185,7 +185,7 @@ test('3D view: every layer keeps a visible label', async ({ page }) => {
   await page.getByTestId('preset-transformer-full').click()
   await page.getByTestId('tab-3d').click()
   const labels = page.locator('[data-testid^="label3d-"]')
-  await expect(labels).toHaveCount(6) // input + 4 layers + loss
+  await expect(labels).toHaveCount(7) // input + 4 layers + loss + target
   for (const l of await labels.all()) await expect(l).toBeVisible()
 })
 

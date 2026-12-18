@@ -1,4 +1,5 @@
 import type { RunResult } from '@/engine'
+import type { Loss } from '@/presets/key-ideas'
 import { type DemoStop, demoCardWidth, useDemoOverlay } from './network/useDemoOverlay'
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { Stage } from './stage'
@@ -20,21 +21,23 @@ export interface Network3DProps {
   onSelect: (layerId: string) => void
   /** Double-click on a block, or the "Open inside view" button, for layers with internals. */
   onOpenInside?: (layerId: string) => void
-  /** What training minimizes, in a few words: adds the Loss block after the output. */
-  lossName?: string
+  /** Adds the loss after the output: what it is compared with, and how. */
+  loss?: Loss
   onOpenLoss?: () => void
+  /** The loss is being explained: keep the error visible on its way back. */
+  lossOpen?: boolean
   /** Worked demo: the input travels as a glowing packet, the current output floats above its block. */
   demo?: DemoStop | null
 }
 
-export default function Network3D({ result, theme, keyBlocks, selectedId, onSelect, onOpenInside, lossName, onOpenLoss, demo }: Network3DProps) {
+export default function Network3D({ result, theme, keyBlocks, selectedId, onSelect, onOpenInside, loss, onOpenLoss, lossOpen, demo }: Network3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const insideBtnRef = useRef<HTMLButtonElement>(null)
   const resetBtnRef = useRef<HTMLButtonElement>(null)
   const sceneRef = useRef<Stage | null>(null)
   const lastLayout = useRef<Layout | null>(null)
   const [unavailable, setUnavailable] = useState(false)
-  const layout = useMemo(() => computeLayout(result, lossName), [result, lossName])
+  const layout = useMemo(() => computeLayout(result, loss), [result, loss])
   const demoOn = !!demo
   const lastDemoOn = useRef(false)
 
@@ -98,6 +101,8 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
 
   // Sticky hover: the last block with internals the pointer passed over drives the "Open inside view"
   // button, so the pointer can travel to it without a click. It never touches `selectedId` (the table).
+  const [lossHovered, setLossHovered] = useState(false)
+  const showReturn = useRef<((visible: boolean) => void) | undefined>(undefined)
   const [lastHoveredId, setLastHoveredId] = useState<string | null>(null)
   const stickyId = lastHoveredId && hasInside.has(lastHoveredId) ? lastHoveredId : null // gone after a Calculate
   useEffect(() => {
@@ -110,6 +115,7 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
       onSelect(id)
     }
     s.onHover = (id) => {
+      setLossHovered(id === LOSS_ID)
       if (id && hasInside.has(id)) setLastHoveredId(id)
     }
     s.onBackground = () => setLastHoveredId(null)
@@ -126,7 +132,8 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
   useEffect(() => {
     const s = sceneRef.current
     if (!s) return
-    const { group, items } = buildNetwork(layout, theme, keyBlocks, onOpenLoss)
+    const { group, items, showReturn: show } = buildNetwork(layout, theme, keyBlocks, { onOpen: () => onOpenLoss?.(), onHover: setLossHovered })
+    showReturn.current = show
     s.setSelected(selectedId)
     // Extend below the ground: room for the (possibly staggered) labels.
     // During a demo, keep room above the blocks for the floating output card.
@@ -137,6 +144,12 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
     lastDemoOn.current = demoOn
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedId handled by the effect below
   }, [layout, theme, demoOn, keyBlocks, onOpenLoss])
+
+  // Runs after a rebuild too: the new scene starts with the return path hidden.
+  useEffect(() => {
+    showReturn.current?.(!!lossOpen || lossHovered)
+    sceneRef.current?.requestRender()
+  }, [lossOpen, lossHovered, layout, theme, demoOn, keyBlocks, onOpenLoss])
 
   const demoObjects = useDemoOverlay(sceneRef, layout, demo, theme)
 

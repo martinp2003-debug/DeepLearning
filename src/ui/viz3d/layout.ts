@@ -3,6 +3,7 @@
  * No Three.js, no DOM: unit-testable in node.
  */
 import type { RunResult } from '@/engine'
+import type { Loss } from '@/presets/key-ideas'
 
 export interface Block {
   /** Layer id, or INPUT_ID for the input tensor. */
@@ -29,22 +30,23 @@ export interface Layout {
   blocks: Block[]
   /** Set when a layer failed: blocks stop before it. */
   truncated: { index: number; message: string } | null
-  /** The training objective, above the end of the network. Null: unknown, or the network is not complete. */
-  loss: LossBlock | null
-  /** Bounding box of all blocks. */
+  /** What training does with the output. Null: unknown, or the network is not complete. */
+  loss: LossLink | null
+  /** Bounding box of all blocks, loss included. */
   min: [number, number, number]
   max: [number, number, number]
 }
 
-/** A small box that the output flows up into. */
-export interface LossBlock {
-  name: string
-  x: number
-  y: number
-  z: number
-  size: number
-  /** Top of the output block, where the arrow starts. */
+/** The output and what it is compared with, face to face. Not a layer: only the link between them is the loss. */
+export interface LossLink {
+  info: Loss
+  /** Ghost of the output: same size, further along X. */
+  ghost: Pick<Block, 'x' | 'y' | 'z' | 'w' | 'h' | 'd'>
+  /** Ends of the link: right face of the output, left face of the ghost. */
   from: number
+  to: number
+  /** Height at which the error travels back, over every block. */
+  returnY: number
 }
 
 export const INPUT_ID = '__input__'
@@ -85,8 +87,8 @@ export function boxDims(shape: number[]): { w: number; h: number; d: number } {
   return { w: scaleDim(shape[n - 1]), h: scaleDim(middle), d: scaleDim(shape[0]) }
 }
 
-/** Build the left-to-right layout. Layers from the first error on are omitted. `lossName` adds the loss at the end. */
-export function computeLayout(result: RunResult, lossName?: string): Layout {
+/** Build the left-to-right layout. Layers from the first error on are omitted. `lossInfo` adds the loss after the output. */
+export function computeLayout(result: RunResult, lossInfo?: Loss): Layout {
   const specs: Pick<Block, 'id' | 'type' | 'shape' | 'params'>[] = [
     { id: INPUT_ID, type: 'Input', shape: result.input.slice(1), params: 0 },
   ]
@@ -124,16 +126,15 @@ export function computeLayout(result: RunResult, lossName?: string): Layout {
     max[2] = Math.max(max[2], b.z + b.d / 2)
     max[1] = Math.max(max[1], b.h)
   }
-  let loss: LossBlock | null = null
-  if (lossName && !truncated && blocks.length > 1) {
-    const last = blocks[blocks.length - 1]
-    // Long networks are seen from afar: the block grows with them, within reason.
-    const size = Math.max(0.8, Math.min(2, (max[0] - min[0]) * 0.03))
-    loss = { name: lossName, x: last.x, y: last.h + 1.5 * size, z: last.z, size, from: last.h }
-    max[0] = Math.max(max[0], loss.x + size / 2)
-    max[1] = Math.max(max[1], loss.y + size / 2)
-    max[2] = Math.max(max[2], loss.z + size / 2)
-    min[2] = Math.min(min[2], loss.z - size / 2)
+  let loss: LossLink | null = null
+  if (lossInfo && !truncated && blocks.length > 1) {
+    const { x, y, z, w, h, d } = blocks[blocks.length - 1]
+    const from = x + w / 2
+    // Long networks are seen from afar: the link grows with them, within reason.
+    const to = from + Math.max(2.4, Math.min(7, (max[0] - min[0]) * 0.12))
+    loss = { info: lossInfo, ghost: { x: to + w / 2, y, z, w, h, d }, from, to, returnY: max[1] + 0.7 }
+    max[0] = to + w
+    max[1] = loss.returnY
   }
   return { blocks, truncated, loss, min, max }
 }
