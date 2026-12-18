@@ -47,6 +47,28 @@ test('default results disclose memory, extra columns and tensors on request', as
   await expect(page.getByTestId('param-groups-c1')).toBeVisible()
 })
 
+test('Memory shows training terms, Adam state and mixed precision only inside the panel', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('memory-popover')).toHaveCount(0)
+  await page.getByTestId('summary-memory-wrap').click()
+  await expect(page.getByTestId('memory-total')).toContainText('104.19 MB')
+  await expect(page.getByTestId('memory-gradients')).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('training')
+  await page.getByRole('combobox', { name: 'Optimizer', exact: true }).selectOption('adam')
+  await expect(page.getByTestId('summary-model-memory')).toContainText('6.71 MB')
+  await expect(page.getByTestId('memory-gradients')).toContainText('6.71 MB')
+  await expect(page.getByTestId('memory-optimizer-state')).toContainText('13.41 MB')
+  await expect(page.getByTestId('memory-total')).toContainText('121.17 MB')
+  await page.getByRole('combobox', { name: 'Precision', exact: true }).selectOption('mixed-fp16')
+  await expect(page.getByTestId('summary-model-memory')).toContainText('3.35 MB')
+  await expect(page.getByTestId('memory-master')).toContainText('6.71 MB')
+  await expect(page.getByTestId('memory-optimizer-state')).toContainText('13.41 MB')
+  await expect(page.getByTestId('memory-total')).toContainText('77.35 MB')
+  await expect(page.getByTestId('memory-popover').locator('.katex').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('memory-popover')).toHaveCount(0)
+})
+
 test('JSON import preserves punctuation in layer IDs when navigating errors', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('file-menu').click()

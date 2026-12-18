@@ -53,7 +53,9 @@
 
 - **First visit:** `Intro.tsx` shows a one-line hint until dismissed (`nn-dims:intro`), and only without a saved network.
 - **Presets:** a grouped list of names. Focus or hover a preset for its description and objective.
-- **Figures:** **Memory** opens model and activation estimates in MB and MiB, with a dtype picker.
+- **Figures:** **Memory** opens the inference estimate in MB and MiB with a dtype picker. Switch to
+  Training to select an optimizer and precision, including mixed FP16 and BF16. Each term shows its
+  byte formula inside the panel.
   **More columns** reveals weights, biases, cumulative parameters and per-output activation counts.
 - **Add a layer** (`layerSearch.ts`, pure): matches are ordered by the rank of the current tensor (an image
   gets Conv2d before Conv1d), an exact name always wins, Keras and lecture names work (`dense`, `fc`). ↑ ↓ choose, Enter adds.
