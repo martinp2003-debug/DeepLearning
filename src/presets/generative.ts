@@ -4,7 +4,7 @@
  * Totals are checked against torch: same models in tests/fixtures/torch.json.
  */
 import type { Architecture } from '@/engine'
-import type { Preset } from './index'
+import type { Preset } from './types'
 
 type Layer = Architecture['layers'][number]
 

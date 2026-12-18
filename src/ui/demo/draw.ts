@@ -2,7 +2,12 @@
  * Draws a demo Visual onto a plain 2-D canvas (used as a texture in the 3D view).
  * DOM only, no React, no Three.js.
  */
-import type { Grid, Visual } from '@/presets/examples'
+
+import type { Visual } from '@/presets/examples'
+import { blit, ramp } from './gridRaster'
+import { measure, fit, wrap } from './cardText'
+
+export { ramp, range, gridImage } from './gridRaster'
 
 export type CardTheme = 'light' | 'dark'
 
@@ -21,90 +26,10 @@ const TOKENS: Record<CardTheme, Tokens> = {
   light: { paper: '#fdfcf8', ink: '#1e1e1e', muted: '#868e96', accent: '#5b5bd6', border: '#ced4da', track: '#e9ecef', tile: '#ffffff', accentSoft: '#b4b4ee' },
   dark: { paper: '#1b1b1f', ink: '#ececec', muted: '#9aa0a6', accent: '#8f8ff0', border: '#495057', track: '#2b2b30', tile: '#26262b', accentSoft: '#52529a' },
 }
+
 const FONT = '"Excalifont", "Virgil", cursive'
+
 const MONO = 'ui-monospace, Menlo, monospace'
-
-/** Warm sequential ramp shared with the 2-D panel. */
-export function ramp(t: number): [number, number, number] {
-  const u = Math.max(0, Math.min(1, t))
-  const stops: [number, number, number][] = [[250, 247, 240], [250, 204, 120], [222, 110, 70], [120, 40, 60]]
-  const x = u * (stops.length - 1)
-  const i = Math.min(stops.length - 2, Math.floor(x))
-  const f = x - i
-  return [0, 1, 2].map((c) => Math.round(stops[i][c] + (stops[i + 1][c] - stops[i][c]) * f)) as [number, number, number]
-}
-
-export function range(data: Float32Array): [number, number] {
-  let lo = Infinity, hi = -Infinity
-  for (const v of data) {
-    if (v < lo) lo = v
-    if (v > hi) hi = v
-  }
-  return hi - lo < 1e-9 ? [lo, lo + 1] : [lo, hi]
-}
-
-/** Pixels of one grid (heat ramp, sqrt for contrast) or three grids (RGB). */
-export function gridImage(channels: Grid[]): ImageData {
-  const { w, h } = channels[0]
-  const img = new ImageData(w, h)
-  const [lo, hi] = channels.length === 3 ? [0, 1] : range(channels[0].data)
-  for (let i = 0; i < w * h; i++) {
-    const rgb =
-      channels.length === 3
-        ? [0, 1, 2].map((c) => Math.round(255 * Math.max(0, Math.min(1, channels[c].data[i]))))
-        : ramp(Math.sqrt(Math.max(0, (channels[0].data[i] - lo) / (hi - lo))))
-    img.data.set([...rgb, 255], i * 4)
-  }
-  return img
-}
-
-function blit(ctx: CanvasRenderingContext2D, channels: Grid[], x: number, y: number, w: number, h: number, border = '#ced4da') {
-  const src = document.createElement('canvas')
-  src.width = channels[0].w
-  src.height = channels[0].h
-  src.getContext('2d')!.putImageData(gridImage(channels), 0, 0)
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(src, x, y, w, h)
-  ctx.strokeStyle = border
-  ctx.lineWidth = 2
-  ctx.strokeRect(x, y, w, h)
-}
-
-/** Greedy word wrap to a pixel width (at most 3 lines, the last one ellipsised). */
-function wrap(text: string, font: string, width: number): string[] {
-  const ctx = document.createElement('canvas').getContext('2d')!
-  ctx.font = font
-  const lines: string[] = []
-  let line = ''
-  for (const word of text.split(/\s+/)) {
-    const next = line ? `${line} ${word}` : word
-    if (ctx.measureText(next).width <= width || !line) line = next
-    else {
-      lines.push(line)
-      line = word
-    }
-  }
-  if (line) lines.push(line)
-  if (lines.length > 3) lines.splice(2, lines.length - 2, `${lines[2]}…`)
-  return lines
-}
-
-const measure = (() => {
-  let ctx: CanvasRenderingContext2D | null = null
-  return (text: string, font: string): number => {
-    ctx ??= document.createElement('canvas').getContext('2d')!
-    ctx.font = font
-    return ctx.measureText(text).width
-  }
-})()
-
-/** `text` cut to `max` pixels, with an ellipsis only when it genuinely overflows. */
-function fit(text: string, font: string, max: number): string {
-  if (measure(text, font) <= max) return text
-  let t = text
-  while (t.length > 1 && measure(`${t}…`, font) > max) t = t.slice(0, -1)
-  return `${t}…`
-}
 
 /** A 512-wide card: title, the visual, the caption. Height adapts to the content. */
 export function drawVisualCard(visual: Visual | undefined, title: string, theme: CardTheme = 'light'): HTMLCanvasElement {

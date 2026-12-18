@@ -1,5 +1,5 @@
 import type { Architecture, LayerInstance } from '@/engine'
-import type { Preset, PresetGroup } from './index'
+import type { Preset, PresetGroup } from './types'
 
 const row = (id: string, type: string, params: LayerInstance['params'] = {}): LayerInstance => ({ id, type, params })
 const conv = (id: string, out: number, kernel: number, stride = 1, padding = Math.floor(kernel / 2), bias = true) =>
