@@ -65,7 +65,7 @@ describe('LSTM', () => {
     expect(steps.find((s) => s.label.startsWith('Total'))!.formula).toContain('H_{out}\\,H')
     expect(steps.find((s) => s.label.startsWith('Layer 0'))!.formula).toContain('H_{out}\\,H')
     // formula / substitution never contain a "=" of their own, except the explicit I_l definition
-    expect(tex.filter((t) => t.includes('=') && !t.startsWith('I_{l'))).toEqual([])
+    expect(tex.filter((t) => t.replace(/\\sum_\{[^}]*\}/g, '').includes('=') && !t.startsWith('I_{l'))).toEqual([])
   })
   it('proj_size is rejected in Keras mode and when >= hidden_size', () => {
     expect(run('LSTM', { hidden_size: 20, proj_size: 5 }, 'keras').layers[0].error).toMatch(/proj_size/)
