@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent } from 'react'
-import { ArrowDown, ArrowUp, Copy, Plus, Search, TriangleAlert, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Plus, Search, X } from 'lucide-react'
 import { fmt, getLayerDef, listLayerDefs, parseParams, shapeStr, type Framework, type ParamValue, type LayerDef, type LayerResult } from '@/engine'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -7,7 +7,6 @@ import { CATEGORIES, CATEGORY_ORDER, categoryKey, categoryOf } from './categorie
 import { newId, type Action, type DraftLayer, type UndoPoint } from './draft'
 import { helpFor } from './glossary'
 import { guessRank, searchLayers } from './layerSearch'
-import { shownWarnings } from './warnings'
 
 type VisibleFn = (params: Record<string, ParamValue>, ctx: { framework: Framework }) => boolean
 
@@ -115,7 +114,6 @@ interface RowProps {
   /** Position of the layer that stopped the last calculation, when it is before this one. */
   blockedBy?: number
   /** Non-blocking notes of the last calculation (e.g. Linear without Flatten). */
-  warnings: string[]
   stale: boolean
   selected: boolean
   framework: Framework
@@ -125,7 +123,7 @@ interface RowProps {
   onRemove: (id: string) => void
 }
 
-const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, blockedBy, warnings, stale, selected, framework, dispatch, onSelect, onDuplicate, onRemove }: RowProps) {
+const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, blockedBy, stale, selected, framework, dispatch, onSelect, onDuplicate, onRemove }: RowProps) {
   const def = getLayerDef(layer.type)
   const cat = categoryOf(layer.type)
   const visibleDefs = useMemo(() => {
@@ -149,11 +147,12 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, bloc
   const fieldErrors = Object.values(errors ?? {})
   return (
     <div
+      id={`layer-row-${layer.id}`}
       data-testid={`layer-row-${layer.id}`}
       data-layer-type={layer.type}
       onKeyDown={onKeyDown}
       onFocusCapture={() => onSelect(layer.id)}
-      className={`sketch scroll-my-3 p-2 ${selected ? 'ring-2 ring-primary/50' : ''} ${fieldErrors.length > 0 || (res?.error && !stale) ? 'border-destructive!' : ''}`}
+      className={`group/row sketch scroll-my-3 p-2 ${selected ? 'ring-2 ring-primary/50' : ''} ${fieldErrors.length > 0 || (res?.error && !stale) ? 'border-destructive!' : ''}`}
       style={{ background: `color-mix(in oklab, ${cat.color} var(--tint), var(--card))` }}
     >
       <div className="flex items-center gap-1.5">
@@ -174,7 +173,7 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, bloc
           {!def && <option value={layer.type}>{layer.type} (unknown)</option>}
           <TypeOptions />
         </select>
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
           <IconBtn label="Duplicate" testid={`layer-dup-${layer.id}`} onClick={() => onDuplicate(layer.id)}>
             <Copy className="size-3.5" />
           </IconBtn>
@@ -220,12 +219,6 @@ const LayerRow = memo(function LayerRow({ layer, index, count, errors, res, bloc
           <span className="font-sans italic">{!res || stale ? 'Not calculated yet: press Calculate' : blockedBy ? `Waiting for layer ${blockedBy} to be fixed` : '—'}</span>
         )}
       </div>
-      {!stale &&
-        warnings.map((w) => (
-          <p key={w} data-testid={`layer-warning-${layer.id}`} className="mt-1.5 flex gap-1.5 text-[12px] leading-snug text-amber-800 dark:text-amber-200">
-            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {w}
-          </p>
-        ))}
     </div>
   )
 })
@@ -395,7 +388,7 @@ function focusField(el: HTMLElement | null | undefined) {
   el.closest('[data-layer-type]')?.scrollIntoView({ block: 'nearest' })
 }
 
-const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const byTestId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${CSS.escape(id)}"]`)
 
 /** First field of a layer card, or its type menu for layers without parameters. */
 const firstField = (id: string) =>
@@ -432,7 +425,6 @@ export function LayerList({ layers, errors, results, stale, framework, selectedI
     [dispatch],
   )
   const failed = layers.findIndex((l) => results.get(l.id)?.error)
-  const all = layers.map((l) => results.get(l.id))
 
   // Shift+Enter in a layer field: add the next layer without leaving the keyboard.
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -498,7 +490,6 @@ export function LayerList({ layers, errors, results, stale, framework, selectedI
             errors={errors[l.id]}
             res={results.get(l.id)}
             blockedBy={failed >= 0 && failed < i ? failed + 1 : undefined}
-            warnings={shownWarnings(all, i)}
             stale={stale}
             selected={selectedId === l.id}
             framework={framework}

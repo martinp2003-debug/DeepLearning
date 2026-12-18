@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { fmt, type RunResult } from '@/engine'
 import { computeLayout, shapeLabel, type Block, type BlockKind, type Layout } from './layout'
@@ -77,11 +77,19 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
   const hostRef = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<Stage | null>(null)
   const lastLayout = useRef<Layout | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
   const layout = useMemo(() => computeLayout(result), [result])
 
   // Mount: create the renderer once.
   useEffect(() => {
-    const s = new Stage(hostRef.current!)
+    let s: Stage
+    try {
+      s = new Stage(hostRef.current!)
+    } catch {
+      hostRef.current?.replaceChildren()
+      setUnavailable(true)
+      return
+    }
     sceneRef.current = s
     lastLayout.current = null
     return () => {
@@ -125,6 +133,10 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
       }.`
     : null
 
+  if (unavailable) {
+    return <p role="status" className="p-3 text-muted-foreground">3D view requires WebGL. Use the Table to inspect the network.</p>
+  }
+
   return (
     <div
       style={{ position: 'relative', width: '100%', height: '100%', minHeight: 240, background: t.bg, overflow: 'hidden' }}
@@ -133,6 +145,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
       <button
         type="button"
+        title="Drag to orbit · scroll to zoom · right-drag to pan"
         onClick={() => sceneRef.current?.fit()}
         style={{
           position: 'absolute',

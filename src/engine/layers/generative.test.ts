@@ -83,6 +83,12 @@ describe('StyleBlock / ModulatedConv2d', () => {
     expect(l.trainable).toBe(512 * 256 + 256 + 3 * 256 + 3)
     expect(l.internals!.graphs[0].nodes.some((x) => x.id === 'demod' || x.id === 'noise')).toBe(false)
   })
+  it('keeps the activation when noise is off and describes plain toRGB', () => {
+    const mechanism = (type: string, params: Record<string, ParamValue>) =>
+      ok(run([1, 8, 4, 4], type, params)).explain.find(({ title }) => title === 'Style modulation')!.steps.at(-1)!.formula
+    expect(mechanism('StyleBlock', { noise: false })).toBe("y = \\mathrm{LeakyReLU}_{0.2}(x * \\theta'' + b)")
+    expect(mechanism('ModulatedConv2d', { bias: false })).toBe("y = x * \\theta'")
+  })
   it('odd kernels only', () => expect(run([4, 8, 8, 8], 'StyleBlock', { kernel_size: 4 }).error).toMatch(/must be odd/))
 })
 
@@ -151,6 +157,18 @@ describe('UNet2D / ControlNet', () => {
     const tr = open(open(top, 'down0'), 'attn0')
     expect(open(tr, 'attn2').attention).toMatchObject({ cross: true, scoreShape: [1, 8, 4096, 77] })
     expect(open(tr, 'attn1').attention).toMatchObject({ cross: false, scoreShape: [1, 8, 4096, 4096] })
+  })
+  it('the explanation uses the resolution of the first actual cross-attention block', () => {
+    for (const [attention_levels, block] of [
+      [[0, 1], 'level 2 down block'],
+      [[0, 0], 'mid block'],
+    ] as const) {
+      const result = ok(run([1, 4, 8, 12], 'UNet2D', { ...small, attention_levels: [...attention_levels] }))
+      expect(result.explain.find(({ title }) => title === 'Conditioning')?.steps.at(-1)).toMatchObject({
+        label: `Attention map in the ${block}`,
+        result: '(1,\\ 4,\\ 24,\\ 77)',
+      })
+    }
   })
   it('context_length changes no parameter, time_embedding_dim does', () => {
     const base = ok(run([1, 4, 8, 8], 'UNet2D', small)).trainable

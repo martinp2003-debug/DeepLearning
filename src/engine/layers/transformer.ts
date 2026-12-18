@@ -166,19 +166,19 @@ function mhaSteps(E: number, h: number, bias: boolean, label = ''): ExplainStep[
     { label: `${label}Dimension per head`, formula: 'd_k = E / h', substitution: `${n(E)} / ${h}`, result: n(dk) },
     {
       label: `${label}Projections Q, K, V (in_proj)`,
-      formula: '3E \\times E + 3E',
+      formula: bias ? '3E \\times E + 3E' : '3E \\times E',
       substitution: `3\\cdot${n(E)}\\cdot${n(E)}${bias ? ` + 3\\cdot${n(E)}` : ''}`,
       result: n(3 * E * E + (bias ? 3 * E : 0)),
     },
     {
       label: `${label}Output projection (out_proj)`,
-      formula: 'E \\times E + E',
+      formula: bias ? 'E \\times E + E' : 'E \\times E',
       substitution: `${n(E)}\\cdot${n(E)}${bias ? ` + ${n(E)}` : ''}`,
       result: n(E * E + (bias ? E : 0)),
     },
     {
       label: `${label}Attention total`,
-      formula: '4E^2 + 4E',
+      formula: bias ? '4E^2 + 4E' : '4E^2',
       substitution: `4\\cdot${n(E)}^2${bias ? ` + 4\\cdot${n(E)}` : ''}`,
       result: n(mhaCount(E, bias)),
     },
@@ -247,7 +247,7 @@ function ffnSteps(E: number, F: number, bias: boolean, label = ''): ExplainStep[
   return [
     {
       label: `${label}linear1 (E → F) + linear2 (F → E)`,
-      formula: 'E F + F + F E + E',
+      formula: bias ? 'E F + F + F E + E' : 'E F + F E',
       substitution: `${n(E)}\\cdot${n(F)}${bias ? ` + ${n(F)}` : ''} + ${n(F)}\\cdot${n(E)}${bias ? ` + ${n(E)}` : ''}`,
       result: n(ffnCount(E, F, bias)),
     },

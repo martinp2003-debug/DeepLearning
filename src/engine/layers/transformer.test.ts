@@ -39,7 +39,15 @@ describe('MultiheadAttention', () => {
     expect(r.layers[0].error).toMatch(/divisible/)
   })
   it('bias=false', () => {
-    expect(run([1, 4, 8], 'MultiheadAttention', { num_heads: 2, bias: false }).totalTrainable).toBe(4 * 64)
+    const result = run([1, 4, 8], 'MultiheadAttention', { num_heads: 2, bias: false })
+    expect(result.totalTrainable).toBe(4 * 64)
+    const steps = result.layers[0].explain.find(({ title }) => title === 'Parameters')!.steps
+    expect(steps.slice(1).map(({ formula }) => formula)).toEqual(['3E \\times E', 'E \\times E', '4E^2'])
+  })
+  it('bias-free feed-forward math shows only its weights', () => {
+    const { layers: [layer], totalTrainable } = run([1, 4, 8], 'FeedForward', { dim_feedforward: 12, bias: false })
+    expect(totalTrainable).toBe(192)
+    expect(layer.explain.find(({ title }) => title === 'Parameters')!.steps[0]).toMatchObject({ formula: 'E F + F E', result: '192' })
   })
 })
 

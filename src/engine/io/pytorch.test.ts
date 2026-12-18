@@ -305,6 +305,9 @@ class Net(nn.Module):
     expect(parsePyTorch('# input shape: 16x3x128x128').inputHint).toEqual([16, 3, 128, 128])
     expect(parsePyTorch('x = 1  # Input shape = [8, 784]').inputHint).toEqual([8, 784])
     expect(parsePyTorch('nn.ReLU()').inputHint).toBeNull()
+    expect(parsePyTorch('# input: (16, 3.5)').inputHint).toBeNull()
+    expect(parsePyTorch('# input: (16, 3, -128)').inputHint).toBeNull()
+    expect(parsePyTorch('# input: [16, 3)').inputHint).toBeNull()
   })
 
   it('never throws on garbage', () => {

@@ -22,7 +22,44 @@ async function seed(page: Page) {
   await page.goto('/')
 }
 
-const total = (page: Page) => page.getByTestId('result-row-c1').locator('td').nth(6)
+const total = (page: Page) => page.getByTestId('result-row-c1').locator('td').nth(4)
+
+test('default results disclose memory, extra columns and tensors on request', async ({ page }) => {
+  await seed(page)
+  await expect(page.getByTestId('summary-model-memory')).toHaveCount(0)
+  await expect(page.getByRole('columnheader', { name: 'Activations' })).toHaveCount(0)
+  await page.getByTestId('more-columns').click()
+  await expect(page.getByRole('columnheader', { name: 'Activations' })).toBeVisible()
+  await page.getByTestId('more-columns').click()
+  await expect(page.getByRole('columnheader', { name: 'Activations' })).toHaveCount(0)
+
+  await page.getByTestId('summary-memory-wrap').click()
+  await expect(page.getByTestId('memory-table')).toBeVisible()
+  await expect(page.getByTestId('summary-activation-memory')).toContainText('102.77 MB · 98.01 MiB')
+  await page.getByTestId('dtype-select').selectOption('fp16')
+  await expect(page.getByTestId('summary-activation-memory')).toContainText('51.38 MB · 49 MiB')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('memory-popover')).toHaveCount(0)
+  await page.getByTestId('result-row-c1').click()
+  await expect(page.getByTestId('param-groups-c1')).toBeHidden()
+  await page.getByText('Parameter tensors', { exact: true }).click()
+  await expect(page.getByTestId('param-groups-c1')).toBeVisible()
+})
+
+test('JSON import preserves punctuation in layer IDs when navigating errors', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-json-item').click()
+  const id = 'conv "first"'
+  await page.getByTestId('import-json-text').fill(JSON.stringify({
+    version: 1, framework: 'pytorch', input: [1, 3], layers: [{ id, type: 'Conv2d', params: {} }],
+  }))
+  await page.getByTestId('import-json-apply').click()
+  await page.getByTestId('calc-button').click()
+  await expect(page.getByTestId(`result-error-${id}`)).toBeVisible()
+  await page.getByTestId('summary-error').click()
+  await expect(page.getByTestId(`layer-row-${id}`)).toHaveClass(/ring-2/)
+})
 
 test('typing keeps focus and caret, does not compute until Ctrl+Enter', async ({ page }) => {
   await seed(page)

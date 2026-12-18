@@ -38,6 +38,7 @@ describe('JSON import/export', () => {
     expect(imp({ ...valid, framework: 'jax' })).toMatchObject({ ok: false })
     expect(imp({ ...valid, input: [1, 0, 3] })).toMatchObject({ ok: false })
     expect(imp({ ...valid, input: [1, 2.5] })).toMatchObject({ ok: false })
+    expect(imp({ ...valid, input: [1, Number.MAX_SAFE_INTEGER + 1] })).toMatchObject({ ok: false })
     expect(imp({ ...valid, input: [] })).toMatchObject({ ok: false })
     expect(imp({ ...valid, layers: 'x' })).toMatchObject({ ok: false })
   })

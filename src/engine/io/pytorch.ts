@@ -1439,14 +1439,19 @@ export function parsePyTorch(code: string): PyTorchImport {
   return { layers, inputHint: findInputHint(comments), unsupported, warnings }
 }
 
-const HINT_RE = /input(?:\s*shape)?\s*[:=]?\s*[([]?\s*(\d+(?:\s*[,x×*]\s*\d+)+)\s*[)\]]?/i
+const HINT_RE = /^\s*input(?:\s*shape)?\s*[:=]?\s*(.+?)\s*$/i
+const HINT_DIMS = /^\d+(?:\s*[,x×*]\s*\d+)+$/
 
 function findInputHint(comments: Comment[]): number[] | null {
   for (const c of comments) {
     const m = HINT_RE.exec(c.text)
     if (!m) continue
-    const nums = m[1].split(/\s*[,x×*]\s*/).map(Number)
-    if (nums.length >= 2 && nums.every((v) => Number.isInteger(v) && v >= 1)) return nums
+    const text = m[1]
+    const wrapped = (text.startsWith('(') && text.endsWith(')')) || (text.startsWith('[') && text.endsWith(']'))
+    const dims = wrapped ? text.slice(1, -1).trim() : text
+    if (!HINT_DIMS.test(dims)) continue
+    const nums = dims.split(/\s*[,x×*]\s*/).map(Number)
+    if (nums.every((v) => Number.isSafeInteger(v) && v >= 1)) return nums
   }
   return null
 }
