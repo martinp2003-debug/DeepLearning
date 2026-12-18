@@ -15,6 +15,10 @@ test('inside view: BiLSTM cell and unrolled view, Esc closes', async ({ page }) 
   const dlg = page.getByTestId('inside-view')
   await expect(dlg).toBeVisible()
   await expect(dlg).toContainText('Inside LSTM')
+  // 3D opens first: a canvas, with HTML labels on top.
+  await expect(page.getByTestId('inside-mode-3d')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('inside-3d').locator('canvas')).toBeVisible()
+  await expect(page.getByTestId('inside-node-sum')).toBeVisible()
   await expect(page.getByTestId('inside-repeat')).toContainText('× 2 directions')
   // Gate pre-activations (N, 4H) before the split into 4 gates of (N, H).
   await expect(page.getByTestId('inside-node-sum')).toContainText('(32, 256)')
@@ -29,7 +33,8 @@ test('inside view: BiLSTM cell and unrolled view, Esc closes', async ({ page }) 
   await expect(details.locator('.katex').first()).toBeVisible()
 
   await page.getByTestId('inside-view-unrolled').click()
-  await expect(page.getByTestId('inside-unrolled')).toBeVisible()
+  await expect(page.getByTestId('inside-unrolled').locator('canvas')).toBeVisible()
+  await expect(page.getByTestId('unrolled-y')).toBeVisible()
   await expect(page.getByTestId('unrolled-y')).toContainText('(32, 128)')
   await expect(page.getByTestId('inside-unrolled-panel')).toContainText('99 328')
 
@@ -46,6 +51,7 @@ test('inside view: Transformer encoder, drill into self-attention, Esc closes', 
   const dlg = page.getByTestId('inside-view')
   await expect(dlg).toBeVisible()
   await expect(page.getByTestId('inside-repeat')).toContainText('× 2 layers')
+  await expect(page.getByTestId('inside-3d').locator('canvas')).toBeVisible()
   await expect(page.getByTestId('inside-node-norm1')).toContainText('(16, 64, 256)')
   await expect(page.getByTestId('inside-param-sum')).toContainText('1 579 520')
 
@@ -55,6 +61,7 @@ test('inside view: Transformer encoder, drill into self-attention, Esc closes', 
   await expect(page.getByTestId('inside-breadcrumb')).toContainText('Self-attention')
   await expect(page.getByTestId('inside-node-qh')).toContainText('(16, 8, 64, 32)')
   await expect(page.getByTestId('inside-node-scores')).toContainText('(16, 8, 64, 64)')
+  for (const l of await page.locator('[data-testid^="inside-node-"]').all()) await expect(l).toBeVisible()
   await expect(page.getByTestId('inside-facts')).toContainText('Head size')
   await expect(page.getByTestId('inside-attention-size')).toContainText('524 288 elements')
   await expect(page.getByTestId('inside-attention-size')).toContainText('2.097 MB in FP32')
@@ -74,4 +81,61 @@ test('inside view opens from the selected block in the 3D view', async ({ page }
   await expect(page.getByTestId('inside-node-mem')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('inside-view')).toHaveCount(0)
+})
+
+test('inside view: the 2D toggle keeps the diagram, the selection and the drill-down', async ({ page }) => {
+  await loadPreset(page, 'transformer-encoder')
+  await page.getByTestId('inside-open-encoder').click()
+  await page.getByTestId('inside-node-sa').focus()
+  await page.keyboard.press('Enter')
+  await page.getByTestId('inside-node-scores').click()
+  await expect(page.getByTestId('inside-node-shape')).toContainText('(16, 8, 64, 64)')
+
+  await page.getByTestId('inside-mode-2d').click()
+  await expect(page.getByTestId('inside-3d')).toHaveCount(0)
+  await expect(page.locator('svg[data-testid="inside-graph-self_attn"]')).toBeVisible()
+  await expect(page.getByTestId('inside-node-scores')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('inside-breadcrumb')).toContainText('Self-attention')
+
+  await page.getByTestId('inside-mode-3d').click()
+  await expect(page.getByTestId('inside-3d').locator('canvas')).toBeVisible()
+  await expect(page.getByTestId('inside-node-scores')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('inside-view')).toHaveCount(0)
+})
+
+test('inside view 3D: double-click drills down, dragging does not select, reset view', async ({ page }) => {
+  await loadPreset(page, 'transformer-encoder')
+  await page.getByTestId('inside-open-encoder').click()
+  const label = page.getByTestId('inside-node-ffn')
+  await expect(label).toBeVisible()
+  const before = await label.getAttribute('style')
+
+  // Orbit from an empty corner: the labels follow the camera, nothing gets selected.
+  const box = (await page.getByTestId('inside-3d').boundingBox())!
+  await page.mouse.move(box.x + 30, box.y + box.height - 20)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 130, box.y + box.height - 60, { steps: 4 })
+  await page.mouse.up()
+  await expect.poll(() => label.getAttribute('style')).not.toBe(before)
+  await expect(page.locator('[data-testid^="inside-node-"][aria-pressed="true"]')).toHaveCount(0)
+  await page.getByTestId('inside-reset-view').click()
+  await expect.poll(() => label.getAttribute('style')).toBe(before)
+
+  await label.dblclick()
+  await expect(page.getByTestId('inside-breadcrumb')).toContainText('Feed-forward network')
+  await expect(page.getByTestId('inside-node-l1')).toContainText('(16, 64, 1024)')
+})
+
+test('inside view falls back to 2D without WebGL', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type.startsWith('webgl') ? null : (original as (...a: unknown[]) => unknown).call(this, type, ...rest)
+    } as typeof original
+  })
+  await loadPreset(page, 'bilstm')
+  await page.getByTestId('inside-open-bilstm').click()
+  await expect(page.getByTestId('inside-mode-2d')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('svg[data-testid="inside-graph-layer0"]')).toBeVisible()
 })
