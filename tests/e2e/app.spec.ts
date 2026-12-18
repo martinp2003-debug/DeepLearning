@@ -294,7 +294,7 @@ test('"?" opens the keyboard shortcuts, but not while typing in a field', async 
 
 test('reset restores the loaded preset, clear removes all layers, undo reverts', async ({ page }) => {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => localStorage.removeItem('nn-dims:v1')) // forget the saved network, keep the returning-visitor flags
   await page.reload()
   const params = page.getByTestId('summary-total-params')
   await expect(params).toContainText('1 676 602')

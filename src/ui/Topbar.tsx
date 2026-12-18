@@ -1,17 +1,21 @@
-import { useLayoutEffect, useRef, useState, type Dispatch } from 'react'
+import { useState, type Dispatch } from 'react'
 import { ChevronDown, Moon, Sun } from 'lucide-react'
 import type { Framework } from '@/engine'
-import { PRESET_GROUPS, presets, type Preset } from '@/presets'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ModelGallery } from './gallery/ModelGallery'
+import { isFirstGalleryVisit, markGallerySeen } from './preferences'
 import type { Action } from './draft'
 import type { Theme } from './theme'
-import { Tex } from './Tex'
 import { MOD, ShortcutsPopover } from './Shortcuts'
 
 interface Props {
   framework: Framework
   theme: Theme
   dirty: boolean
+  /** Name of the loaded architecture, shown as the page title. */
+  modelName?: string
+  /** The architecture differs from the model as it was loaded. */
+  edited: boolean
   dispatch: Dispatch<Action>
   onPreset: (id: string) => void
   onExportDownload: () => void
@@ -31,57 +35,41 @@ function MenuButton({ testid, children }: { testid: string; children: React.Reac
 }
 
 export function Topbar(p: Props) {
-  const [shown, setShown] = useState<{ preset: Preset; top: number } | null>(null)
-  const preview = shown?.preset ?? null
-  const list = useRef<HTMLDivElement>(null)
-  const card = useRef<HTMLDivElement>(null)
-  const setPreview = (preset: Preset | null, item?: HTMLElement) => {
-    const menu = list.current
-    setShown(preset && item && menu ? { preset, top: item.getBoundingClientRect().top - menu.getBoundingClientRect().top } : null)
-  }
-  // Align the card with the hovered row, clamped so it never leaves the menu's height.
-  useLayoutEffect(() => {
-    const el = card.current
-    const menu = list.current
-    if (!el || !menu || !shown) return
-    el.style.marginTop = `${Math.max(0, Math.min(shown.top, menu.clientHeight - el.offsetHeight))}px`
-  }, [shown])
+  // The gallery opens by itself on the very first visit, so a newcomer starts by choosing a model.
+  const [galleryOpen, setGalleryOpen] = useState(isFirstGalleryVisit)
+  const [welcome, setWelcome] = useState(isFirstGalleryVisit)
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b-[1.5px] border-border bg-card px-3">
-      <h1 className="mr-3 font-hand text-[24px] leading-none" title="Shapes · parameters · memory, with the math">NN Dims</h1>
+      <h1 className="font-hand text-[17px] leading-none text-muted-foreground" title="Shapes · parameters · memory, with the math">NN Dims</h1>
+      <span aria-hidden className="text-muted-foreground/50">/</span>
 
-      <DropdownMenu onOpenChange={() => setShown(null)}>
-        <MenuButton testid="presets-menu">Presets</MenuButton>
-        <DropdownMenuContent data-slot="presets-menu-content" className="flex w-max max-w-[calc(100vw-2rem)] items-start gap-2 overflow-visible bg-transparent p-0 shadow-none ring-0">
-          <div ref={list} className="w-72 max-h-(--available-height) overflow-y-auto rounded-lg bg-popover p-1 shadow-md ring-1 ring-foreground/10" aria-label="Example architectures">
-            {PRESET_GROUPS.map((group, i) => (
-              <DropdownMenuGroup key={group}>
-                {i > 0 && <DropdownMenuSeparator className="mx-0 my-0.5" />}
-                <DropdownMenuLabel>{group}</DropdownMenuLabel>
-                {presets.filter((pr) => pr.group === group).map((pr) => (
-                  <DropdownMenuItem
-                    key={pr.id}
-                    data-testid={`preset-${pr.id}`}
-                    aria-describedby={preview?.id === pr.id ? 'preset-description' : undefined}
-                    onFocus={(e) => setPreview(pr, e.currentTarget)}
-                    onMouseEnter={(e) => setPreview(pr, e.currentTarget)}
-                    onClick={() => p.onPreset(pr.id)}
-                    className="py-0.5 text-[13px]"
-                  >
-                    {pr.name}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            ))}
-          </div>
-          {preview && (
-            <div ref={card} className="hidden w-72 shrink-0 rounded-lg bg-popover p-3 text-[12px] shadow-md ring-1 ring-foreground/10 sm:block" data-testid="preset-preview">
-              <p id="preset-description">{preview.description}</p>
-              {preview.objective && <div className="mt-2 overflow-x-auto pb-1"><Tex tex={preview.objective} /></div>}
-            </div>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <button
+        type="button"
+        data-testid="presets-menu"
+        aria-haspopup="dialog"
+        title="Choose another model"
+        onClick={() => setGalleryOpen(true)}
+        className="model-switch flex min-w-0 items-center gap-1.5 rounded-[6px_8px_7px_9px] px-2 py-0.5 hover:bg-accent"
+      >
+        <span data-testid="model-title" className="truncate font-hand text-[21px] leading-none">{p.modelName ?? 'Untitled network'}</span>
+        {p.edited && <span className="shrink-0 text-[11px] text-muted-foreground">· edited</span>}
+        <ChevronDown className="size-4 shrink-0 opacity-60" />
+      </button>
+      <ModelGallery
+        open={galleryOpen}
+        welcome={welcome}
+        currentName={p.modelName}
+        onOpenChange={(o) => {
+          setGalleryOpen(o)
+          if (!o) { markGallerySeen(); setWelcome(false) }
+        }}
+        onPick={(id) => {
+          p.onPreset(id)
+          setGalleryOpen(false)
+          markGallerySeen()
+          setWelcome(false)
+        }}
+      />
 
       <DropdownMenu>
         <MenuButton testid="file-menu">File</MenuButton>

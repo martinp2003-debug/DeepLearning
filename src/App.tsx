@@ -12,6 +12,7 @@ import { ImportJsonDialog, ImportPyTorchDialog } from '@/ui/dialogs'
 import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErrors, reducer, saveState } from '@/ui/draft'
 import { useTheme } from '@/ui/theme'
 import { Intro } from '@/ui/Intro'
+import { readTab, writeTab, type ResultsTab } from '@/ui/preferences'
 import { InsideView } from '@/ui/inside/InsideView'
 import { DemoPlayer, type DemoState } from '@/ui/demo/DemoPlayer'
 import { findExample } from '@/ui/demo/match'
@@ -22,7 +23,8 @@ export default function App() {
   const [state, dispatch] = useReducer(reducer, undefined, initState)
   const [theme, toggleTheme] = useTheme()
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [tab, setTab] = useState<string>('table')
+  const [tab, setTabState] = useState<ResultsTab>(readTab)
+  const setTab = (t: ResultsTab) => { setTabState(t); writeTab(t) }
   const [moreColumns, setMoreColumns] = useState(false)
   const [dialog, setDialog] = useState<'json' | 'pytorch' | null>(null)
   const [insideId, setInsideId] = useState<string | null>(null)
@@ -61,6 +63,7 @@ export default function App() {
   }, [state.draft, state.dtype]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const dirty = state.committed === null || state.committed.key !== draftKey(state.draft)
+  const edited = draftKey(state.draft) !== draftKey(state.origin)
   const result = state.committed?.result ?? null
   const results = useMemo(() => new Map((result?.layers ?? []).map((l) => [l.id, l])), [result])
   // Reads the last committed result: the inside view never triggers a computation.
@@ -113,6 +116,8 @@ export default function App() {
           framework={state.draft.framework}
           theme={theme}
           dirty={dirty}
+          modelName={state.draft.layers.length ? state.draft.name : undefined}
+          edited={edited}
           dispatch={dispatch}
           onToggleTheme={toggleTheme}
           onPreset={(id) => {
@@ -200,15 +205,15 @@ export default function App() {
             />
           </aside>
           <main className="flex min-h-0 min-w-0 flex-col">
-            <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="min-h-0 flex-1 gap-0">
+            <Tabs value={tab} onValueChange={(v) => setTab(v === 'table' ? 'table' : '3d')} className="min-h-0 flex-1 gap-0">
               <div className="flex items-center gap-3 px-3 py-2">
                 <TabsList className="h-8 w-fit">
-                  <TabsTrigger value="table" data-testid="tab-table" className="px-3 font-hand text-[15px] font-normal">Table</TabsTrigger>
                   <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
+                  <TabsTrigger value="table" data-testid="tab-table" className="px-3 font-hand text-[15px] font-normal">Table</TabsTrigger>
                 </TabsList>
                 <div className="flex-1" />
                 {example && (
-                  <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => { if (!exampleOpen) setTab('3d'); setExampleOpen((v) => !v) }} data-testid="example-button" title="Play a concrete input through this network">
+                  <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => { if (!exampleOpen) setTabState('3d'); setExampleOpen((v) => !v) }} data-testid="example-button" title="Play a concrete input through this network">
                     ▶ Demo
                   </button>
                 )}

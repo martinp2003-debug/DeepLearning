@@ -3,13 +3,13 @@ import { expect, test, type Page } from '@playwright/test'
 test('presets menu: generative groups, DCGAN generator computes to 3×64×64', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('presets-menu').click()
-  for (const name of ['Classification', 'Generative · auto-encoders', 'Generative · GANs', 'Generative · diffusion'])
+  for (const name of ['Image classification', 'Detection & segmentation', 'Sequences & Transformers', 'Generative'])
     await expect(page.getByRole('group', { name, exact: true })).toBeAttached()
-  await expect(page.getByRole('group', { name: 'Generative · GANs' }).getByTestId('preset-dcgan-generator')).toBeAttached()
+  await expect(page.getByRole('group', { name: 'Generative', exact: true }).getByTestId('preset-dcgan-generator')).toBeAttached()
 
   const generator = page.getByTestId('preset-dcgan-generator')
-  await expect(generator).toHaveText('DCGAN generator')
-  await expect(page.getByRole('menu').locator('[role=menuitem] .katex')).toHaveCount(0)
+  await expect(generator).toContainText('DCGAN generator')
+  await expect(page.getByTestId('model-gallery').locator('button[data-testid^="preset-"] .katex')).toHaveCount(0)
   await generator.focus()
   await expect(page.getByTestId('preset-preview')).toContainText('3 576 704 parameters')
   await expect(page.getByTestId('preset-preview').locator('.katex')).toBeVisible()

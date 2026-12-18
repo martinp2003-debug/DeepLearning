@@ -3,10 +3,10 @@
 ## Layout
 
 ```
-┌─ Topbar: app name · Presets · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
+┌─ Topbar: NN Dims / Model name ▾ (· edited) · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
 ├─ Summary strip: final shape · trainable params ··· [Memory] ──────────────────────────────────────┤
 ├──────── Left panel (≈ 420px, scroll) ────────┬──────────── Right panel ─────────────────────────┤
-│ Input tensor: N, C, H, W… (add/remove dims)  │ [Table] [3D view] [More columns]  ● out of date │
+│ Input tensor: N, C, H, W… (add/remove dims)  │ [3D view] [Table] [More columns]  ● out of date │
 │ Layer list:                                  │ Table: # · type · input · output · trainable       │
 │   [#] [type ▾] [params inline…] [⧉ ↑ ↓ ✕]     │   params                                            │
 │ + Add layer (searchable, grouped by category)│   row click → expandable KaTeX explanation        │
@@ -52,7 +52,13 @@
 ## Helping a first-time student
 
 - **First visit:** `Intro.tsx` shows a one-line hint until dismissed (`nn-dims:intro`), and only without a saved network.
-- **Presets:** a grouped list of names. Focus or hover a preset for its description and objective.
+- **Model gallery** (`src/ui/gallery/`): the loaded model's name is the page title; clicking it opens
+  every preset as a card in four families, with a layer silhouette, the parameter count and a demo
+  badge. Hover or focus a card for its full description and objective. The gallery opens by itself on
+  the first visit, titled "Choose a model to start", until it has been closed once (`nn-dims:gallery`).
+- **Results tab:** the 3D view comes first and is the default; the last tab chosen is remembered
+  (`nn-dims:tab`). Playwright specs start as a returning visitor on the Table tab (`playwright.config.ts`
+  `storageState`); `tests/e2e/first-visit.spec.ts` covers a newcomer.
 - **Figures:** **Memory** opens the inference estimate in MB and MiB with a dtype picker. Switch to
   Training to select an optimizer and precision, including mixed FP16 and BF16. Each term shows its
   byte formula inside the panel.
