@@ -77,8 +77,10 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
   const edges: InternalEdge[] = []
   const e = (from: string, to: string, kind?: InternalEdge['kind']) => edges.push(kind ? { from, to, kind } : { from, to })
 
+  const inSym = l === 0 ? 'x_t' : `h_t^(${l - 1})`
+  const inTex = l === 0 ? 'x_t' : `h_t^{(${l - 1})}`
   const xNote = l === 0 ? 'Input features at time step t.' : `Output of layer ${l - 1} at step t (D·H_out = ${s.D}·${Hout}).`
-  nodes.push(node('x', 'x_t', 'input', [[N, I]], [], `x_t \\in \\mathbb{R}^{N \\times ${n(I)}}`, xNote))
+  nodes.push(node('x', inSym, 'input', [[N, I]], [], `${inTex} \\in \\mathbb{R}^{N \\times ${n(I)}}`, xNote))
   nodes.push(node('h_prev', 'h_{t-1}', 'state', [[N, Hout]], [], `h_{t-1} \\in \\mathbb{R}^{N \\times ${n(Hout)}}`, 'Hidden state from the previous time step (zeros at t = 1).'))
   e('x', 'ih')
   e('h_prev', 'hh', 'state')
@@ -86,17 +88,17 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
   // Input and recurrent projections (all gates at once: G·H rows).
   const gl = cell === 'LSTM' ? 'i, f, g, o' : cell === 'GRU' ? (keras ? 'z, r, h' : 'r, z, n') : 'h'
   if (!keras) {
-    nodes.push(node('ih', c.bih ? 'W_ih·x_t + b_ih' : 'W_ih·x_t', 'linear', [[N, GH]], owned(whole(c.wih), c.bih && whole(c.bih)),
-      `W_{ih}\\,x_t${c.bih ? ' + b_{ih}' : ''},\\quad W_{ih} \\in \\mathbb{R}^{${n(GH)} \\times ${n(I)}}`,
+    nodes.push(node('ih', c.bih ? `W_ih·${inSym} + b_ih` : `W_ih·${inSym}`, 'linear', [[N, GH]], owned(whole(c.wih), c.bih && whole(c.bih)),
+      `W_{ih}\\,${inTex}${c.bih ? ' + b_{ih}' : ''},\\quad W_{ih} \\in \\mathbb{R}^{${n(GH)} \\times ${n(I)}}`,
       `One matrix computes the input part of all ${G[cell]} gate${G[cell] > 1 ? 's' : ''} (${gl}) at once.`))
     nodes.push(node('hh', c.bhh ? 'W_hh·h_{t-1} + b_hh' : 'W_hh·h_{t-1}', 'linear', [[N, GH]], owned(whole(c.whh), c.bhh && whole(c.bhh)),
       `W_{hh}\\,h_{t-1}${c.bhh ? ' + b_{hh}' : ''},\\quad W_{hh} \\in \\mathbb{R}^{${n(GH)} \\times ${n(Hout)}}`,
       'The recurrent part: how the previous hidden state influences every gate.'))
   } else {
     const gruRA = cell === 'GRU' && s.resetAfter && c.bias
-    nodes.push(node('ih', gruRA ? 'x_t·W + b_in' : 'x_t·W', 'linear', [[N, GH]],
+    nodes.push(node('ih', gruRA ? `${inSym}·W + b_in` : `${inSym}·W`, 'linear', [[N, GH]],
       owned(whole(c.wih), gruRA && slice(c.bias!, '[0]', [GH])),
-      `x_t\\,W${gruRA ? ' + b_{in}' : ''},\\quad W \\in \\mathbb{R}^{${n(I)} \\times ${n(GH)}}\\ (\\text{kernel})`,
+      `${inTex}\\,W${gruRA ? ' + b_{in}' : ''},\\quad W \\in \\mathbb{R}^{${n(I)} \\times ${n(GH)}}\\ (\\text{kernel})`,
       `The kernel computes the input part of all ${G[cell]} gate${G[cell] > 1 ? 's' : ''} (${gl}) at once.`))
     if (cell === 'GRU' && !s.resetAfter) {
       nodes.push(node('hh', 'h_{t-1}·U_{z,r}', 'linear', [[N, 2 * H]], [slice(c.whh, `[:, 0:${2 * H}]`, [H, 2 * H])],
@@ -115,7 +117,7 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
   if (cell === 'RNN' || cell === 'LSTM') {
     nodes.push(node('sum', cell === 'LSTM' ? (kerasBias ? '+ b (all 4 gates)' : '+ (all 4 gates)') : kerasBias ? '+ b' : '+',
       'elementwise', [[N, GH]], owned(kerasBias && whole(kerasBias)),
-      keras ? `z = x_t W + h_{t-1} U${kerasBias ? ' + b' : ''}` : `z = W_{ih}x_t${c.bih ? ' + b_{ih}' : ''} + W_{hh}h_{t-1}${c.bhh ? ' + b_{hh}' : ''}`,
+      keras ? `z = ${inTex} W + h_{t-1} U${kerasBias ? ' + b' : ''}` : `z = W_{ih}${inTex}${c.bih ? ' + b_{ih}' : ''} + W_{hh}h_{t-1}${c.bhh ? ' + b_{hh}' : ''}`,
       keras ? 'Keras adds a single bias vector.' : 'PyTorch has two bias vectors (b_ih and b_hh); they are simply added.'))
     e('ih', 'sum')
     e('hh', 'sum')
@@ -163,7 +165,7 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
     const cols = (k: 'r' | 'z' | 'n') => `[:, ${ord[k] * H}:${(ord[k] + 1) * H}]`
     const bcol = (k: 'r' | 'z' | 'n') => `[${ord[k] * H}:${(ord[k] + 1) * H}]`
     nodes.push(node('split_i', 'split input part', 'split', [[N, H], [N, H], [N, H]], [],
-      keras ? 'x_t W = [\\,a_z \\mid a_r \\mid a_h\\,]' : 'W_{ih}x_t + b_{ih} = [\\,a_r \\mid a_z \\mid a_n\\,]', `Cut into 3 blocks of H = ${n(H)}.`))
+      keras ? `${inTex} W = [\\,a_z \\mid a_r \\mid a_h\\,]` : `W_{ih}${inTex} + b_{ih} = [\\,a_r \\mid a_z \\mid a_n\\,]`, `Cut into 3 blocks of H = ${n(H)}.`))
     e('ih', 'split_i')
     if (ra) {
       nodes.push(node('split_h', 'split recurrent part', 'split', [[N, H], [N, H], [N, H]], [],
