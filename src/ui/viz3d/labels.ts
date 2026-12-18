@@ -65,6 +65,9 @@ function slotsOf(it: LabelInput, diagram: boolean): Slot[] {
     // The ground under the network is empty: prefer staggering downwards over covering blocks.
     for (let row = 0; row <= MAX_ROWS; row++) out.push(slot('below', row))
     for (let row = 0; row <= MAX_ROWS; row++) out.push(slot('above', row))
+    // Dense networks: sideways, under the neighbouring blocks, when every row at this x is taken.
+    for (let row = 0; row <= MAX_ROWS; row++) for (const dx of [0.55, -0.55, 1.1, -1.1]) out.push(slot('below', row, dx * it.w))
+    for (let row = 0; row <= 2; row++) for (const dx of [0.55, -0.55, 1.1, -1.1]) out.push(slot('above', row, dx * it.w))
   }
   return out
 }

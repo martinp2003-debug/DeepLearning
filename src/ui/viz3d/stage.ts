@@ -209,6 +209,8 @@ export class Stage {
     this.scene.add(group)
     this.content = group
     this.items = items
+    // A hovered block that no longer exists (the pointer is over a button now) is not hovered.
+    if (this.hoverKey && !items.some((it) => it.key === this.hoverKey)) this.hoverKey = null
     for (const it of items) {
       if (it.label) this.overlay.appendChild(it.label)
       for (const s of it.solids) {

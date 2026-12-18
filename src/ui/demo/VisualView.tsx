@@ -159,7 +159,7 @@ export function VisualView({ visual }: { visual: Visual }) {
     case 'attention': {
       const cell = Math.max(12, Math.min(26, Math.floor(220 / Math.max(visual.rows.length, visual.cols.length))))
       return (
-        <div className="flex flex-col items-center overflow-visible pt-8">
+        <div className="flex flex-col items-center overflow-visible pt-4">
           <div className="grid gap-px overflow-visible" style={{ gridTemplateColumns: `auto repeat(${visual.cols.length}, ${cell}px)` }}>
             <span />
             {visual.cols.map((c, i) => (

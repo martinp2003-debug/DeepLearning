@@ -48,7 +48,7 @@ const FILL: Record<BlockKind, string> = {
 }
 
 /** Name, shape and parameter count of a block, as an overlay label. */
-function makeLabel(block: Block, index: number, theme: 'light' | 'dark'): HTMLDivElement {
+function makeLabel(block: Block, index: number, theme: 'light' | 'dark', dense: boolean): HTMLDivElement {
   const el = document.createElement('div')
   el.dataset.testid = `label3d-${block.id}`
   Object.assign(el.style, labelStyle(theme))
@@ -62,7 +62,8 @@ function makeLabel(block: Block, index: number, theme: 'light' | 'dark'): HTMLDi
     shape.textContent = shapeLabel(block.shape)
     Object.assign(shape.style, { fontFamily: MONO_FONT, fontSize: '11px' })
     el.appendChild(shape)
-    if (block.params > 0) {
+    // Dense networks: two lines per label, the parameter count lives in the table.
+    if (block.params > 0 && !dense) {
       const params = document.createElement('div')
       params.textContent = `${fmt(block.params)} params`
       Object.assign(params.style, { fontFamily: MONO_FONT, fontSize: '10px', opacity: '0.7' })
@@ -82,7 +83,7 @@ function buildNetwork(layout: Layout, theme: 'light' | 'dark'): { group: THREE.G
     return {
       key: block.id,
       solids: [addSolid(group, [x, y, z], [w, h, d], FILL[block.kind], t.stroke, block.id)],
-      label: makeLabel(block, index, theme),
+      label: makeLabel(block, index, theme, dense),
       quiet: dense && block.marker,
       min: [x - w / 2, 0, z - d / 2],
       max: [x + w / 2, y + h / 2, z + d / 2],
@@ -188,7 +189,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     // Extend below the ground: room for the (possibly staggered) labels.
     // During a demo, keep room above the blocks for the floating output card.
     const top = layout.max[1] + (demoOn ? demoCardWidth(layout) * 0.8 : 0)
-    const bounds = { min: [layout.min[0], -2.2, layout.min[2]] as V3, max: [layout.max[0], top, layout.max[2]] as V3 }
+    const bounds = { min: [layout.min[0], layout.blocks.length > DENSE_BLOCKS ? -4 : -2.2, layout.min[2]] as V3, max: [layout.max[0], top, layout.max[2]] as V3 }
     s.setContent(group, items, bounds, theme, lastLayout.current !== layout || lastDemoOn.current !== demoOn)
     lastLayout.current = layout
     lastDemoOn.current = demoOn
