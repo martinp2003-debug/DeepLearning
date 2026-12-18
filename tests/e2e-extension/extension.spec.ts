@@ -56,7 +56,10 @@ test('loads side panel, computes Reference CNN, preserves focus while typing, an
 
     await expect(page.getByTestId('summary-output-shape')).toContainText('(16, 10)')
     await expect(page.getByTestId('summary-total-params')).toContainText('1 676 602')
-    await expect(page.getByTestId('summary-weights-memory')).toContainText('6.706408 MB FP32')
+    await expect(page.getByTestId('summary-weights-memory')).toContainText('6.71 MB FP32')
+    // Exact value stays available on hover
+    await expect(page.getByTestId('summary-weights-memory')).toHaveAttribute('title', /6\.706408 MB \(6 706 408 bytes\)/)
+    await expect(page.getByTestId('layer-params-c1')).toContainText('params')
     await expect(page.getByTestId('layer-output-f')).toContainText('(16, 3136)')
 
     // Capture calm default light screenshot
@@ -71,7 +74,7 @@ test('loads side panel, computes Reference CNN, preserves focus while typing, an
 
     await page.getByTestId('training-toggle').click()
     await expect(page.getByTestId('training-panel')).toBeVisible()
-    await expect(page.getByTestId('training-gradients')).toContainText('6.706408 MB')
+    await expect(page.getByTestId('training-gradients')).toContainText('6.71 MB')
 
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'light-training.png') })
 
@@ -152,7 +155,7 @@ test('follows system dark color scheme and renders cleanly', async () => {
     await expect(page.getByTestId('sidepanel-root')).toBeVisible()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(page.getByTestId('summary-output-shape')).toContainText('(16, 10)')
-    await expect(page.getByTestId('summary-weights-memory')).toContainText('6.706408 MB FP32')
+    await expect(page.getByTestId('summary-weights-memory')).toContainText('6.71 MB FP32')
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(0)
@@ -163,3 +166,69 @@ test('follows system dark color scheme and renders cleanly', async () => {
     rmSync(userDataDir, { recursive: true, force: true })
   }
 })
+
+const FIX_DIR = '/tmp/nn-dims-fix-ext'
+
+async function loadPreset(page: import('@playwright/test').Page, id: string) {
+  await page.getByTestId('presets-button').click()
+  await page.getByTestId(`preset-${id}`).click()
+  await page.getByTestId('calc-button').click()
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`review fixes: warnings, frozen weights, clean LaTeX, picker, wide inputs (${scheme})`, async () => {
+    mkdirSync(FIX_DIR, { recursive: true })
+    const { context, extensionId, userDataDir } = await launchExtension(scheme)
+    try {
+      const page = await context.newPage()
+      await page.goto(`chrome-extension://${extensionId}/sidepanel.html`)
+      await expect(page.getByTestId('sidepanel-root')).toBeVisible()
+
+      // P0-7: removing Flatten surfaces the engine warning directly on the layer card
+      await loadPreset(page, 'reference-cnn')
+      await page.getByTestId('layer-del-f').click()
+      await page.getByTestId('calc-button').click()
+      const warning = page.locator('[data-testid^="layer-warnings-"]').first()
+      await expect(warning).toBeVisible()
+      await expect(warning).toContainText(/flatten/i)
+      await page.screenshot({ path: path.join(FIX_DIR, `missing-flatten-${scheme}.png`), fullPage: true })
+
+      // P0-7: BiLSTM formulas contain no raw LaTeX
+      await loadPreset(page, 'bilstm')
+      await page.locator('[data-testid^="layer-details-toggle-"]').nth(1).click()
+      const details = page.locator('[data-testid^="layer-details-"]:not([data-testid^="layer-details-toggle"])').first()
+      await expect(details).toContainText('Formulas')
+      const text = (await details.innerText()) ?? ''
+      expect(text).not.toMatch(/\\|mathbb|_\{|H_\{/)
+      await page.screenshot({ path: path.join(FIX_DIR, `bilstm-formulas-${scheme}.png`), fullPage: true })
+
+      // P0-3 + P1-8 + P1-10: ControlNet frozen weights are not "buf"
+      await loadPreset(page, 'controlnet-sd15')
+      await page.getByTestId('memory-details-toggle').click()
+      await expect(page.getByTestId('summary-non-trainable')).toContainText('frozen')
+      await expect(page.getByTestId('memory-details-panel')).toContainText('frozen')
+      await expect(page.getByTestId('memory-details-panel')).not.toContainText(/859 520 964 buf/)
+      await expect(page.getByTestId('memory-weights-mib')).not.toContainText(/\.\d{3,}\s*MB/)
+      const hint = page.getByTestId('param-controlnet-hint_channels')
+      const box = await hint.boundingBox()
+      const sv = await hint.evaluate((el) => el.scrollWidth - el.clientWidth)
+      expect(sv).toBeLessThanOrEqual(0)
+      expect(box!.width).toBeGreaterThan(130)
+      await page.screenshot({ path: path.join(FIX_DIR, `controlnet-frozen-${scheme}.png`), fullPage: true })
+
+      // P1-5: Conv2d leads the Convolution group; vision / generative sections exist
+      await page.getByTestId('add-layer').click()
+      const options = page.locator('[data-testid^="add-"][role="option"]')
+      await expect(options.first()).toHaveAttribute('data-testid', /add-/)
+      const ids = await options.evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')))
+      expect(ids.indexOf('add-Conv2d')).toBeLessThan(3)
+      expect(ids.indexOf('add-Conv2d')).toBeLessThan(ids.indexOf('add-Bottleneck'))
+      await expect(page.getByTestId('add-layer-sheet')).toContainText('Vision blocks')
+      await expect(page.getByTestId('add-layer-sheet')).toContainText('Generative & diffusion')
+      await page.screenshot({ path: path.join(FIX_DIR, `add-layer-${scheme}.png`) })
+    } finally {
+      await context.close()
+      rmSync(userDataDir, { recursive: true, force: true })
+    }
+  })
+}
