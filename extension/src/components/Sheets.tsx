@@ -10,7 +10,7 @@ import {
   type Unsupported,
 } from '@/engine'
 import { PRESET_GROUPS, presets } from '@/presets'
-import { categoryKey, categoryOf } from '@/ui/categories'
+import { extCategoryKey as categoryKey, extCategoryOf as categoryOf, orderByCategory } from '../categories'
 import { fitsRank, searchLayers } from '@/ui/layerSearch'
 import { draftFromArchitecture, draftFromLayers, inputLabels, type Draft, type SavedModel } from '../state'
 
@@ -245,7 +245,10 @@ export function AddLayerSheet({
   const [q, setQ] = useState('')
   const [active, setActive] = useState(0)
   const listRef = useRef<HTMLDivElement>(null)
-  const matches = useMemo(() => searchLayers(listLayerDefs(), q, rank), [q, rank])
+  const matches = useMemo(() => {
+    const found = searchLayers(listLayerDefs(), q, rank)
+    return q.trim() ? found : orderByCategory(found)
+  }, [q, rank])
   const current = matches[Math.min(active, Math.max(0, matches.length - 1))]
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
