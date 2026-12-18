@@ -84,6 +84,7 @@ const embedding: LayerDef = {
   params: [
     { key: 'num_embeddings', label: 'num_embeddings', kind: 'int', default: 10000, min: 1, help: 'Vocabulary size V' },
     { key: 'embedding_dim', label: 'embedding_dim', kind: 'int', default: 512, min: 1, help: 'Dimension E' },
+    { key: 'freeze', label: 'Freeze weights', kind: 'bool', default: false, help: 'Keep the embedding table fixed during training. It still uses model storage.' },
   ],
   compute(input, p): ComputeResult {
     if (input.length !== 2) {
@@ -102,10 +103,10 @@ const embedding: LayerDef = {
       },
       {
         title: 'Parameters',
-        steps: [{ label: 'Embedding table', formula: 'V \\times E', substitution: `${n(V)} \\times ${n(E)}`, result: n(V * E) }],
+        steps: [{ label: p.freeze === true ? 'Embedding table (frozen)' : 'Embedding table', formula: 'V \\times E', substitution: `${n(V)} \\times ${n(E)}`, result: n(V * E) }],
       },
     ]
-    const table = group('weight', 'weight', [V, E])
+    const table = group('weight', 'weight', [V, E], p.freeze !== true)
     return { output, params: [table], explain, internals: embeddingInternals(N, L, V, E, table) }
   },
 }
@@ -263,6 +264,7 @@ function stackParams(): ParamDef[] {
     { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1 },
     { key: 'dropout', label: 'dropout', kind: 'float', default: 0.1, min: 0, max: 0.999999 },
     { key: 'activation', label: 'activation', kind: 'enum', default: 'relu', options: ['relu', 'gelu'] },
+    { key: 'bias', label: 'bias', kind: 'bool', default: true },
     { key: 'norm_first', label: 'norm_first', kind: 'bool', default: false },
   ]
 }
@@ -291,35 +293,36 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
       const F = p.dim_feedforward as number
       checkHeads(E, h)
 
-      const params = stackGroups('', dec, layers, E, F, true, cross)
+      const bias = p.bias !== false
+      const params = stackGroups('', dec, layers, E, F, bias, cross)
 
-      const attnTotal = mhaCount(E, true)
-      const ffnTotal = ffnCount(E, F, true)
-      const normTotal = nNorm * 2 * E
+      const attnTotal = mhaCount(E, bias)
+      const ffnTotal = ffnCount(E, F, bias)
+      const normTotal = nNorm * (bias ? 2 * E : E)
       const perLayer = attnTotal * (crossAttn ? 2 : 1) + ffnTotal + normTotal
       const total = perLayer * layers
 
-      const attnSteps = mhaSteps(E, h, true, crossAttn ? 'Self-attention: ' : dec ? 'Masked self-attention: ' : '')
+      const attnSteps = mhaSteps(E, h, bias, crossAttn ? 'Self-attention: ' : dec ? 'Masked self-attention: ' : '')
       const steps: ExplainStep[] = [...attnSteps]
       if (crossAttn) {
         steps.push({
           label: 'Cross-attention: the queries come from the target, the keys and values from the encoder output. Same size, so same cost',
-          formula: '4E^2 + 4E',
-          substitution: `4\\cdot${n(E)}^2 + 4\\cdot${n(E)}`,
+          formula: bias ? '4E^2 + 4E' : '4E^2',
+          substitution: `4\\cdot${n(E)}^2${bias ? ` + 4\\cdot${n(E)}` : ''}`,
           result: n(attnTotal),
         })
       }
       steps.push(
-        ...ffnSteps(E, F, true, 'Feed-forward: '),
+        ...ffnSteps(E, F, bias, 'Feed-forward: '),
         {
-          label: `${nNorm} LayerNorm (γ and β of size E)`,
-          formula: `${nNorm}\\cdot 2E`,
-          substitution: `${nNorm}\\cdot 2\\cdot${n(E)}`,
+          label: `${nNorm} LayerNorm (${bias ? 'γ and β' : 'γ'} of size E)`,
+          formula: `${nNorm}\\cdot ${bias ? '2E' : 'E'}`,
+          substitution: `${nNorm}\\cdot ${bias ? '2\\cdot' : ''}${n(E)}`,
           result: n(normTotal),
         },
         {
           label: 'Total per layer',
-          formula: crossAttn ? '2(4E^2+4E) + (2EF+F+E) + 6E' : '(4E^2+4E) + (2EF+F+E) + 4E',
+          formula: `${crossAttn ? '2' : ''}(${bias ? '4E^2+4E' : '4E^2'}) + (${bias ? '2EF+F+E' : '2EF'}) + ${nNorm * (bias ? 2 : 1)}E`,
           substitution: `${crossAttn ? `2\\cdot ${n(attnTotal)}` : n(attnTotal)} + ${n(ffnTotal)} + ${n(normTotal)}`,
           result: n(perLayer),
         },

@@ -266,6 +266,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
       { key: 'eps', label: 'eps', kind: 'float', default: 1e-5, min: 0 },
       { key: 'momentum', label: 'momentum', kind: 'float', default: 0.1, min: 0, max: 1 },
       { key: 'affine', label: 'affine', kind: 'bool', default: true },
+      { key: 'bias', label: 'bias', kind: 'bool', default: true },
       { key: 'track_running_stats', label: 'track_running_stats', kind: 'bool', default: true },
     ],
     compute(input, p, ctx: ComputeContext): ComputeResult {
@@ -274,17 +275,16 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
       }
       const C = input[1]
       const affine = p.affine as boolean
+      const bias = affine && p.bias !== false
       const track = p.track_running_stats as boolean
       const params: ParamGroup[] = []
-      if (affine) {
-        params.push(group('weight', 'weight', [C])) // gamma
-        params.push(group('bias', 'bias', [C])) // beta
-      }
+      if (affine) params.push(group('weight', 'weight', [C])) // gamma
+      if (bias) params.push(group('bias', 'bias', [C])) // beta
       if (track) {
         params.push(group('running_mean', 'buffer', [C], false))
         params.push(group('running_var', 'buffer', [C], false))
       }
-      const nTrain = affine ? 2 * C : 0
+      const nTrain = (affine ? C : 0) + (bias ? C : 0)
       const nBuf = track ? 2 * C : 0
       const keras = ctx.framework === 'keras'
       const off = '\\text{affine=False}'
@@ -293,9 +293,9 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
         affine
           ? { label: 'γ (scale)', formula: 'C', substitution: n(C), result: n(C) }
           : { label: 'γ (scale)', formula: off, result: '0' },
-        affine
+        bias
           ? { label: 'β (shift)', formula: 'C', substitution: n(C), result: n(C) }
-          : { label: 'β (shift)', formula: off, result: '0' },
+          : { label: 'β (shift)', formula: affine ? '\\text{bias=False}' : off, result: '0' },
         track
           ? {
               label: 'Running mean and variance (non-trainable)',
@@ -305,11 +305,12 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
             }
           : { label: 'Running mean and variance', formula: noTrack, result: '0' },
       ]
-      const trainTex = affine ? '2C' : '0'
+      const trainTex = bias ? '2C' : affine ? 'C' : '0'
+      const trainSubstitution = bias ? `2 \\times ${n(C)}` : affine ? n(C) : undefined
       const bufTex = track ? '2C' : '0'
       if (keras) {
         steps.push(
-          { label: 'Trainable params (Keras table column)', formula: trainTex, substitution: affine ? `2 \\times ${n(C)}` : undefined, result: n(nTrain) },
+          { label: 'Trainable params (Keras table column)', formula: trainTex, substitution: trainSubstitution, result: n(nTrain) },
           { label: 'Non-trainable params (moving mean and variance)', formula: bufTex, substitution: track ? `2 \\times ${n(C)}` : undefined, result: n(nBuf) },
           {
             label: 'Total Keras (Param #)',
@@ -320,7 +321,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
         )
       } else {
         steps.push(
-          { label: 'Trainable (parameters())', formula: trainTex, substitution: affine ? `2 \\times ${n(C)}` : undefined, result: n(nTrain) },
+          { label: 'Trainable (parameters())', formula: trainTex, substitution: trainSubstitution, result: n(nTrain) },
           { label: 'Buffers (not trained)', formula: bufTex, substitution: track ? `2 \\times ${n(C)}` : undefined, result: n(nBuf) },
         )
       }
@@ -330,7 +331,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
         explain: [
           identityDims(input, {
             label: 'Normalization',
-            formula: `\\hat{x} = \\frac{x - \\mu_B}{\\sqrt{\\sigma_B^2 + \\varepsilon}}, \\quad y = ${affine ? '\\gamma\\,\\hat{x} + \\beta' : '\\hat{x}'}`,
+            formula: `\\hat{x} = \\frac{x - \\mu_B}{\\sqrt{\\sigma_B^2 + \\varepsilon}}, \\quad y = ${affine ? '\\gamma\\,' : ''}\\hat{x}${bias ? ' + \\beta' : ''}`,
           }),
           { title: 'Parameters', steps },
         ],

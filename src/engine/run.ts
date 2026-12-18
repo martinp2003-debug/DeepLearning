@@ -46,6 +46,12 @@ export function runArchitecture(arch: Architecture): RunResult {
         base.error = firstErr
       } else {
         try {
+          for (const { argument, axis, sizes } of layer.inputConstraints ?? []) {
+            const start = axis < 0 ? current.length + axis : axis
+            const actual = start < 0 ? [] : current.slice(start, start + sizes.length)
+            if (sizes.some((size, i) => size !== actual[i]))
+              throw new DimensionError(`Declared ${argument} = ${sizes.join('×')} does not match the propagated input ${current.join('×')} (axes from ${axis}: ${actual.join('×') || 'missing'}).`)
+          }
           const r = def.compute(current, params, ctx)
           if (r.output.some((d) => !Number.isInteger(d) || d < 1)) {
             throw new DimensionError(`This layer would produce an empty or invalid shape (${r.output.join('×')}). Reduce kernel_size or stride, or give it a larger input.`)

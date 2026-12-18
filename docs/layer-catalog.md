@@ -27,7 +27,7 @@ Legend: `int`, `float`, `bool`, `enum[...]`, `ints` (= `3` or `3,5`, broadcast t
 | `ReLU` `ReLU6` `Sigmoid` `Tanh` `GELU` | — | identity | 0 |
 | `LeakyReLU` | negative_slope float(0.01) | identity | 0 |
 | `Softmax` | dim int(−1) | identity | 0 |
-| `BatchNorm1d` `BatchNorm2d` `BatchNorm3d` | eps float(1e-5), momentum float(0.1), affine bool(true), track_running_stats bool(true) | identity; rank 2|3 / 4 / 5 | γ C + β C (if affine) + buffers running_mean C, running_var C (trainable:false, kind buffer). Keras reports 4C with 2C non-trainable; PyTorch `parameters()` gives 2C. |
+| `BatchNorm1d` `BatchNorm2d` `BatchNorm3d` | eps float(1e-5), momentum float(0.1), affine bool(true), bias bool(true), track_running_stats bool(true) | identity; rank 2\|3 / 4 / 5 | γ C when affine, β C when affine and bias, and running_mean C plus running_var C when tracked. Buffer totals exclude num_batches_tracked. |
 | `LayerNorm` | normalized_dims int(1) — number of trailing dims normalized, elementwise_affine bool(true), bias bool(true) | identity | γ ∏(last dims) + β ∏(last dims) |
 
 ## Recurrent — `recurrent.ts`
@@ -60,12 +60,12 @@ Input `(N, L, E)` (batch_first) except Embedding.
 
 | type | params (default) | params count |
 |---|---|---|
-| `Embedding` | num_embeddings int(10000), embedding_dim int(512) | input (N, L) → (N, L, E); W V×E |
+| `Embedding` | num_embeddings int(10000), embedding_dim int(512), freeze bool(false) | input (N, L) → (N, L, E); W V×E, non-trainable when frozen |
 | `PositionalEncoding` | max_len int(5000), learned bool(false) | (N, L, E) → (N, L, E), error if L > max_len. Sinusoidal: 0; learned: max_len×E. Not a torch.nn class |
 | `MultiheadAttention` | num_heads int(8), bias bool(true) | E from input, E % h = 0, d_k = E/h. in_proj 3E×E + 3E, out_proj E×E + E → 4E² + 4E |
 | `FeedForward` | dim_feedforward int(2048), activation enum[relu, gelu](relu), bias(true) | 2 Linear: E·F + F + F·E + E |
-| `TransformerEncoder` | num_layers int(1), nhead int(8), dim_feedforward int(2048), dropout float(0.1), activation enum[relu, gelu](relu), norm_first bool(false) | per layer: MHA + FFN + 2 LayerNorm (4E) |
-| `TransformerDecoder` | same as Encoder | per layer: self-MHA + cross-MHA + FFN + 3 LayerNorm (6E). Memory assumed of dim E. |
+| `TransformerEncoder` | num_layers int(1), nhead int(8), dim_feedforward int(2048), dropout float(0.1), activation enum[relu, gelu](relu), norm_first bool(false), bias bool(true) | per layer: MHA + FFN + 2 LayerNorm (4E with bias, 2E without) |
+| `TransformerDecoder` | same as Encoder | per layer: self-MHA + cross-MHA + FFN + 3 LayerNorm (6E with bias, 3E without). Memory assumed of dim E. |
 | `Transformer` | nhead int(8), num_encoder_layers int(6), num_decoder_layers int(6), dim_feedforward int(2048), dropout float(0.1), activation enum[relu, gelu](relu), norm_first bool(false), tgt_len int(0 = same as S), bias bool(true) | `nn.Transformer`: source (N, S, E) → (N, T, E). N_enc·(MHA + FFN + 4E) + 2E, plus N_dec·(2 MHA + FFN + 6E) + 2E. Default: 44 140 544. bias=false also removes the LayerNorm β |
 
 Except `Embedding` and `Transformer` (when T ≠ S), these layers keep shape `(N, L, E)`.
