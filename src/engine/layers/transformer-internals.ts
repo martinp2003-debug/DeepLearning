@@ -9,28 +9,8 @@
  * nn.Transformer = encoder stack → encoder.norm → memory → decoder stack (fed by the target) → decoder.norm.
  */
 import { n } from '../tex'
-import { owned, slice, whole } from '../internals'
+import { node, owned, req, slice, whole, type Lookup } from '../internals'
 import type { InternalEdge, InternalGraph, InternalNode, InternalParam, Internals, ParamGroup } from '../types'
-
-const node = (
-  id: string,
-  label: string,
-  kind: InternalNode['kind'],
-  shapes: number[][],
-  params: InternalParam[] = [],
-  formula?: string,
-  note?: string,
-  extra: Partial<InternalNode> = {},
-): InternalNode => ({ id, label, kind, shapes, params, formula, note, ...extra })
-
-/** Look up a ParamGroup by name; the builders only ask for names the layer created. */
-type Lookup = (name: string) => ParamGroup | undefined
-
-function req(get: Lookup, name: string): ParamGroup {
-  const g = get(name)
-  if (!g) throw new Error(`internals: missing parameter ${name}`)
-  return g
-}
 
 export interface AttentionSpec {
   id: string
@@ -66,12 +46,13 @@ export function attentionGraph(a: AttentionSpec, get: Lookup): InternalGraph {
   } else {
     nodes.push(node('x', 'X', 'input', [[N, L, E]], [], `X \\in \\mathbb{R}^{N \\times L \\times E}`, 'One E-dimensional vector per position.'))
   }
+  const tensor = W.name.slice(a.prefix.length)
   const kvSrc = a.cross ? 'mem' : 'x'
   const bt = (k: string) => (b ? ` + b_${k}` : '')
   const src = a.cross ? 'm' : 'X'
-  nodes.push(node('q', 'Q = X·W_Qᵀ' + (b ? ' + b_Q' : ''), 'linear', [[N, L, E]], proj(0), `Q = X W_Q^\\top${bt('Q')},\\ W_Q \\in \\mathbb{R}^{${n(E)} \\times ${n(E)}}`, 'Rows 0…E−1 of in_proj_weight: what each position is looking for.'))
-  nodes.push(node('k', `K = ${src}·W_Kᵀ` + (b ? ' + b_K' : ''), 'linear', [[N, S, E]], proj(1), `K = ${src} W_K^\\top${bt('K')}`, 'Rows E…2E−1 of in_proj_weight: what each position offers.'))
-  nodes.push(node('v', `V = ${src}·W_Vᵀ` + (b ? ' + b_V' : ''), 'linear', [[N, S, E]], proj(2), `V = ${src} W_V^\\top${bt('V')}`, 'Rows 2E…3E−1 of in_proj_weight: the content that gets mixed.'))
+  nodes.push(node('q', 'Q = X·W_Qᵀ' + (b ? ' + b_Q' : ''), 'linear', [[N, L, E]], proj(0), `Q = X W_Q^\\top${bt('Q')},\\ W_Q \\in \\mathbb{R}^{${n(E)} \\times ${n(E)}}`, `Rows 0…E−1 of ${tensor}: what each position is looking for.`))
+  nodes.push(node('k', `K = ${src}·W_Kᵀ` + (b ? ' + b_K' : ''), 'linear', [[N, S, E]], proj(1), `K = ${src} W_K^\\top${bt('K')}`, `Rows E…2E−1 of ${tensor}: what each position offers.`))
+  nodes.push(node('v', `V = ${src}·W_Vᵀ` + (b ? ' + b_V' : ''), 'linear', [[N, S, E]], proj(2), `V = ${src} W_V^\\top${bt('V')}`, `Rows 2E…3E−1 of ${tensor}: the content that gets mixed.`))
   e('x', 'q'); e(kvSrc, 'k'); e(kvSrc, 'v')
   const split = `reshape (N, L, E) → (N, h, L, d_k): E = ${E} is cut into h = ${h} heads of d_k = ${dk}.`
   nodes.push(node('qh', 'split heads', 'split', [[N, h, L, dk]], [], `Q \\to (N, h, L, d_k),\\ d_k = ${n(E)}/${h} = ${n(dk)}`, split, { heads: h }))

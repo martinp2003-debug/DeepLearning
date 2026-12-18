@@ -4,7 +4,7 @@
  * PyTorch docs: torch.nn.Linear / Flatten / BatchNorm2d / LayerNorm …
  * Shapes always include the batch dimension at index 0.
  */
-import { group, n, prodTex, product, rankMismatch, shapeStr, shapeTex } from '../tex'
+import { expand, group, n, prodTex, product, rankMismatch, shapeStr, shapeTex } from '../tex'
 import {
   DimensionError,
   type ComputeContext,
@@ -224,6 +224,8 @@ const relu = identityLayer('ReLU', 'max(0, x). Shape unchanged.', [], '\\mathrm{
 const sigmoid = identityLayer('Sigmoid', 'Sigmoid. Shape unchanged.', [], '\\sigma(x) = \\frac{1}{1 + e^{-x}}')
 const tanh = identityLayer('Tanh', 'Hyperbolic tangent. Shape unchanged.', [], '\\tanh(x) = \\frac{e^{x} - e^{-x}}{e^{x} + e^{-x}}')
 const gelu = identityLayer('GELU', 'Gaussian Error Linear Unit. Shape unchanged.', [], '\\mathrm{GELU}(x) = x\\,\\Phi(x)')
+const silu = identityLayer('SiLU', 'Sigmoid Linear Unit (Swish), the usual activation of diffusion models. Shape unchanged.', [], '\\mathrm{SiLU}(x) = x\\,\\sigma(x) = \\frac{x}{1 + e^{-x}}')
+const identity = identityLayer('Identity', 'Returns its input unchanged. Useful as a placeholder for an optional layer.', [], 'y = x')
 const leaky = identityLayer(
   'LeakyReLU',
   'ReLU with a negative slope. Shape unchanged.',
@@ -371,6 +373,124 @@ const layerNorm: LayerDef = {
   },
 }
 
+/* ------------------------- GroupNorm / InstanceNorm2d ------------------------ */
+
+/** "weight (γ) / bias (β)" of a per-channel affine, shared by GroupNorm and InstanceNorm. */
+function channelAffine(C: number, affine: boolean): { params: ParamGroup[]; steps: ExplainStep[] } {
+  const off = '\\text{affine=False}'
+  return {
+    params: affine ? [group('weight', 'weight', [C]), group('bias', 'bias', [C])] : [],
+    steps: [
+      { label: 'γ (scale), one per channel', formula: 'C', substitution: affine ? undefined : off, result: affine ? n(C) : '0' },
+      { label: 'β (shift), one per channel', formula: 'C', substitution: affine ? undefined : off, result: affine ? n(C) : '0' },
+      { label: 'Total', formula: '2C', substitution: affine ? `2 \\times ${n(C)}` : off, result: affine ? n(2 * C) : '0' },
+    ],
+  }
+}
+
+/** torch.nn.GroupNorm: γ, β of size C (if affine), no running statistics: same result in training and evaluation. */
+const groupNorm: LayerDef = {
+  type: 'GroupNorm',
+  label: 'GroupNorm',
+  category: 'classic',
+  description: 'Normalizes each sample over groups of channels, independently of the batch. Input (N, C, …).',
+  params: [
+    { key: 'num_groups', label: 'num_groups', kind: 'int', default: 32, min: 1, help: 'Number of channel groups G. Must divide C. G = 1 normalizes all channels together, G = C is instance normalization.' },
+    { key: 'eps', label: 'eps', kind: 'float', default: 1e-5, min: 0 },
+    { key: 'affine', label: 'affine', kind: 'bool', default: true },
+  ],
+  compute(input, p): ComputeResult {
+    if (input.length < 2) throw new DimensionError(`GroupNorm expects at least (N, C), but receives ${shapeStr(input)}.`)
+    const C = input[1]
+    const G = p.num_groups as number
+    if (C % G !== 0) {
+      const ok = Array.from({ length: C }, (_, i) => i + 1).filter((d) => C % d === 0)
+      const shown = ok.length > 8 ? `${ok.slice(-8).join(', ')} (and smaller divisors)` : ok.join(', ')
+      throw new DimensionError(`num_groups = ${G} must divide the number of channels C = ${C}. Values that work here: ${shown}.`)
+    }
+    const { params, steps } = channelAffine(C, p.affine as boolean)
+    const dims = identityDims(input, {
+      label: 'Normalization, μ and σ² over one group of one sample',
+      formula: 'y = \\gamma_c\\,\\frac{x - \\mu_{n,g}}{\\sqrt{\\sigma_{n,g}^2 + \\varepsilon}} + \\beta_c',
+    })
+    dims.steps.unshift({ label: 'Channels per group', formula: 'C / G', substitution: `${n(C)} / ${n(G)}`, result: n(C / G) })
+    return { output: [...input], params, explain: [dims, { title: 'Parameters', steps }] }
+  },
+}
+
+/** torch.nn.InstanceNorm2d: affine and track_running_stats default to False, unlike BatchNorm2d. */
+const instanceNorm2d: LayerDef = {
+  type: 'InstanceNorm2d',
+  label: 'InstanceNorm2D',
+  category: 'classic',
+  description: 'Normalizes each channel of each sample over its H × W positions. Input (N, C, H, W).',
+  params: [
+    { key: 'eps', label: 'eps', kind: 'float', default: 1e-5, min: 0 },
+    { key: 'momentum', label: 'momentum', kind: 'float', default: 0.1, min: 0, max: 1 },
+    { key: 'affine', label: 'affine', kind: 'bool', default: false },
+    { key: 'track_running_stats', label: 'track_running_stats', kind: 'bool', default: false },
+  ],
+  compute(input, p): ComputeResult {
+    if (input.length !== 4) throw new DimensionError(rankMismatch('InstanceNorm2d', '4', '(N, C, H, W)', input))
+    const C = input[1]
+    const { params, steps } = channelAffine(C, p.affine as boolean)
+    if (p.track_running_stats) {
+      params.push(group('running_mean', 'buffer', [C], false), group('running_var', 'buffer', [C], false))
+      steps.push({ label: 'Running mean and variance', formula: '2C \\ \\text{(non-trainable)}', substitution: `2 \\times ${n(C)}`, result: n(2 * C) })
+    }
+    return {
+      output: [...input],
+      params,
+      explain: [
+        identityDims(input, {
+          label: 'Normalization, μ and σ² over the H × W positions of one channel of one sample',
+          formula: 'y = \\gamma_c\\,\\frac{x - \\mu_{n,c}}{\\sqrt{\\sigma_{n,c}^2 + \\varepsilon}} + \\beta_c',
+        }),
+        { title: 'Parameters', steps },
+      ],
+      warnings: input[2] * input[3] === 1 ? ['A single spatial position has zero variance: PyTorch refuses this in training mode.'] : undefined,
+    }
+  },
+}
+
+/* ---------------------------------- Upsample --------------------------------- */
+
+/** torch.nn.Upsample(scale_factor, mode): H_out = H_in × scale, nothing is learned. */
+const upsample: LayerDef = {
+  type: 'Upsample',
+  label: 'Upsample',
+  category: 'conv',
+  description: 'Enlarges the feature map by an integer factor without learned weights. Input (N, C, H, W).',
+  params: [
+    { key: 'scale_factor', label: 'scale_factor', kind: 'ints', default: 2, min: 1, help: 'Factor applied to H and W, or one value per dimension: 2,1.' },
+    { key: 'mode', label: 'mode', kind: 'enum', default: 'nearest', options: ['nearest', 'bilinear'], help: 'nearest copies the closest value, bilinear averages the 4 closest. Same output shape.' },
+  ],
+  compute(input, p): ComputeResult {
+    if (input.length !== 4) throw new DimensionError(rankMismatch('Upsample', '4', '(N, C, H, W)', input))
+    const [N, C, H, W] = input
+    const [sh, sw] = expand(p.scale_factor, 2, 'scale_factor')
+    const output = [N, C, H * sh, W * sw]
+    return {
+      output,
+      params: [],
+      explain: [
+        {
+          title: 'Dimensions',
+          steps: [
+            { label: 'H_{out}', formula: 'H_{in} \\times s_H', substitution: `${n(H)} \\times ${n(sh)}`, result: n(output[2]) },
+            { label: 'W_{out}', formula: 'W_{in} \\times s_W', substitution: `${n(W)} \\times ${n(sw)}`, result: n(output[3]) },
+            p.mode === 'bilinear'
+              ? { label: 'Value: weighted mean of the 4 nearest inputs', formula: 'y = (1-a)(1-b)\\,x_{00} + (1-a)b\\,x_{01} + a(1-b)\\,x_{10} + ab\\,x_{11}' }
+              : { label: 'Value: copy of the nearest input', formula: 'y_{i,j} = x_{\\lfloor i / s_H \\rfloor,\\ \\lfloor j / s_W \\rfloor}' },
+            { label: 'Output', formula: '(N, C, H_{out}, W_{out})', result: shapeTex(output) },
+          ],
+        },
+        noParams,
+      ],
+    }
+  },
+}
+
 export const classicLayers: LayerDef[] = [
   linear,
   flatten,
@@ -380,10 +500,15 @@ export const classicLayers: LayerDef[] = [
   sigmoid,
   tanh,
   gelu,
+  silu,
   leaky,
   softmax,
   makeBatchNorm(1),
   makeBatchNorm(2),
   makeBatchNorm(3),
   layerNorm,
+  groupNorm,
+  instanceNorm2d,
+  upsample,
+  identity,
 ]

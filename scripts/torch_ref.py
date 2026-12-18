@@ -7,14 +7,18 @@ Torch version used is stored in the JSON (`torch_version`); it was 2.15.0 at the
 
 Each case holds an `Architecture` (app JSON format, type ids / param keys from
 docs/layer-catalog.md) AND the equivalent torch module built here. We run a forward pass on
-zeros and record, per layer: output shape, trainable parameter count, buffer count
-(BatchNorm running_mean/running_var; `num_batches_tracked` is ignored). Deterministic, offline.
+zeros and record, per layer: output shape, trainable parameter count, non-trainable count (buffers such
+as BatchNorm running_mean/running_var, `num_batches_tracked` ignored, plus frozen parameters).
+Deterministic, offline. Modules that are not in torch.nn are hand-written in torch_generative.py. The
+largest models are built on the `meta` device: real shapes and counts, no memory.
 """
 import json
 import pathlib
 
 import torch
 import torch.nn as nn
+
+import torch_generative as gen
 
 torch.manual_seed(0)
 CASES = []
@@ -48,9 +52,9 @@ def rnn_layer(cls, inp, last=False, **kw):
     return Fn(m, lambda mod, x: mod(x)[0])
 
 
-def case(name, inp, layers, dtype=None):
+def case(name, inp, layers, dtype=None, device="cpu"):
     """layers: list of (type, params, torch_module)."""
-    CASES.append((name, inp, layers, dtype))
+    CASES.append((name, inp, layers, dtype, device))
 
 
 def L(type_, params, module):
@@ -311,19 +315,146 @@ case("Autoencoder with ConvTranspose2d", [2, 1, 28, 28], [
     L("ConvTranspose2d", dict(out_channels=1, kernel_size=3, stride=2, padding=1, output_padding=1),
       nn.ConvTranspose2d(8, 1, 3, 2, 1, 1)), L("Sigmoid", {}, nn.Sigmoid())])
 
+# ---------- generative: single layers ----------
+case("Upsample nearest", [2, 3, 5, 6], [L("Upsample", dict(scale_factor=2), nn.Upsample(scale_factor=2))])
+case("Upsample bilinear, one factor per dimension", [2, 3, 5, 6],
+     [L("Upsample", dict(scale_factor=[3, 2], mode="bilinear"), nn.Upsample(scale_factor=(3, 2), mode="bilinear"))])
+case("GroupNorm", [2, 64, 8, 8], [L("GroupNorm", dict(num_groups=32), nn.GroupNorm(32, 64))])
+case("GroupNorm affine=false on 3D", [2, 12, 8],
+     [L("GroupNorm", dict(num_groups=3, affine=False), nn.GroupNorm(3, 12, affine=False))])
+case("InstanceNorm2d default", [2, 16, 8, 8], [L("InstanceNorm2d", {}, nn.InstanceNorm2d(16))])
+case("InstanceNorm2d affine + running stats", [2, 16, 8, 8],
+     [L("InstanceNorm2d", dict(affine=True, track_running_stats=True), nn.InstanceNorm2d(16, affine=True, track_running_stats=True))])
+case("SiLU and Identity", [3, 20], [L("SiLU", {}, nn.SiLU()), L("Identity", {}, nn.Identity())])
+case("VAEBottleneck", [4, 100], [L("VAEBottleneck", dict(latent_dim=8), gen.VAEBottleneck(100, 8))])
+case("VectorQuantizer", [2, 16, 7, 5],
+     [L("VectorQuantizer", dict(num_embeddings=32, embedding_dim=16), gen.VectorQuantizer(32, 16))])
+case("ModulatedConv2d (toRGB)", [2, 32, 8, 8],
+     [L("ModulatedConv2d", dict(out_channels=3, kernel_size=1, w_dim=64), gen.ModulatedConv2d(32, 3, 1, 64, False))])
+case("ModulatedConv2d demodulated, no bias", [2, 8, 9, 7],
+     [L("ModulatedConv2d", dict(out_channels=12, kernel_size=5, w_dim=16, demodulate=True, bias=False),
+        gen.ModulatedConv2d(8, 12, 5, 16, True, False))])
+case("StyleBlock", [2, 32, 8, 8],
+     [L("StyleBlock", dict(out_channels=16, kernel_size=3, w_dim=64), gen.StyleBlock(32, 16, 3, 64))])
+case("StyleBlock without noise", [2, 32, 8, 8],
+     [L("StyleBlock", dict(out_channels=16, w_dim=64, noise=False), gen.StyleBlock(32, 16, 3, 64, False))])
+case("PatchEmbed, rectangular image", [2, 3, 32, 48],
+     [L("PatchEmbed", dict(patch_size=8, embed_dim=64), gen.PatchEmbed(8, 3, 64))])
+case("DiTConditioning", [2, 9, 32], [L("DiTConditioning", dict(num_classes=10), gen.DiTConditioning(32, 10))])
+case("DiTConditioning unconditional", [2, 9, 32],
+     [L("DiTConditioning", dict(num_classes=0, frequency_dim=64), gen.DiTConditioning(32, 0, freq=64))])
+case("DiTBlock", [2, 9, 32], [L("DiTBlock", dict(num_heads=4), gen.DiTBlock(32, 4))])
+case("DiTBlock x3, mlp_ratio 2.5", [2, 9, 48],
+     [L("DiTBlock", dict(num_layers=3, num_heads=6, mlp_ratio=2.5), nn.Sequential(*(gen.DiTBlock(48, 6, 2.5) for _ in range(3))))])
+case("DiTFinalLayer, rectangular grid", [2, 12, 32],
+     [L("DiTFinalLayer", dict(patch_size=4, out_channels=3, grid_size=[3, 4]), gen.DiTFinalLayer(32, 4, 3, (3, 4)))])
+
+
+# ---------- generative: full models (same architectures as the presets) ----------
+def conv(i, o, k, s=1, p=0, bias=True):
+    return L("Conv2d", dict(out_channels=o, kernel_size=k, stride=s, padding=p, bias=bias), nn.Conv2d(i, o, k, s, p, bias=bias))
+
+
+def deconv(i, o, k, s=1, p=0, op=0, bias=True):
+    return L("ConvTranspose2d", dict(out_channels=o, kernel_size=k, stride=s, padding=p, output_padding=op, bias=bias),
+             nn.ConvTranspose2d(i, o, k, s, p, op, bias=bias))
+
+
+def act(name, **kw):
+    return L(name, kw, getattr(nn, name)(**kw))
+
+
+def mnist_encoder():
+    return [conv(1, 16, 3, 2, 1), act("ReLU"), conv(16, 32, 3, 2, 1), act("ReLU"), act("Flatten")]
+
+
+def mnist_decoder(z):
+    return [L("Linear", dict(out_features=1568), nn.Linear(z, 1568)), act("ReLU"), L("Reshape", dict(shape=[32, 7, 7]), View(32, 7, 7)),
+            deconv(32, 16, 3, 2, 1, 1), act("ReLU"), deconv(16, 1, 3, 2, 1, 1), act("Sigmoid")]
+
+
+case("Auto-encoder MNIST (preset ae-mnist)", [64, 1, 28, 28],
+     [*mnist_encoder(), L("Linear", dict(out_features=32), nn.Linear(1568, 32)), *mnist_decoder(32)])
+case("VAE MNIST (preset vae-mnist)", [64, 1, 28, 28],
+     [*mnist_encoder(), L("VAEBottleneck", dict(latent_dim=20), gen.VAEBottleneck(1568, 20)), *mnist_decoder(20)])
+case("VQ-VAE (preset vqvae)", [8, 3, 64, 64], [
+    conv(3, 128, 4, 2, 1), act("ReLU"), conv(128, 256, 4, 2, 1), act("ReLU"), conv(256, 64, 1),
+    L("VectorQuantizer", dict(num_embeddings=512, embedding_dim=64), gen.VectorQuantizer(512, 64)),
+    conv(64, 256, 3, 1, 1), act("ReLU"), deconv(256, 128, 4, 2, 1), act("ReLU"), deconv(128, 3, 4, 2, 1)])
+
+# https://pytorch.org/tutorials/beginner/dcgan_faces_tutorial.html: G 3 576 704, D 2 765 568.
+DCGAN_G = [deconv(100, 512, 4, 1, 0, bias=False), L("BatchNorm2d", {}, nn.BatchNorm2d(512)), act("ReLU")]
+for a, b in ((512, 256), (256, 128), (128, 64)):
+    DCGAN_G += [deconv(a, b, 4, 2, 1, bias=False), L("BatchNorm2d", {}, nn.BatchNorm2d(b)), act("ReLU")]
+case("DCGAN generator (preset dcgan-generator)", [16, 100, 1, 1], [*DCGAN_G, deconv(64, 3, 4, 2, 1, bias=False), act("Tanh")])
+
+
+def critic(norm, params=None):
+    m = [conv(3, 64, 4, 2, 1, bias=False), act("LeakyReLU", negative_slope=0.2)]
+    for a, b in ((64, 128), (128, 256), (256, 512)):
+        m += [conv(a, b, 4, 2, 1, bias=False), L(norm, params or {}, getattr(nn, norm)(b, **(params or {}))),
+              act("LeakyReLU", negative_slope=0.2)]
+    return [*m, conv(512, 1, 4, bias=False)]
+
+
+case("DCGAN discriminator (preset dcgan-discriminator)", [16, 3, 64, 64], [*critic("BatchNorm2d"), act("Sigmoid")])
+case("WGAN critic (preset wgan-critic)", [16, 3, 64, 64], critic("BatchNorm2d"))
+case("WGAN-GP critic (preset wgan-gp-critic)", [16, 3, 64, 64], critic("InstanceNorm2d", dict(affine=True)))
+case("StyleGAN mapping network (preset stylegan-mapping)", [16, 512],
+     [x for _ in range(8) for x in (L("Linear", dict(out_features=512), nn.Linear(512, 512)), act("LeakyReLU", negative_slope=0.2))])
+case("StyleGAN2 synthesis block (preset stylegan-synthesis-block)", [4, 512, 64, 64], [
+    L("Upsample", dict(scale_factor=2, mode="bilinear"), nn.Upsample(scale_factor=2, mode="bilinear")),
+    L("StyleBlock", dict(out_channels=256), gen.StyleBlock(512, 256)),
+    L("StyleBlock", dict(out_channels=256), gen.StyleBlock(256, 256)),
+    L("ModulatedConv2d", dict(out_channels=3, kernel_size=1), gen.ModulatedConv2d(256, 3, 1, 512, False))])
+
+
+def dit(name, E, h, depth):
+    """Trainable part of DiT. Adding the fixed position table (256 x E) gives the total of the paper."""
+    case(name, [2, 4, 32, 32], [
+        L("PatchEmbed", dict(patch_size=2, embed_dim=E), gen.PatchEmbed(2, 4, E)),
+        L("PositionalEncoding", dict(max_len=256, learned=False), PositionalEncoding(E, 256)),
+        L("DiTConditioning", dict(num_classes=1000), gen.DiTConditioning(E, 1000)),
+        L("DiTBlock", dict(num_layers=depth, num_heads=h, mlp_ratio=4), nn.Sequential(*(gen.DiTBlock(E, h) for _ in range(depth)))),
+        L("DiTFinalLayer", dict(patch_size=2, out_channels=8), gen.DiTFinalLayer(E, 2, 8, (16, 16)))], device="meta")
+
+
+with torch.device("meta"):
+    dit("DiT-S/2 (preset dit-s2)", 384, 6, 12)
+    dit("DiT-XL/2 (preset dit-xl2)", 1152, 16, 28)
+
+# diffusers-style U-Net and ControlNet (tiny ones run for real, Stable Diffusion sizes on `meta`)
+case("UNet2D small, text conditioning", [2, 4, 16, 24],
+     [L("UNet2D", dict(block_out_channels=[16, 32, 32], layers_per_block=1, attention_levels=[0, 1, 1], cross_attention_dim=24,
+                       num_heads=4, norm_num_groups=8), gen.UNet(4, (16, 32, 32), 1, (0, 1, 1), 24, 4, 8))])
+case("UNet2D unconditional, 3 layers per block", [1, 3, 16, 16],
+     [L("UNet2D", dict(block_out_channels=[16, 24], layers_per_block=3, attention_levels=[0, 0], cross_attention_dim=0,
+                       num_heads=2, norm_num_groups=4), gen.UNet(3, (16, 24), 3, (0, 0), 0, 2, 4))])
+case("ControlNet small, 2-level condition encoder", [1, 4, 8, 8],
+     [L("ControlNet", dict(block_out_channels=[16, 32], layers_per_block=2, attention_levels=[1, 0], cross_attention_dim=24,
+                           num_heads=4, norm_num_groups=8, conditioning_channels=1, hint_channels=[8, 12]),
+        gen.ControlNet(4, (16, 32), 1, (8, 12), layers=2, attn=(1, 0), ctx=24, h=4, g=8))])
+with torch.device("meta"):
+    case("Stable Diffusion v1.5 U-Net (preset ldm-sd15-unet)", [1, 4, 64, 64],
+         [L("UNet2D", {}, gen.UNet(4, (320, 640, 1280, 1280)))], device="meta")
+    case("ControlNet for Stable Diffusion v1.5 (preset controlnet-sd15)", [1, 4, 64, 64],
+         [L("ControlNet", {}, gen.ControlNet(4, (320, 640, 1280, 1280)))], device="meta")
+
 
 def n_params(m):
-    return sum(p.numel() for p in m.parameters())
+    return sum(p.numel() for p in m.parameters() if p.requires_grad)
 
 
-def n_buffers(m):
-    return sum(b.numel() for name, b in m.named_buffers() if not name.endswith("num_batches_tracked"))
+def n_fixed(m):
+    """Non-trainable values: buffers and frozen parameters."""
+    buffers = sum(b.numel() for name, b in m.named_buffers() if not name.endswith("num_batches_tracked"))
+    return buffers + sum(p.numel() for p in m.parameters() if not p.requires_grad)
 
 
 def build():
     out = []
-    for name, inp, layers, dtype in CASES:
-        x = torch.zeros(*inp, dtype=torch.long) if dtype == "long" else torch.zeros(*inp)
+    for name, inp, layers, dtype, device in CASES:
+        x = torch.zeros(*inp, dtype=torch.long if dtype == "long" else None, device=device)
         arch = {"version": 1, "framework": "pytorch", "input": inp, "layers": []}
         expected = {"layers": [], "total_trainable": 0, "total_non_trainable": 0, "output": None}
         with torch.no_grad():
@@ -331,7 +462,7 @@ def build():
                 module.eval()
                 x = module(x)
                 arch["layers"].append({"id": f"l{i}", "type": type_, "params": params})
-                tr, buf = n_params(module), n_buffers(module)
+                tr, buf = n_params(module), n_fixed(module)
                 expected["layers"].append({"output": list(x.shape), "trainable": tr, "non_trainable": buf})
                 expected["total_trainable"] += tr
                 expected["total_non_trainable"] += buf

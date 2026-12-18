@@ -98,9 +98,9 @@ function curvePoints(pts: V3[], axis: 'x' | 'y'): V3[] {
   return out
 }
 
-/** A wobbly curved arrow through `pts`. Dashed = every other stretch is left out. Flat segment positions. */
-export function sketchCurve(pts: V3[], axis: 'x' | 'y', seed: string, amp: number, dashed = false): number[] {
-  const line = curvePoints(pts, axis)
+/** A wobbly curved arrow through `pts` (`free`: exactly these points). Dashed = every other stretch is left out. Flat segment positions. */
+export function sketchCurve(pts: V3[], axis: 'x' | 'y' | 'free', seed: string, amp: number, dashed = false): number[] {
+  const line = axis === 'free' ? pts : curvePoints(pts, axis)
   const rand = rng(hashSeed(seed))
   const j = () => (rand() - 0.5) * 2 * amp
   // Low-frequency wobble: a new offset every few points, the ends stay put.
@@ -129,7 +129,8 @@ export function sketchCurve(pts: V3[], axis: 'x' | 'y', seed: string, amp: numbe
   const prev = wob[Math.max(0, wob.length - 3)]
   const d: V3 = [end[0] - prev[0], end[1] - prev[1], end[2] - prev[2]]
   const n = Math.hypot(...d) || 1
-  const side: V3 = axis === 'x' ? [0, 1, 0] : [1, 0, 0]
+  const flat = axis === 'free' ? Math.abs(d[0]) > Math.abs(d[1]) : axis === 'x'
+  const side: V3 = flat ? [0, 1, 0] : [1, 0, 0]
   const head = 0.26
   for (const s of [1, -1]) out.push(...end, ...([0, 1, 2].map((i) => end[i] - (d[i] / n) * head + s * side[i] * head * 0.5) as V3))
   return out

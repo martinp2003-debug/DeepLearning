@@ -7,7 +7,38 @@
  * `internalsParamTotal(internals)` equals the layer's parameter count (checked by tests).
  */
 import { product } from './tex'
-import type { InternalGraph, InternalNode, InternalParam, Internals, ParamGroup } from './types'
+import type { InternalEdge, InternalGraph, InternalNode, InternalParam, Internals, ParamGroup } from './types'
+
+/** Shorthand used by every internals builder. */
+export const node = (
+  id: string,
+  label: string,
+  kind: InternalNode['kind'],
+  shapes: number[][],
+  params: InternalParam[] = [],
+  formula?: string,
+  note?: string,
+  extra: Partial<InternalNode> = {},
+): InternalNode => ({ id, label, kind, shapes, params, formula, note, ...extra })
+
+/** Data edges along a path: chain('a', 'b', 'c') = a → b → c. */
+export function chain(...ids: string[]): InternalEdge[] {
+  return ids.slice(1).map((to, i) => ({ from: ids[i], to }))
+}
+
+/** Look up a ParamGroup by name; builders only ask for names the layer created. */
+export type Lookup = (name: string) => ParamGroup | undefined
+
+export function lookup(groups: ParamGroup[]): Lookup {
+  const m = new Map(groups.map((g) => [g.name, g]))
+  return (name) => m.get(name)
+}
+
+export function req(get: Lookup, name: string): ParamGroup {
+  const g = get(name)
+  if (!g) throw new Error(`internals: missing parameter ${name}`)
+  return g
+}
 
 /** The whole tensor `g` as owned by a node. */
 export function whole(g: ParamGroup): InternalParam {

@@ -103,6 +103,12 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
     target stream, joined by the memory → cross-attention arrow. Long chains wrap into two rows.
   - *Unrolled:* time × layers × directions grid, forward cells in front, backward cells behind, dashed
     h/c arrows between steps, and D·H outputs made of both halves.
+  - *Generative layers* (`layout3d-generative.ts`): arranged by hand instead of by the layered layout.
+    The U-Net is a U, one step per resolution, with arching skips; time and text wires stay faint until
+    a block they touch is selected. Glass boxes show feature maps (purple = attention, grey = frozen).
+    Noise is speckled. The VAE has two level heads. Patches keep their colour as tokens; coloured
+    codebook vectors are those chosen in the index map; modulated kernels are one slab per image.
+    Colours and patterns are illustrations, never real values. An unknown graph uses the general layout.
   - *Interaction:* drag to turn, scroll to zoom, right-drag to move, "Reset view". Hover, click and
     double-click work on blocks and on labels. Labels are focusable (Tab; Enter opens a block) and use the
     same test ids as the 2D boxes (`inside-node-…`). The view re-fits on resize until the camera is moved.

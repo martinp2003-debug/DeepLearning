@@ -1,10 +1,11 @@
 import { type Dispatch } from 'react'
 import { ChevronDown, Moon, Sun } from 'lucide-react'
 import type { Framework } from '@/engine'
-import { presets } from '@/presets'
+import { PRESET_GROUPS, presets } from '@/presets'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { Action } from './draft'
 import type { Theme } from './theme'
+import { Tex } from './Tex'
 import { MOD, ShortcutsPopover } from './Shortcuts'
 
 interface Props {
@@ -36,16 +37,25 @@ export function Topbar(p: Props) {
 
       <DropdownMenu>
         <MenuButton testid="presets-menu">Presets</MenuButton>
-        <DropdownMenuContent className="w-80">
-          <DropdownMenuGroup>
-          <DropdownMenuLabel className="font-hand text-[14px] font-normal">Example architectures — replaces the current one</DropdownMenuLabel>
-          {presets.map((pr) => (
-            <DropdownMenuItem key={pr.id} data-testid={`preset-${pr.id}`} onClick={() => p.onPreset(pr.id)} className="flex-col items-start gap-0">
-              <span className="font-medium">{pr.name}</span>
-              <span className="text-[11px] text-muted-foreground">{pr.description}</span>
-            </DropdownMenuItem>
+        <DropdownMenuContent className="w-96">
+          <p className="px-1.5 py-1 font-hand text-[14px] text-muted-foreground">Example architectures — replaces the current one</p>
+          {PRESET_GROUPS.map((group) => (
+            <DropdownMenuGroup key={group}>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="font-hand text-[15px] font-normal text-foreground">{group}</DropdownMenuLabel>
+              {presets.filter((pr) => pr.group === group).map((pr) => (
+                <DropdownMenuItem key={pr.id} data-testid={`preset-${pr.id}`} onClick={() => p.onPreset(pr.id)} className="flex-col items-start gap-0">
+                  <span className="font-medium">{pr.name}</span>
+                  <span className="text-[11px] text-muted-foreground">{pr.description}</span>
+                  {pr.objective && (
+                    <span className="max-w-full overflow-x-auto py-0.5 text-[11px]">
+                      <Tex tex={pr.objective} />
+                    </span>
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
           ))}
-          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
 

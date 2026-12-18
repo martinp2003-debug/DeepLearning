@@ -65,6 +65,21 @@ describe('internals: params add up to the layer total', () => {
     ['Transformer', { num_encoder_layers: 2, num_decoder_layers: 3, nhead: 4, dim_feedforward: 32, tgt_len: 5 }, [4, 7, 16]],
     ['Transformer', { num_encoder_layers: 1, num_decoder_layers: 1, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
     ['Transformer', { num_encoder_layers: 3, num_decoder_layers: 2, nhead: 4, dim_feedforward: 32, bias: false }, [4, 7, 16]],
+    ['VAEBottleneck', { latent_dim: 5 }, [4, 30]],
+    ['VectorQuantizer', { num_embeddings: 20, embedding_dim: 8 }, [2, 8, 4, 4]],
+    ['ModulatedConv2d', {}, [2, 8, 4, 4]],
+    ['ModulatedConv2d', { demodulate: true, bias: false }, [2, 8, 4, 4]],
+    ['StyleBlock', {}, [2, 8, 4, 4]],
+    ['StyleBlock', { noise: false }, [2, 8, 4, 4]],
+    ['PatchEmbed', { patch_size: 2, embed_dim: 16 }, [2, 3, 8, 8]],
+    ['DiTConditioning', { num_classes: 10 }, [2, 4, 16]],
+    ['DiTConditioning', { num_classes: 0 }, [2, 4, 16]],
+    ['DiTBlock', { num_layers: 3, num_heads: 4 }, [2, 4, 16]],
+    ['DiTFinalLayer', {}, [2, 4, 16]],
+    ['UNet2D', {}, [1, 4, 64, 64]],
+    ['UNet2D', { block_out_channels: [16, 32], attention_levels: [0, 1], cross_attention_dim: 0, num_heads: 4, norm_num_groups: 8 }, [2, 3, 8, 8]],
+    ['ControlNet', {}, [1, 4, 64, 64]],
+    ['ControlNet', { block_out_channels: 16, attention_levels: 0, layers_per_block: 1, num_heads: 4, norm_num_groups: 8, hint_channels: 8 }, [1, 4, 8, 8]],
   ]
   it.each(tfCases)('%s %j', (type, params, input) => {
     checkAccounting(run1(type, params, input))
