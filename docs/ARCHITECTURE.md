@@ -36,8 +36,12 @@ src/
   presets/                built-in architectures (Architecture objects)
   components/ui/          shadcn components (generated, edit sparingly)
   ui/                     React application
-    viz3d/                Three.js view (lazy-loaded)
-    inside/               "Inside" dialog: SVG flow diagrams of a layer's internals (layout.ts is pure)
+    viz3d/                Three.js network view (lazy-loaded)
+      stage.ts            shared stage: renderer, camera, label overlay, picking, highlights, disposal
+      sketch.ts, labels.ts, layout.ts   pure: hand-drawn strokes, label placement, shape → box
+    inside/               "Inside" dialog: a layer's internals in 3D (default) or as a 2D SVG diagram
+      Inside3D.tsx        Three.js renderer (lazy-loaded); layout3d.ts computes every position (pure)
+      GraphDiagram.tsx, UnrolledDiagram.tsx   2D SVG; layout.ts computes the positions (pure)
   App.tsx, main.tsx, index.css
 scripts/torch_ref.py      generates tests/fixtures/torch.json from real PyTorch models
 tests/
@@ -93,7 +97,8 @@ Internals
 ├─ graphs: InternalGraph[]        several = alternatives the UI lets you pick (one per stacked RNN layer)
 │   ├─ nodes: InternalNode[]      id, label, kind, shapes (batch included), formula (KaTeX), note,
 │   │                             params: InternalParam[] (tensor name, optional slice, shape, count),
-│   │                             heads? (drawn as stacked slices), detail? (a sub-graph: kind 'block')
+│   │                             heads? (drawn as stacked slices), gates? (equal parts of the last
+│   │                             dimension in weight order: i, f, g, o), detail? (a sub-graph: kind 'block')
 │   ├─ edges: {from, to, kind?: 'data' | 'residual' | 'state'}
 │   ├─ repeat, repeatLabel        identical copies with their own weights (× D directions, × N layers)
 │   ├─ facts?                     numeric call-outs, e.g. d_k = E / h = 32
@@ -113,7 +118,21 @@ To add internals to a layer:
 2. Wrap a self-contained part (attention, FFN) in a `block` node whose `detail` is its own graph.
 3. Use `repeat` instead of duplicating identical copies; use one graph per copy only when shapes
    differ (stacked RNN layers: `I_0 = F`, `I_l = D·H_out`).
-4. Add the layer to the cases in `internals.test.ts`. The UI needs no change.
+4. Set `heads` on tensors split into attention heads and `gates` on (N, G·H) tensors: the 3D view cuts
+   the blocks accordingly.
+5. Add the layer to the cases in `internals.test.ts` and `layout3d.test.ts`. The UI needs no change.
+
+### From internals to 3D
+
+```
+InternalGraph ──layoutGraph3D──▶ Layout3D (plain numbers) ──Inside3D──▶ Stage ──▶ WebGL canvas + HTML labels
+UnrolledRecurrent ─layoutUnrolled3D─▶    nodes, edges, ghosts, texts
+```
+
+`layout3d.ts` decides what a tensor looks like (`nodeParts`) and reuses the layered layout of the 2D
+diagram (`layoutGraph`, given the projected block sizes) for positions. `Stage` knows nothing about
+layers: it gets boxes with a key and a label, and reports the hovered, selected or opened key.
+It draws a frame only when something changed, and frees all GPU memory on close.
 
 ## Validation against PyTorch
 
