@@ -56,6 +56,25 @@ function blit(ctx: CanvasRenderingContext2D, channels: Grid[], x: number, y: num
   ctx.strokeRect(x, y, w, h)
 }
 
+/** Greedy word wrap to a pixel width (at most 3 lines, the last one ellipsised). */
+function wrap(text: string, font: string, width: number): string[] {
+  const ctx = document.createElement('canvas').getContext('2d')!
+  ctx.font = font
+  const lines: string[] = []
+  let line = ''
+  for (const word of text.split(/\s+/)) {
+    const next = line ? `${line} ${word}` : word
+    if (ctx.measureText(next).width <= width || !line) line = next
+    else {
+      lines.push(line)
+      line = word
+    }
+  }
+  if (line) lines.push(line)
+  if (lines.length > 3) lines.splice(2, lines.length - 2, `${lines[2]}…`)
+  return lines
+}
+
 /** A 512-wide card: title, the visual, the caption. Height adapts to the content. */
 export function drawVisualCard(visual: Visual | undefined, title: string): HTMLCanvasElement {
   const W = 512
@@ -177,12 +196,15 @@ export function drawVisualCard(visual: Visual | undefined, title: string): HTMLC
         break
       }
     }
-    if (visual.caption) add(18, (ctx, y) => {
-      ctx.fillStyle = MUTED
-      ctx.font = `14px ${MONO}`
-      ctx.textAlign = 'center'
-      ctx.fillText(visual.caption!.slice(0, 64), W / 2, y + 14)
-    })
+    if (visual.caption) {
+      const lines = wrap(visual.caption, `17px ${MONO}`, inner)
+      add(lines.length * 22, (ctx, y) => {
+        ctx.fillStyle = MUTED
+        ctx.font = `17px ${MONO}`
+        ctx.textAlign = 'center'
+        lines.forEach((l, i) => ctx.fillText(l, W / 2, y + 17 + i * 22))
+      })
+    }
   }
   H += P - 8
 
