@@ -141,6 +141,40 @@ export const transformerDecoder: Architecture = {
   ],
 }
 
+/**
+ * Encoder–decoder Transformer (small). The chain holds the source side; the target embedding
+ * is not part of nn.Transformer and is not counted.
+ */
+export const transformerFull: Architecture = {
+  version: 1,
+  name: 'Transformer (encoder–decoder)',
+  framework: 'pytorch',
+  input: [16, 64],
+  layers: [
+    { id: 'src_embedding', type: 'Embedding', params: { num_embeddings: 10000, embedding_dim: 256 } },
+    { id: 'pos_encoding', type: 'PositionalEncoding', params: { max_len: 5000, learned: false } },
+    { id: 'transformer', type: 'Transformer', params: { nhead: 8, num_encoder_layers: 3, num_decoder_layers: 3, dim_feedforward: 1024, dropout: 0.1, tgt_len: 48 } },
+    { id: 'generator', type: 'Linear', params: { out_features: 10000 } },
+  ],
+}
+
+/**
+ * Base model of "Attention Is All You Need" (Vaswani et al., 2017), without weight sharing.
+ * Shared, the three V×E matrices are one: 44 140 544 + 37 000·512 = 63 084 544 (the paper rounds to 65M).
+ */
+export const transformerBase: Architecture = {
+  version: 1,
+  name: 'Transformer base (Vaswani et al., 2017)',
+  framework: 'pytorch',
+  input: [16, 64],
+  layers: [
+    { id: 'src_embedding', type: 'Embedding', params: { num_embeddings: 37000, embedding_dim: 512 } },
+    { id: 'pos_encoding', type: 'PositionalEncoding', params: { max_len: 5000, learned: false } },
+    { id: 'transformer', type: 'Transformer', params: { nhead: 8, num_encoder_layers: 6, num_decoder_layers: 6, dim_feedforward: 2048, dropout: 0.1, tgt_len: 64 } },
+    { id: 'generator', type: 'Linear', params: { out_features: 37000 } },
+  ],
+}
+
 export const presets: Preset[] = [
   { id: 'reference-cnn', name: 'Reference CNN', description: '16×3×128×128 → 10 classes, 1 676 602 parameters.', architecture: referenceCnn },
   { id: 'cnn-classifier', name: 'CNN classifier', description: 'CIFAR-10 (3×32×32): conv-BN-ReLU blocks, global average pooling, linear head.', architecture: cnnClassifier },
@@ -150,4 +184,11 @@ export const presets: Preset[] = [
   { id: 'bilstm', name: 'Bidirectional LSTM', description: 'Embedding → bidirectional LSTM → Linear (text classification).', architecture: bilstm },
   { id: 'transformer-encoder', name: 'Transformer encoder', description: 'Embedding → 2 encoder layers (8 heads) → Linear.', architecture: transformerEncoder },
   { id: 'transformer-decoder', name: 'Transformer decoder', description: 'Embedding → 2 decoder layers → vocabulary projection.', architecture: transformerDecoder },
+  { id: 'transformer-full', name: 'Transformer (encoder–decoder)', description: 'Embedding → positional encoding → 3 encoder + 3 decoder layers → vocabulary projection. Target embedding not counted.', architecture: transformerFull },
+  {
+    id: 'transformer-base-vaswani',
+    name: 'Transformer base (Vaswani et al., 2017)',
+    description: '6 + 6 layers, E = 512: 82 065 544 parameters with separate source embedding and output weights, target embedding not counted. The paper shares one matrix for both embeddings and the output: 63 084 544 here, about 65M in the paper.',
+    architecture: transformerBase,
+  },
 ]
