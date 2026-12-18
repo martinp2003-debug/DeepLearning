@@ -65,8 +65,8 @@ export function predictedNoise(x0: Grid[], eps: Grid[], ab: number, blurPasses =
 
 /** Smooth, positive "variance" maps: bigger near edges of the clean image. */
 export function varianceMaps(x0: Grid[], n: number): Grid[] {
-  const edge = x0[x0.length - 1]
-  return Array.from({ length: n }, (_, c) => grid(edge.w, edge.h, (x, y) => 0.4 + 0.5 * Math.abs(at(blur(edge), x, y)) + 0.05 * c))
+  const soft = blur(x0[x0.length - 1])
+  return Array.from({ length: n }, (_, c) => grid(soft.w, soft.h, (x, y) => 0.4 + 0.5 * Math.abs(at(soft, x, y)) + 0.05 * c))
 }
 
 // ---------- patches (DiT) ----------
