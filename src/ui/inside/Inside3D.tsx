@@ -4,7 +4,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import type { InternalGraph, InternalNode, UnrolledRecurrent } from '@/engine'
-import { sketchBoxEdges, sketchCurve } from '../viz3d/sketch'
+import { hashSeed, rng, sketchBoxEdges, sketchCurve } from '../viz3d/sketch'
 import { HAND_FONT, MONO_FONT, Stage, THEMES, addSolid, labelStyle, lineGeometry, type StageItem, type ThemeName } from '../viz3d/stage'
 import { KIND_STYLE } from './kinds'
 import { layoutGraph3D, layoutUnrolled3D, type Edge3D, type Layout3D, type Node3D, type Part3D } from './layout3d'
@@ -26,6 +26,8 @@ interface Props {
 }
 
 const INK = '#1e1e1e' // text on pastel blocks, in both themes
+/** Opacity of the wires that go almost everywhere, until a block they touch is selected. */
+const QUIET = 0.16
 const EDGE = {
   light: { data: '#6b6a63', state: '#6b6a63', residual: '#e8590c', time: '#e8590c' },
   dark: { data: '#a3a3a8', state: '#a3a3a8', residual: '#ffa94d', time: '#ffa94d' },
@@ -43,7 +45,11 @@ function faceDecal(p: Part3D): THREE.Mesh | null {
   if (!c) return null
   c.strokeStyle = INK
   if (p.grid) {
-    const { rows, cols, masked } = p.grid
+    const { rows, cols, masked, fills } = p.grid
+    fills?.forEach((color, i) => {
+      c.fillStyle = color
+      c.fillRect(((i % cols) * W) / cols, (Math.floor(i / cols) * H) / rows, W / cols + 1, H / rows + 1)
+    })
     if (masked) {
       c.fillStyle = 'rgb(30 30 30 / .5)'
       for (let i = 0; i < rows; i++) for (let j = i + 1; j < cols; j++) c.fillRect((j * W) / cols, (i * H) / rows, W / cols, H / rows)
@@ -83,6 +89,32 @@ function faceDecal(p: Part3D): THREE.Mesh | null {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }))
   mesh.position.set(p.x, p.y, p.z + p.d / 2 + 0.006)
   return mesh
+}
+
+/** Random dots on the three visible faces of a noise block. */
+function speckles(p: Part3D, seed: string): THREE.Mesh[] {
+  const faces: { w: number; h: number; at: [number, number, number]; turn: [number, number, number] }[] = [
+    { w: p.w, h: p.h, at: [0, 0, p.d / 2 + 0.006], turn: [0, 0, 0] },
+    { w: p.d, h: p.h, at: [p.w / 2 + 0.006, 0, 0], turn: [0, Math.PI / 2, 0] },
+    { w: p.w, h: p.d, at: [0, p.h / 2 + 0.006, 0], turn: [-Math.PI / 2, 0, 0] },
+  ]
+  const rand = rng(hashSeed(seed))
+  return faces.map((f) => {
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(8, Math.round(f.w * 110))
+    canvas.height = Math.max(8, Math.round(f.h * 110))
+    const c = canvas.getContext('2d')
+    for (let i = 0; c && i < f.w * f.h * 130; i++) {
+      c.fillStyle = rand() < 0.5 ? 'rgb(30 30 30 / .75)' : 'rgb(255 255 255 / .9)'
+      c.fillRect(rand() * canvas.width, rand() * canvas.height, 5, 5)
+    }
+    const map = new THREE.CanvasTexture(canvas)
+    map.colorSpace = THREE.SRGBColorSpace
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(f.w, f.h), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }))
+    mesh.position.set(p.x + f.at[0], p.y + f.at[1], p.z + f.at[2])
+    mesh.rotation.set(...f.turn)
+    return mesh
+  })
 }
 
 function fillLabel(el: HTMLElement, text: string): void {
@@ -153,12 +185,13 @@ function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, act: { sel
   for (const n of layout.nodes) {
     const solids = n.parts.map((p, i) => {
       const thin = Math.min(p.w, p.h, p.d)
-      const solid = addSolid(group, [p.x, p.y, p.z], [p.w, p.h, p.d], KIND_STYLE[p.kind].color, t.stroke, `${n.id}:${i}`, {
+      const solid = addSolid(group, [p.x, p.y, p.z], [p.w, p.h, p.d], p.color ?? KIND_STYLE[p.kind].color, t.stroke, `${n.id}:${i}`, {
         amp: Math.min(0.025, thin * 0.14),
         opacity: p.glass ? 0.16 : 1,
       })
       const decal = faceDecal(p)
       if (decal) group.add(decal)
+      if (p.speckle) group.add(...speckles(p, `${n.id}:${i}`))
       return solid
     })
     const testid = unrolled ? `unrolled-${n.key ? 'cell-' : ''}${n.id}` : `inside-node-${n.id}`
@@ -180,7 +213,7 @@ function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, act: { sel
     const dashed = edge.kind === 'state' || edge.kind === 'time'
     const geo = new LineSegmentsGeometry()
     geo.setPositions(sketchCurve(edge.points, edge.axis, `${edge.from}>${edge.to}:${i}`, 0.025, dashed))
-    const mat = new LineMaterial({ color: EDGE[theme][edge.kind], linewidth: 1.6 })
+    const mat = new LineMaterial({ color: EDGE[theme][edge.kind], linewidth: 1.6, transparent: !!edge.quiet, opacity: edge.quiet ? QUIET : 1 })
     group.add(new LineSegments2(geo, mat))
     return { edge, mat }
   })
@@ -255,6 +288,7 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, selectedL
         const active = !unrolled && sel !== null && (edge.from === sel || edge.to === sel)
         mat.color.set(active ? THEMES[theme].accent : EDGE[theme][edge.kind])
         mat.linewidth = active ? 2.6 : 1.6
+        mat.opacity = edge.quiet && !active ? QUIET : 1
       }
     }
     stage.setContent(group, items, { min: layout.min, max: layout.max, points: layout.edges.flatMap((e) => e.points) }, theme, shown.current !== layout, unrolled ? [0.36, 0.42, 1] : [0.32, 0.3, 1])

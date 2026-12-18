@@ -22,6 +22,23 @@ const roots: [string, Internals][] = [
   ['Transformer', internals('Transformer', {}, [16, 64, 512])],
   ['FeedForward', internals('FeedForward', {}, [16, 64, 256])],
   ['Embedding', internals('Embedding', {}, [16, 64])],
+  ['VAE', internals('VAEBottleneck', {}, [64, 1568])],
+  ['VQ', internals('VectorQuantizer', {}, [8, 64, 16, 16])],
+  ['VQ, 2 codes, 1 position', internals('VectorQuantizer', { num_embeddings: 2 }, [1, 64, 1, 1])],
+  ['StyleBlock', internals('StyleBlock', {}, [4, 512, 64, 64])],
+  ['StyleBlock, no noise', internals('StyleBlock', { noise: false }, [4, 512, 64, 64])],
+  ['ModulatedConv2d', internals('ModulatedConv2d', {}, [4, 512, 64, 64])],
+  ['ModulatedConv2d, no bias', internals('ModulatedConv2d', { bias: false, demodulate: true }, [1, 8, 4, 4])],
+  ['PatchEmbed', internals('PatchEmbed', {}, [2, 4, 32, 32])],
+  ['PatchEmbed, wide', internals('PatchEmbed', { patch_size: 8 }, [2, 3, 8, 64])],
+  ['DiTConditioning', internals('DiTConditioning', {}, [2, 256, 384])],
+  ['DiTConditioning, no class', internals('DiTConditioning', { num_classes: 0 }, [2, 256, 384])],
+  ['DiTBlock', internals('DiTBlock', { num_layers: 12 }, [2, 256, 384])],
+  ['DiTFinalLayer', internals('DiTFinalLayer', {}, [2, 256, 384])],
+  ['UNet2D', internals('UNet2D', {}, [1, 4, 64, 64])],
+  ['UNet2D, 2 levels, no text', internals('UNet2D', { block_out_channels: [32, 64], attention_levels: [0, 1], cross_attention_dim: 0 }, [1, 3, 32, 32])],
+  ['UNet2D, 1 level', internals('UNet2D', { block_out_channels: [32], attention_levels: [0] }, [1, 3, 32, 32])],
+  ['ControlNet', internals('ControlNet', {}, [1, 4, 64, 64])],
 ]
 const graphs = roots.flatMap(([name, i]) => i.graphs.flatMap(all).map((g): [string, InternalGraph] => [`${name} / ${g.id}`, g]))
 
@@ -124,6 +141,97 @@ describe('gate slices', () => {
     const faces = (fw: Framework) => node(layoutGraph3D(internals('GRU', { hidden_size: 16 }, [4, 7, 10], fw).graphs[0]), 'split_i').parts.map((p) => p.face)
     expect(faces('pytorch')).toEqual(['r', 'z', 'n'])
     expect(faces('keras')).toEqual(['z', 'r', 'h'])
+  })
+})
+
+describe('generative layers', () => {
+  const graph = (name: string) => roots.find(([n]) => n === name)![1].graphs[0]
+  const of = (name: string) => layoutGraph3D(graph(name))
+
+  it('U-Net: the down path goes down, the up path mirrors it, the mid block is the lowest', () => {
+    const l = of('UNet2D')
+    const y = (id: string) => node(l, id).y
+    for (let i = 0; i < 3; i++) {
+      expect(y(`down${i + 1}`)).toBeLessThan(y(`down${i}`))
+      expect(y(`up${i + 1}`)).toBeGreaterThan(y(`up${i}`))
+    }
+    for (let i = 0; i < 4; i++) expect(y(`down${i}`)).toBeCloseTo(y(`up${3 - i}`))
+    expect(y('mid')).toBeLessThan(y('down3'))
+  })
+
+  it('U-Net: the long skip arches over the blocks between its ends, time and text wires are quiet', () => {
+    const l = of('UNet2D')
+    const arch = l.edges.find((e) => e.from === 'conv_in' && e.to === 'up3')!
+    const top = (id: string) => node(l, id).y + node(l, id).h / 2
+    const above = arch.points.filter(([x]) => Math.abs(x - node(l, 'down0').x) < node(l, 'down0').w / 2)
+    expect(above.length).toBeGreaterThan(0)
+    for (const p of above) expect(p[1]).toBeGreaterThan(top('down0'))
+    for (const e of l.edges) expect(!!e.quiet, `${e.from}>${e.to}`).toBe(e.from === 'time' || e.from === 'text')
+  })
+
+  it('a resolution drop makes the feature maps of the miniature smaller', () => {
+    const l = of('UNet2D')
+    const maps = node(l, 'down0').parts.filter((p) => !p.glass)
+    expect(maps[maps.length - 1].h).toBeLessThan(maps[0].h)
+    expect(maps.some((p) => p.kind === 'matmul')).toBe(true)
+    expect(node(l, 'down3').parts.some((p) => p.kind === 'matmul')).toBe(false)
+  })
+
+  it('ControlNet: the locked blocks are grey and above their trainable copy', () => {
+    const l = of('ControlNet')
+    expect(new Set(node(l, 'locked_down').parts.map((p) => p.kind))).toEqual(new Set(['input']))
+    expect(node(l, 'locked_down').y).toBeGreaterThan(node(l, 'copy_down').y)
+    expect(node(l, 'locked_mid').x).toBeCloseTo(node(l, 'copy_mid').x)
+  })
+
+  it('noise is speckled, and nothing else is', () => {
+    const noisy = (name: string) => of(name).nodes.filter((n) => n.parts.some((p) => p.speckle)).map((n) => n.id)
+    expect(noisy('VAE')).toEqual(['eps'])
+    expect(noisy('StyleBlock')).toEqual(['noise'])
+    expect(noisy('UNet2D')).toEqual(['x', 'y'])
+    expect(noisy('LSTM')).toEqual([])
+  })
+
+  it('VAE: the two heads are level branches', () => {
+    const l = of('VAE')
+    expect(node(l, 'mu').x).toBeCloseTo(node(l, 'logvar').x)
+    expect(node(l, 'mu').h).toBeCloseTo(node(l, 'logvar').h)
+    expect([node(l, 'scale'), node(l, 'add')].map((n) => n.parts[0].face)).toEqual(['×', '+'])
+  })
+
+  it('VQ: every colour of the index map is a vector of the codebook, and z_q repeats the map', () => {
+    const l = of('VQ')
+    const map = node(l, 'argmin').parts[0].grid!.fills!
+    const book = new Set(node(l, 'codebook').parts.map((p) => p.color))
+    for (const c of map) expect(book).toContain(c)
+    expect(node(l, 'grid').parts[0].grid!.fills).toEqual(map)
+    // As many colours as vectors, at most.
+    expect(new Set(node(of('VQ, 2 codes, 1 position'), 'argmin').parts[0].grid!.fills).size).toBe(1)
+    const two = layoutGraph3D(internals('VectorQuantizer', { num_embeddings: 2 }, [1, 64, 16, 16]).graphs[0])
+    expect(node(two, 'codebook').parts).toHaveLength(2)
+    const used = new Set(node(two, 'argmin').parts[0].grid!.fills)
+    expect([...used].every((c) => node(two, 'codebook').parts.some((p) => p.color === c))).toBe(true)
+  })
+
+  it('patches keep their colour as tokens', () => {
+    const l = of('PatchEmbed')
+    const colors = node(l, 'patches').parts.map((p) => p.color)
+    expect(colors).toHaveLength(16)
+    expect(node(l, 'tokens').parts[0].grid!.fills).toEqual(colors)
+  })
+
+  it('StyleGAN2: one kernel bank before modulation, one per image after', () => {
+    const l = of('StyleBlock')
+    expect(node(l, 'weight').parts).toHaveLength(1)
+    expect(node(l, 'mod').parts).toHaveLength(4)
+  })
+
+  it('DiT: the 6E vector is six slices and each arrow leaves from its own', () => {
+    const l = of('DiTBlock')
+    const split = node(l, 'split')
+    expect(split.parts.map((p) => p.face)).toEqual(['γ₁', 'β₁', 'α₁', 'γ₂', 'β₂', 'α₂'])
+    expect(l.edges.find((e) => e.from === 'split' && e.to === 'gate1')!.points[0][1]).toBeCloseTo(split.parts[2].y)
+    expect(l.edges.find((e) => e.from === 'split' && e.to === 'gate2')!.points[0][1]).toBeCloseTo(split.parts[5].y)
   })
 })
 

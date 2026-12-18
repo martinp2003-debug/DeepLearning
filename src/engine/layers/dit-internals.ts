@@ -9,6 +9,9 @@ import { chain, node, owned, req, whole, type Lookup } from '../internals'
 import { attentionGraph, ffnGraph } from './transformer-internals'
 import type { InternalNode, InternalParam, Internals } from '../types'
 
+/** Slices of the 6E modulation vector, in the order of the labels on the edges. */
+const SIX = ['γ₁', 'β₁', 'α₁', 'γ₂', 'β₂', 'α₂']
+
 const linear = (get: Lookup, name: string): InternalParam[] => owned(whole(req(get, `${name}.weight`)), whole(req(get, `${name}.bias`)))
 
 export function patchEmbedInternals(N: number, C: number, H: number, W: number, p: number, E: number, get: Lookup): Internals {
@@ -97,8 +100,8 @@ export function ditBlockInternals({ N, T, E, h, F, layers }: DiTSpec, get: Looku
           node('x', 'x (tokens)', 'input', [x], [], 'x \\in \\mathbb{R}^{N \\times T \\times E}', 'One token per patch.'),
           node('c', 'c (timestep + class)', 'input', [c], [], 'c \\in \\mathbb{R}^{N \\times E}', 'Second input, computed by DiTConditioning. The same c goes to every block.'),
           node('silu', 'SiLU', 'activation', [c], [], 'x\\,\\sigma(x)'),
-          node('ada', 'adaLN Linear (E → 6E)', 'linear', [[N, 6 * E]], linear(get, `${pre}adaLN_modulation.1`), `W c + b,\\ W \\in \\mathbb{R}^{${n(6 * E)} \\times ${n(E)}}`, 'Initialized to zero. One third of the parameters of the block.'),
-          node('split', 'γ₁ β₁ α₁ γ₂ β₂ α₂', 'split', Array.from({ length: 6 }, () => c), [], '\\operatorname{chunk}_6', 'Six vectors of size E: scale, shift and gate for attention, then for the MLP.'),
+          node('ada', 'adaLN Linear (E → 6E)', 'linear', [[N, 6 * E]], linear(get, `${pre}adaLN_modulation.1`), `W c + b,\\ W \\in \\mathbb{R}^{${n(6 * E)} \\times ${n(E)}}`, 'Initialized to zero. One third of the parameters of the block.', { gates: SIX }),
+          node('split', 'γ₁ β₁ α₁ γ₂ β₂ α₂', 'split', Array.from({ length: 6 }, () => c), [], '\\operatorname{chunk}_6', 'Six vectors of size E: scale, shift and gate for attention, then for the MLP.', { gates: SIX }),
           ln('norm1'),
           mod('mod1', 1),
           node('attn', 'self-attention', 'block', [x], [], undefined, `${h} heads: every patch looks at the ${T} patches.`, { detail: attn }),
