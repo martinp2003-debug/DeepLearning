@@ -24,7 +24,7 @@ Legend: `int`, `float`, `bool`, `enum[...]`, `ints` (= `3` or `3,5`, broadcast t
 | `Flatten` | start_dim int(1), end_dim int(−1) | (N,C,H,W) → (N, C·H·W) | 0 |
 | `Reshape` | shape ints(−1) — target shape **without batch**, one −1 allowed | element count must match | 0 |
 | `Dropout` | p float(0.5) ∈ [0,1) | identity shape | 0 |
-| `ReLU` `Sigmoid` `Tanh` `GELU` | — | identity | 0 |
+| `ReLU` `ReLU6` `Sigmoid` `Tanh` `GELU` | — | identity | 0 |
 | `LeakyReLU` | negative_slope float(0.01) | identity | 0 |
 | `Softmax` | dim int(−1) | identity | 0 |
 | `BatchNorm1d` `BatchNorm2d` `BatchNorm3d` | eps float(1e-5), momentum float(0.1), affine bool(true), track_running_stats bool(true) | identity; rank 2|3 / 4 / 5 | γ C + β C (if affine) + buffers running_mean C, running_var C (trainable:false, kind buffer). Keras reports 4C with 2C non-trainable; PyTorch `parameters()` gives 2C. |
@@ -114,6 +114,114 @@ Simplified, on purpose:
 - `UNet2D` outputs as many channels as it receives, and its mid block always has attention.
   `cross_attention_dim = 0` removes the cross-attention; it is not the unconditional `UNet2DModel` of diffusers.
 - The VAE and the text encoder of Stable Diffusion are outside the preset.
+
+## Vision
+
+The vision composites build an Inside graph from the same primitives used for shape and parameter
+calculation. A nested graph owns each weight once, even when the head runs on multiple feature
+maps or proposals.
+
+| type | main parameters and output |
+|---|---|
+| `BasicBlock` | `planes` (64), `stride` (1), `se` (0), `shortcut` (auto). Two 3×3 convs, output channels = planes. |
+| `Bottleneck` | As BasicBlock, plus `groups` (1) and `width_per_group` (64). Internal width = floor(planes × width_per_group / 64) × groups. Output channels = 4 × planes. Stride is on the 3×3 conv, as in torchvision's ResNet v1.5. |
+| `InvertedResidual` | `out_channels` (24), `expansion` (6), odd `kernel_size` (3), `stride` (1), `se` (0), `activation` (relu6 or silu). Expansion to C × expansion, depthwise conv, then linear 1×1 projection. The identity skip requires stride 1 and matching channels. |
+| `Inception` | Direct 1×1, reduced 3×3, reduced 5×5, and pooled projection. Each branch has configurable width. Concatenation adds the four channel counts. `torchvision_3x3` (false) replaces the 5×5 kernel with 3×3 to reproduce torchvision GoogLeNet. |
+| `FPN` | `out_channels` (256), `resnet50_tail` (false), `first_level` (p2), `extra_levels` (pool). The chain returns the finest map. The graph exposes all P levels. |
+| `RPN` | `first_level` (2), `levels` (5), `anchors_per_location` (3), `proposals` (1,000). The chain carries the finest map. Per level, the shared head gives objectness (N,A,H,W) and box deltas (N,4A,H,W). Retained proposals have shape (N,R,4). |
+| `RoIHeads` | `classes` (91, including background), `proposals` (1,000), `box_hidden` (1,024), `mask` (false), `mask_channels` (256). The chain returns (N,R,C) class logits alongside (N,R,C,4) box deltas and optional (N,R,C,28,28) mask logits. |
+| `RetinaNetHead` | `first_level` (3), `levels` (5), `anchors_per_location` (9), `classes` (91), `depth` (4). The chain returns the finest level's (N,AC,H,W) logits. Every level has matching (N,4A,H,W) deltas. The graph shows the concatenated logits and deltas. |
+| `YOLOv1Head` | `grid_size` (7), `boxes_per_cell` (2), `classes` (20), `hidden` (4,096). A flattened S×S map goes through two affine layers and reshapes to (N,S,S,5B+C). The graph shows (N,S,S,B,5) box values and (N,S,S,C) shared class scores. |
+| `UNetClassic` | `depth` (4), `base_channels` (64), `classes` (2). Valid double 3×3 convs shrink the maps. Each decoder stage upsamples, crops the matching encoder map, and joins the channels. A 572×572 tile produces 388×388 pixel logits. |
+
+### Shared blocks and reference conventions
+
+- ResNet, ResNeXt and SE-ResNet use the same residual implementation. ResNeXt uses 32 groups at
+  base width 4. For SE-ResNet the block globally averages each channel, compresses to
+  floor(C/16), expands back to C, and uses sigmoid to scale the residual branch before addition.
+  The SE-ResNet-50 twin uses the torchvision ResNet-50 v1.5 stride convention.
+- MobileNetV2 and EfficientNet-B0 share InvertedResidual. EfficientNet squeezes the expanded
+  signal to floor(C_in/4) channels and uses SiLU inside the block. EfficientNet stochastic depth
+  has no parameters and preserves the shape. The preset models the evaluation path.
+- GoogLeNet follows torchvision with auxiliary logits off and a 3×3 kernel in the large-kernel
+  branch. The separate Inception default uses the original 5×5 kernel.
+  [Torchvision implementation](https://github.com/pytorch/vision/blob/main/torchvision/models/googlenet.py)
+- Faster R-CNN, Mask R-CNN and RetinaNet share FPN and the ResNet-50 tail it can own. The
+  detector presets build the actual C2–C5 taps. The standalone FPN accepts C2 and assumes
+  earlier backbone computation has produced C3–C5 with double channels and ceil-halved resolution
+  per stage. The top-down path resizes to the exact lateral size before addition. P6 is
+  max-pooled from P5 for Faster/Mask R-CNN. RetinaNet drops P2 and uses learned P6/P7
+  downsampling convolutions starting from P5.
+- The segmentation U-Net has its own composite. Disabling cross-attention in diffusion
+  `UNet2D` still leaves its timestep conditioning, residual blocks, mid attention and
+  shape-preserving convolutions. `UNetClassic` follows the original valid-convolution,
+  center-crop architecture. An odd crop discards the extra pixel at the bottom or right.
+  [Ronneberger et al.](https://arxiv.org/abs/1505.04597)
+
+### Detection boundaries
+
+An anchor is a reference box centered at one location, with a chosen scale and aspect ratio.
+With A templates per location, the total per image is A × Σ_l H_l W_l. The Faster/Mask R-CNN
+reference uses one scale per level (32, 64, 128, 256, 512) and three aspect ratios. RetinaNet
+uses three scales and three aspect ratios per level. At 800×800 there are 159,882 Faster/Mask
+R-CNN anchors and 120,087 RetinaNet anchors.
+
+1. Faster/Mask R-CNN stage 1 uses the RPN (593,935 parameters). It predicts foreground
+   objectness and four coordinate deltas per anchor. Decoding, ranking, clipping and
+   non-maximum suppression select proposals.
+2. Stage 2 assigns a proposal to a pyramid level by size. RoIAlign bilinearly samples the
+   feature map to a fixed 7×7 box crop. Two fully connected layers feed class scores and
+   class-specific box regression (14,362,055 parameters). Mask R-CNN turns on the shared
+   RoIHeads implementation's optional 14×14 crop and 28×28 mask branch (2,646,107 extra
+   parameters). [Faster R-CNN](https://arxiv.org/abs/1506.01497),
+   [Mask R-CNN](https://arxiv.org/abs/1703.06870)
+
+The chain starts with an already sized image and describes raw tensors before final detection
+postprocessing. Its RPN and RoI heads model a fixed R (default 1,000). Changing R changes
+activation shapes only because the same weights process every RoI. Mask outputs are shown for
+every modeled proposal. Actual inference can retain different numbers and runs the mask head
+on the final detections. The memory estimate counts chain outputs, so it omits side outputs and
+intermediate activations. Head maps assume each coarser level halves spatial dimensions with
+rounding up, matching these presets.
+
+RetinaNet uses dense classification and box subnets (6,691,415 parameters combined), each
+shared across all levels. Focal loss multiplies cross-entropy by (1 − p_t)^γ to reduce the
+contribution of examples the classifier already predicts confidently.
+[Lin et al.](https://arxiv.org/abs/1708.02002)
+
+YOLOv1 is the 24-convolution, two-affine-layer model in the original paper for PASCAL VOC.
+The 7×7 trial uses 2 predictions per cell without anchor templates and 20 shared class scores.
+Each prediction has four coordinates and a confidence. The model uses bias in the convolutions
+and affine layers. The preset shows the grid before confidence thresholding and suppression.
+[Redmon et al., Figure 3](https://pjreddie.com/static/papers/yolo_1.pdf)
+
+### Vision preset reference totals
+
+Fixtures generated by `python3 scripts/torch_vision.py` compare per-row activation shapes and
+parameter counts, including side outputs where mapped. Totals compare with parameters() in
+torchvision 0.29.2 / torch 2.15.0 or a PyTorch twin. Torchvision detectors are instantiated with
+both weight arguments set to None, which uses ordinary trainable BatchNorm2d. Its running mean
+and variance are reported separately as buffers. FrozenBatchNorm from pretrained detector
+variants stores affine coefficients in buffers and would change what parameters() counts.
+The reference excludes each BatchNorm's scalar num_batches_tracked.
+
+| preset | chain output | parameters | reference |
+|---|---|---:|---|
+| `alexnet` | (1, 1000) | 61 100 840 | torchvision alexnet |
+| `vgg16` | (1, 1000) | 138 357 544 | torchvision vgg16 |
+| `googlenet` | (1, 1000) | 6 624 904 | torchvision googlenet, aux_logits=False |
+| `resnet18` | (1, 1000) | 11 689 512 | torchvision resnet18 |
+| `resnet50` | (1, 1000) | 25 557 032 | torchvision resnet50 |
+| `resnext50-32x4d` | (1, 1000) | 25 028 904 | torchvision resnext50_32x4d |
+| `se-resnet50` | (1, 1000) | 28 088 024 | PyTorch twin |
+| `mobilenet-v2` | (1, 1000) | 3 504 872 | torchvision mobilenet_v2 |
+| `efficientnet-b0` | (1, 1000) | 5 288 548 | torchvision efficientnet_b0 |
+| `faster-rcnn` | (1, 1000, 91) | 41 808 406 | torchvision fasterrcnn_resnet50_fpn |
+| `retinanet` | (1, 819, 100, 100) | 34 068 119 | torchvision retinanet_resnet50_fpn |
+| `fpn` | (1, 256, 200, 200) | 3 344 384 | torchvision FeaturePyramidNetwork |
+| `yolov1` | (1, 7, 7, 30) | 271 703 550 | PyTorch paper twin |
+| `unet-2015` | (1, 2, 388, 388) | 31 030 658 | PyTorch paper twin |
+| `mask-rcnn` | (1, 1000, 91) | 44 454 513 | torchvision maskrcnn_resnet50_fpn |
 
 ## Presets — `src/presets/index.ts`
 

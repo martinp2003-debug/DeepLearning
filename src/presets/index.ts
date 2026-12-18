@@ -1,11 +1,15 @@
 import type { Architecture } from '@/engine'
 import { generativePresets } from './generative'
+import { visionPresets } from './vision'
 
 /** Sections of the Presets menu, in display order. */
 export const PRESET_GROUPS = [
   'Classification',
   'Sequences',
   'Transformers',
+  'Classification · CNNs',
+  'Detection',
+  'Segmentation',
   'Generative · auto-encoders',
   'Generative · GANs',
   'Generative · diffusion',
@@ -206,5 +210,6 @@ export const presets: Preset[] = [
     description: '6 + 6 layers, E = 512: 82 065 544 parameters with separate source embedding and output weights, target embedding not counted. The paper shares one matrix for both embeddings and the output: 63 084 544 here, about 65M in the paper.',
     architecture: transformerBase,
   },
+  ...visionPresets,
   ...generativePresets,
 ]

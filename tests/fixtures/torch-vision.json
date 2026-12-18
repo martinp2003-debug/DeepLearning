@@ -1,0 +1,3698 @@
+{
+ "torch": "2.15.0",
+ "torchvision": "0.29.2",
+ "cases": {
+  "alexnet": {
+   "reference": "torchvision.models.alexnet",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 61100840,
+   "trainable": 61100840,
+   "buffers": 0,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      55,
+      55
+     ],
+     "trainable": 23296,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      55,
+      55
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      27,
+      27
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      27,
+      27
+     ],
+     "trainable": 307392,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      27,
+      27
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      13,
+      13
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      384,
+      13,
+      13
+     ],
+     "trainable": 663936,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      384,
+      13,
+      13
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      13,
+      13
+     ],
+     "trainable": 884992,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      13,
+      13
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      13,
+      13
+     ],
+     "trainable": 590080,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      13,
+      13
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      6,
+      6
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      6,
+      6
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      9216
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      9216
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 37752832,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 16781312,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 4097000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "vgg16": {
+   "reference": "torchvision.models.vgg16",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 138357544,
+   "trainable": 138357544,
+   "buffers": 0,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      224,
+      224
+     ],
+     "trainable": 1792,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      224,
+      224
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      224,
+      224
+     ],
+     "trainable": 36928,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      224,
+      224
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      112,
+      112
+     ],
+     "trainable": 73856,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      112,
+      112
+     ],
+     "trainable": 147584,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 295168,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 590080,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 590080,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 1180160,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 2359808,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 2359808,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 2359808,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 2359808,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 2359808,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      25088
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 102764544,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 16781312,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      4096
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 4097000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "googlenet": {
+   "reference": "torchvision.models.googlenet(aux_logits=False)",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 6624904,
+   "trainable": 6624904,
+   "buffers": 14560,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 4096,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      56,
+      56
+     ],
+     "trainable": 110592,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      56,
+      56
+     ],
+     "trainable": 384,
+     "nonTrainable": 384
+    },
+    {
+     "output": [
+      1,
+      192,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 155872,
+     "nonTrainable": 736
+    },
+    {
+     "output": [
+      1,
+      480,
+      28,
+      28
+     ],
+     "trainable": 340224,
+     "nonTrainable": 1280
+    },
+    {
+     "output": [
+      1,
+      480,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 364512,
+     "nonTrainable": 1248
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 425232,
+     "nonTrainable": 1296
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 486192,
+     "nonTrainable": 1328
+    },
+    {
+     "output": [
+      1,
+      528,
+      14,
+      14
+     ],
+     "trainable": 573312,
+     "nonTrainable": 1408
+    },
+    {
+     "output": [
+      1,
+      832,
+      14,
+      14
+     ],
+     "trainable": 803840,
+     "nonTrainable": 2048
+    },
+    {
+     "output": [
+      1,
+      832,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      832,
+      7,
+      7
+     ],
+     "trainable": 978944,
+     "nonTrainable": 2048
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 1347040,
+     "nonTrainable": 2528
+    },
+    {
+     "output": [
+      1,
+      1024,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 1025000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "resnet18": {
+   "reference": "torchvision.models.resnet18",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 11689512,
+   "trainable": 11689512,
+   "buffers": 9600,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 73984,
+     "nonTrainable": 256
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 73984,
+     "nonTrainable": 256
+    },
+    {
+     "output": [
+      1,
+      128,
+      28,
+      28
+     ],
+     "trainable": 230144,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      128,
+      28,
+      28
+     ],
+     "trainable": 295424,
+     "nonTrainable": 512
+    },
+    {
+     "output": [
+      1,
+      256,
+      14,
+      14
+     ],
+     "trainable": 919040,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      256,
+      14,
+      14
+     ],
+     "trainable": 1180672,
+     "nonTrainable": 1024
+    },
+    {
+     "output": [
+      1,
+      512,
+      7,
+      7
+     ],
+     "trainable": 3673088,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      512,
+      7,
+      7
+     ],
+     "trainable": 4720640,
+     "nonTrainable": 2048
+    },
+    {
+     "output": [
+      1,
+      512,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 513000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "resnet50": {
+   "reference": "torchvision.models.resnet50",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 25557032,
+   "trainable": 25557032,
+   "buffers": 53120,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 75008,
+     "nonTrainable": 1280
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 379392,
+     "nonTrainable": 2560
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 280064,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 280064,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 280064,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1512448,
+     "nonTrainable": 5120
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1117184,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1117184,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1117184,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1117184,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1117184,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 6039552,
+     "nonTrainable": 10240
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 4462592,
+     "nonTrainable": 6144
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 4462592,
+     "nonTrainable": 6144
+    },
+    {
+     "output": [
+      1,
+      2048,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      2048
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 2049000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "resnext50-32x4d": {
+   "reference": "torchvision.models.resnext50_32x4d",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 25028904,
+   "trainable": 25028904,
+   "buffers": 68224,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 63488,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 71168,
+     "nonTrainable": 1024
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 71168,
+     "nonTrainable": 1024
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 349184,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 282624,
+     "nonTrainable": 2048
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 282624,
+     "nonTrainable": 2048
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 282624,
+     "nonTrainable": 2048
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1390592,
+     "nonTrainable": 6144
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1126400,
+     "nonTrainable": 4096
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1126400,
+     "nonTrainable": 4096
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1126400,
+     "nonTrainable": 4096
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1126400,
+     "nonTrainable": 4096
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1126400,
+     "nonTrainable": 4096
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 5550080,
+     "nonTrainable": 12288
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 4497408,
+     "nonTrainable": 8192
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 4497408,
+     "nonTrainable": 8192
+    },
+    {
+     "output": [
+      1,
+      2048,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      2048
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 2049000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "se-resnet50": {
+   "reference": "PyTorch SE-ResNet-50 twin",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 28088024,
+   "trainable": 28088024,
+   "buffers": 53120,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 83472,
+     "nonTrainable": 1280
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 78864,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 78864,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 412704,
+     "nonTrainable": 2560
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 313376,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 313376,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 313376,
+     "nonTrainable": 1536
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1644608,
+     "nonTrainable": 5120
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1249344,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1249344,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1249344,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1249344,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 1249344,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 6566016,
+     "nonTrainable": 10240
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 4989056,
+     "nonTrainable": 6144
+    },
+    {
+     "output": [
+      1,
+      2048,
+      7,
+      7
+     ],
+     "trainable": 4989056,
+     "nonTrainable": 6144
+    },
+    {
+     "output": [
+      1,
+      2048,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      2048
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 2049000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "mobilenet-v2": {
+   "reference": "torchvision.models.mobilenet_v2",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 3504872,
+   "trainable": 3504872,
+   "buffers": 34112,
+   "layers": [
+    {
+     "output": [
+      1,
+      32,
+      112,
+      112
+     ],
+     "trainable": 864,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      32,
+      112,
+      112
+     ],
+     "trainable": 64,
+     "nonTrainable": 64
+    },
+    {
+     "output": [
+      1,
+      32,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      16,
+      112,
+      112
+     ],
+     "trainable": 896,
+     "nonTrainable": 96
+    },
+    {
+     "output": [
+      1,
+      24,
+      56,
+      56
+     ],
+     "trainable": 5136,
+     "nonTrainable": 432
+    },
+    {
+     "output": [
+      1,
+      24,
+      56,
+      56
+     ],
+     "trainable": 8832,
+     "nonTrainable": 624
+    },
+    {
+     "output": [
+      1,
+      32,
+      28,
+      28
+     ],
+     "trainable": 10000,
+     "nonTrainable": 640
+    },
+    {
+     "output": [
+      1,
+      32,
+      28,
+      28
+     ],
+     "trainable": 14848,
+     "nonTrainable": 832
+    },
+    {
+     "output": [
+      1,
+      32,
+      28,
+      28
+     ],
+     "trainable": 14848,
+     "nonTrainable": 832
+    },
+    {
+     "output": [
+      1,
+      64,
+      14,
+      14
+     ],
+     "trainable": 21056,
+     "nonTrainable": 896
+    },
+    {
+     "output": [
+      1,
+      64,
+      14,
+      14
+     ],
+     "trainable": 54272,
+     "nonTrainable": 1664
+    },
+    {
+     "output": [
+      1,
+      64,
+      14,
+      14
+     ],
+     "trainable": 54272,
+     "nonTrainable": 1664
+    },
+    {
+     "output": [
+      1,
+      64,
+      14,
+      14
+     ],
+     "trainable": 54272,
+     "nonTrainable": 1664
+    },
+    {
+     "output": [
+      1,
+      96,
+      14,
+      14
+     ],
+     "trainable": 66624,
+     "nonTrainable": 1728
+    },
+    {
+     "output": [
+      1,
+      96,
+      14,
+      14
+     ],
+     "trainable": 118272,
+     "nonTrainable": 2496
+    },
+    {
+     "output": [
+      1,
+      96,
+      14,
+      14
+     ],
+     "trainable": 118272,
+     "nonTrainable": 2496
+    },
+    {
+     "output": [
+      1,
+      160,
+      7,
+      7
+     ],
+     "trainable": 155264,
+     "nonTrainable": 2624
+    },
+    {
+     "output": [
+      1,
+      160,
+      7,
+      7
+     ],
+     "trainable": 320000,
+     "nonTrainable": 4160
+    },
+    {
+     "output": [
+      1,
+      160,
+      7,
+      7
+     ],
+     "trainable": 320000,
+     "nonTrainable": 4160
+    },
+    {
+     "output": [
+      1,
+      320,
+      7,
+      7
+     ],
+     "trainable": 473920,
+     "nonTrainable": 4480
+    },
+    {
+     "output": [
+      1,
+      1280,
+      7,
+      7
+     ],
+     "trainable": 409600,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280,
+      7,
+      7
+     ],
+     "trainable": 2560,
+     "nonTrainable": 2560
+    },
+    {
+     "output": [
+      1,
+      1280,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 1281000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "efficientnet-b0": {
+   "reference": "torchvision.models.efficientnet_b0",
+   "input": [
+    1,
+    3,
+    224,
+    224
+   ],
+   "output": [
+    1,
+    1000
+   ],
+   "parameters": 5288548,
+   "trainable": 5288548,
+   "buffers": 42016,
+   "layers": [
+    {
+     "output": [
+      1,
+      32,
+      112,
+      112
+     ],
+     "trainable": 864,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      32,
+      112,
+      112
+     ],
+     "trainable": 64,
+     "nonTrainable": 64
+    },
+    {
+     "output": [
+      1,
+      32,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      16,
+      112,
+      112
+     ],
+     "trainable": 1448,
+     "nonTrainable": 96
+    },
+    {
+     "output": [
+      1,
+      24,
+      56,
+      56
+     ],
+     "trainable": 6004,
+     "nonTrainable": 432
+    },
+    {
+     "output": [
+      1,
+      24,
+      56,
+      56
+     ],
+     "trainable": 10710,
+     "nonTrainable": 624
+    },
+    {
+     "output": [
+      1,
+      40,
+      28,
+      28
+     ],
+     "trainable": 15350,
+     "nonTrainable": 656
+    },
+    {
+     "output": [
+      1,
+      40,
+      28,
+      28
+     ],
+     "trainable": 31290,
+     "nonTrainable": 1040
+    },
+    {
+     "output": [
+      1,
+      80,
+      14,
+      14
+     ],
+     "trainable": 37130,
+     "nonTrainable": 1120
+    },
+    {
+     "output": [
+      1,
+      80,
+      14,
+      14
+     ],
+     "trainable": 102900,
+     "nonTrainable": 2080
+    },
+    {
+     "output": [
+      1,
+      80,
+      14,
+      14
+     ],
+     "trainable": 102900,
+     "nonTrainable": 2080
+    },
+    {
+     "output": [
+      1,
+      112,
+      14,
+      14
+     ],
+     "trainable": 126004,
+     "nonTrainable": 2144
+    },
+    {
+     "output": [
+      1,
+      112,
+      14,
+      14
+     ],
+     "trainable": 208572,
+     "nonTrainable": 2912
+    },
+    {
+     "output": [
+      1,
+      112,
+      14,
+      14
+     ],
+     "trainable": 208572,
+     "nonTrainable": 2912
+    },
+    {
+     "output": [
+      1,
+      192,
+      7,
+      7
+     ],
+     "trainable": 262492,
+     "nonTrainable": 3072
+    },
+    {
+     "output": [
+      1,
+      192,
+      7,
+      7
+     ],
+     "trainable": 587952,
+     "nonTrainable": 4992
+    },
+    {
+     "output": [
+      1,
+      192,
+      7,
+      7
+     ],
+     "trainable": 587952,
+     "nonTrainable": 4992
+    },
+    {
+     "output": [
+      1,
+      192,
+      7,
+      7
+     ],
+     "trainable": 587952,
+     "nonTrainable": 4992
+    },
+    {
+     "output": [
+      1,
+      320,
+      7,
+      7
+     ],
+     "trainable": 717232,
+     "nonTrainable": 5248
+    },
+    {
+     "output": [
+      1,
+      1280,
+      7,
+      7
+     ],
+     "trainable": 409600,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280,
+      7,
+      7
+     ],
+     "trainable": 2560,
+     "nonTrainable": 2560
+    },
+    {
+     "output": [
+      1,
+      1280,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280,
+      1,
+      1
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1280
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000
+     ],
+     "trainable": 1281000,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "faster-rcnn": {
+   "reference": "torchvision.models.detection.fasterrcnn_resnet50_fpn",
+   "input": [
+    1,
+    3,
+    800,
+    800
+   ],
+   "output": [
+    1,
+    1000,
+    91
+   ],
+   "parameters": 41808406,
+   "trainable": 41808406,
+   "buffers": 53120,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      200,
+      200
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 75008,
+     "nonTrainable": 1280
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 26627072,
+     "nonTrainable": 50176
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 593935,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000,
+      91
+     ],
+     "trainable": 14362055,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {
+    "fpn": {
+     "p2": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "p3": [
+      1,
+      256,
+      100,
+      100
+     ],
+     "p4": [
+      1,
+      256,
+      50,
+      50
+     ],
+     "p5": [
+      1,
+      256,
+      25,
+      25
+     ],
+     "p6": [
+      1,
+      256,
+      13,
+      13
+     ]
+    },
+    "rpn": {
+     "P2_cls": [
+      1,
+      3,
+      200,
+      200
+     ],
+     "P3_cls": [
+      1,
+      3,
+      100,
+      100
+     ],
+     "P4_cls": [
+      1,
+      3,
+      50,
+      50
+     ],
+     "P5_cls": [
+      1,
+      3,
+      25,
+      25
+     ],
+     "P6_cls": [
+      1,
+      3,
+      13,
+      13
+     ],
+     "P2_box": [
+      1,
+      12,
+      200,
+      200
+     ],
+     "P3_box": [
+      1,
+      12,
+      100,
+      100
+     ],
+     "P4_box": [
+      1,
+      12,
+      50,
+      50
+     ],
+     "P5_box": [
+      1,
+      12,
+      25,
+      25
+     ],
+     "P6_box": [
+      1,
+      12,
+      13,
+      13
+     ]
+    },
+    "roi_heads": {
+     "crop": [
+      1,
+      1000,
+      256,
+      7,
+      7
+     ],
+     "class": [
+      1,
+      1000,
+      91
+     ],
+     "box_output": [
+      1,
+      1000,
+      91,
+      4
+     ]
+    }
+   }
+  },
+  "retinanet": {
+   "reference": "torchvision.models.detection.retinanet_resnet50_fpn",
+   "input": [
+    1,
+    3,
+    800,
+    800
+   ],
+   "output": [
+    1,
+    819,
+    100,
+    100
+   ],
+   "parameters": 34068119,
+   "trainable": 34068119,
+   "buffers": 53120,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      200,
+      200
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 75008,
+     "nonTrainable": 1280
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      100,
+      100
+     ],
+     "trainable": 27151360,
+     "nonTrainable": 50176
+    },
+    {
+     "output": [
+      1,
+      819,
+      100,
+      100
+     ],
+     "trainable": 6691415,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {
+    "fpn": {
+     "p3": [
+      1,
+      256,
+      100,
+      100
+     ],
+     "p4": [
+      1,
+      256,
+      50,
+      50
+     ],
+     "p5": [
+      1,
+      256,
+      25,
+      25
+     ],
+     "p6": [
+      1,
+      256,
+      13,
+      13
+     ],
+     "p7": [
+      1,
+      256,
+      7,
+      7
+     ]
+    },
+    "retina_head": {
+     "P3_cls": [
+      1,
+      819,
+      100,
+      100
+     ],
+     "P4_cls": [
+      1,
+      819,
+      50,
+      50
+     ],
+     "P5_cls": [
+      1,
+      819,
+      25,
+      25
+     ],
+     "P6_cls": [
+      1,
+      819,
+      13,
+      13
+     ],
+     "P7_cls": [
+      1,
+      819,
+      7,
+      7
+     ],
+     "P3_box": [
+      1,
+      36,
+      100,
+      100
+     ],
+     "P4_box": [
+      1,
+      36,
+      50,
+      50
+     ],
+     "P5_box": [
+      1,
+      36,
+      25,
+      25
+     ],
+     "P6_box": [
+      1,
+      36,
+      13,
+      13
+     ],
+     "P7_box": [
+      1,
+      36,
+      7,
+      7
+     ],
+     "all_cls": [
+      1,
+      120087,
+      91
+     ],
+     "all_box": [
+      1,
+      120087,
+      4
+     ]
+    }
+   }
+  },
+  "mask-rcnn": {
+   "reference": "torchvision.models.detection.maskrcnn_resnet50_fpn",
+   "input": [
+    1,
+    3,
+    800,
+    800
+   ],
+   "output": [
+    1,
+    1000,
+    91
+   ],
+   "parameters": 44454513,
+   "trainable": 44454513,
+   "buffers": 53120,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 9408,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 128,
+     "nonTrainable": 128
+    },
+    {
+     "output": [
+      1,
+      64,
+      400,
+      400
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      200,
+      200
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 75008,
+     "nonTrainable": 1280
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 70400,
+     "nonTrainable": 768
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 26627072,
+     "nonTrainable": 50176
+    },
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 593935,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1000,
+      91
+     ],
+     "trainable": 17008162,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {
+    "fpn": {
+     "p2": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "p3": [
+      1,
+      256,
+      100,
+      100
+     ],
+     "p4": [
+      1,
+      256,
+      50,
+      50
+     ],
+     "p5": [
+      1,
+      256,
+      25,
+      25
+     ],
+     "p6": [
+      1,
+      256,
+      13,
+      13
+     ]
+    },
+    "rpn": {
+     "P2_cls": [
+      1,
+      3,
+      200,
+      200
+     ],
+     "P3_cls": [
+      1,
+      3,
+      100,
+      100
+     ],
+     "P4_cls": [
+      1,
+      3,
+      50,
+      50
+     ],
+     "P5_cls": [
+      1,
+      3,
+      25,
+      25
+     ],
+     "P6_cls": [
+      1,
+      3,
+      13,
+      13
+     ],
+     "P2_box": [
+      1,
+      12,
+      200,
+      200
+     ],
+     "P3_box": [
+      1,
+      12,
+      100,
+      100
+     ],
+     "P4_box": [
+      1,
+      12,
+      50,
+      50
+     ],
+     "P5_box": [
+      1,
+      12,
+      25,
+      25
+     ],
+     "P6_box": [
+      1,
+      12,
+      13,
+      13
+     ]
+    },
+    "roi_heads": {
+     "crop": [
+      1,
+      1000,
+      256,
+      7,
+      7
+     ],
+     "class": [
+      1,
+      1000,
+      91
+     ],
+     "box_output": [
+      1,
+      1000,
+      91,
+      4
+     ],
+     "mask": [
+      1,
+      1000,
+      91,
+      28,
+      28
+     ]
+    }
+   }
+  },
+  "fpn": {
+   "reference": "torchvision.ops.FeaturePyramidNetwork",
+   "input": [
+    1,
+    256,
+    200,
+    200
+   ],
+   "output": [
+    1,
+    256,
+    200,
+    200
+   ],
+   "parameters": 3344384,
+   "trainable": 3344384,
+   "buffers": 0,
+   "layers": [
+    {
+     "output": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "trainable": 3344384,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {
+    "fpn": {
+     "p2": [
+      1,
+      256,
+      200,
+      200
+     ],
+     "p3": [
+      1,
+      256,
+      100,
+      100
+     ],
+     "p4": [
+      1,
+      256,
+      50,
+      50
+     ],
+     "p5": [
+      1,
+      256,
+      25,
+      25
+     ],
+     "p6": [
+      1,
+      256,
+      13,
+      13
+     ]
+    }
+   }
+  },
+  "yolov1": {
+   "reference": "PyTorch YOLOv1 paper twin",
+   "input": [
+    1,
+    3,
+    448,
+    448
+   ],
+   "output": [
+    1,
+    7,
+    7,
+    30
+   ],
+   "parameters": 271703550,
+   "trainable": 271703550,
+   "buffers": 0,
+   "layers": [
+    {
+     "output": [
+      1,
+      64,
+      224,
+      224
+     ],
+     "trainable": 9472,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      224,
+      224
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      64,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      112,
+      112
+     ],
+     "trainable": 110784,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      112,
+      112
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      192,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      56,
+      56
+     ],
+     "trainable": 24704,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      128,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 295168,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 65792,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      56,
+      56
+     ],
+     "trainable": 1180160,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      56,
+      56
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 131328,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 1180160,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 131328,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 1180160,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 131328,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 1180160,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 131328,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      256,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 1180160,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 262656,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      28,
+      28
+     ],
+     "trainable": 4719616,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      28,
+      28
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 524800,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 4719616,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 524800,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      512,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 4719616,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 9438208,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      14,
+      14
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 9438208,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 9438208,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 9438208,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      1024,
+      7,
+      7
+     ],
+     "trainable": 0,
+     "nonTrainable": 0
+    },
+    {
+     "output": [
+      1,
+      7,
+      7,
+      30
+     ],
+     "trainable": 211547582,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  },
+  "unet-2015": {
+   "reference": "PyTorch U-Net 2015 paper twin",
+   "input": [
+    1,
+    1,
+    572,
+    572
+   ],
+   "output": [
+    1,
+    2,
+    388,
+    388
+   ],
+   "parameters": 31030658,
+   "trainable": 31030658,
+   "buffers": 0,
+   "layers": [
+    {
+     "output": [
+      1,
+      2,
+      388,
+      388
+     ],
+     "trainable": 31030658,
+     "nonTrainable": 0
+    }
+   ],
+   "auxiliaries": {}
+  }
+ }
+}

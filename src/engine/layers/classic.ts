@@ -221,6 +221,7 @@ const dropout = identityLayer(
 )
 
 const relu = identityLayer('ReLU', 'max(0, x). Shape unchanged.', [], '\\mathrm{ReLU}(x) = \\max(0, x)')
+const relu6 = identityLayer('ReLU6', 'Clips activations to [0, 6]. Shape unchanged.', [], '\\mathrm{ReLU6}(x)=\\min(6,\\max(0,x))')
 const sigmoid = identityLayer('Sigmoid', 'Sigmoid. Shape unchanged.', [], '\\sigma(x) = \\frac{1}{1 + e^{-x}}')
 const tanh = identityLayer('Tanh', 'Hyperbolic tangent. Shape unchanged.', [], '\\tanh(x) = \\frac{e^{x} - e^{-x}}{e^{x} + e^{-x}}')
 const gelu = identityLayer('GELU', 'Gaussian Error Linear Unit. Shape unchanged.', [], '\\mathrm{GELU}(x) = x\\,\\Phi(x)')
@@ -497,6 +498,7 @@ export const classicLayers: LayerDef[] = [
   reshape,
   dropout,
   relu,
+  relu6,
   sigmoid,
   tanh,
   gelu,

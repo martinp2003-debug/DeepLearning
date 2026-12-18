@@ -11,6 +11,8 @@ describe('presets', () => {
     expect(presets.map((p) => p.id)).toEqual([
       'reference-cnn', 'cnn-classifier', 'lenet5', 'mlp', 'lstm-stacked', 'bilstm', 'transformer-encoder', 'transformer-decoder',
       'transformer-full', 'transformer-base-vaswani',
+      'alexnet', 'vgg16', 'googlenet', 'resnet18', 'resnet50', 'resnext50-32x4d', 'se-resnet50', 'mobilenet-v2', 'efficientnet-b0',
+      'faster-rcnn', 'yolov1', 'retinanet', 'fpn', 'unet-2015', 'mask-rcnn',
       'ae-mnist', 'vae-mnist', 'vqvae',
       'dcgan-generator', 'dcgan-discriminator', 'wgan-critic', 'wgan-gp-critic', 'stylegan-mapping', 'stylegan-synthesis-block',
       'dit-s2', 'dit-xl2', 'ldm-sd15-unet', 'controlnet-sd15',

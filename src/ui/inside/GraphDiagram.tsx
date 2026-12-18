@@ -3,11 +3,26 @@ import type { InternalGraph, InternalNode } from '@/engine'
 import { fillFor } from './kinds'
 import { isLocked } from './diffusion'
 import { SLICE_OFFSET, inputSourceText, layoutGraph, paramText, shapesText, type GraphLayout } from './layout'
+import { spatialBoxes } from './layout-vision'
 import { roughEdge, roughRect } from './sketchSvg'
 import { subscriptRuns } from './text'
 
 const HAND = 'var(--font-hand)'
 const MONO = 'var(--font-mono)'
+
+function SpatialMark({ node, x, y }: { node: InternalNode; x: number; y: number }) {
+  if (!node.spatial) return null
+  const size = 42
+  const cells = node.spatial.kind === 'grid' ? Math.min(node.spatial.size, 16) : 5
+  const lines = Array.from({ length: cells - 1 }, (_, i) => (i + 1) * size / cells)
+  return (
+    <g transform={`translate(${x - size / 2},${y})`} fill="none" stroke="var(--foreground)" data-vision-mark={node.spatial.kind}>
+      <rect width={size} height={size} strokeOpacity={0.45} />
+      {lines.map((p) => <path key={p} d={`M${p},0V${size} M0,${p}H${size}`} strokeOpacity={0.35} />)}
+      {spatialBoxes(node.spatial).map((b, i) => <rect key={i} x={b.x * size} y={b.y * size} width={b.w * size} height={b.h * size} strokeWidth={1.2} />)}
+    </g>
+  )
+}
 
 /** SVG text with subscripts and superscripts drawn as smaller, shifted runs. */
 export function SubText({ label, x, y, size, anchor = 'middle', weight, fill }: { label: string; x: number; y: number; size: number; anchor?: 'middle' | 'start' | 'end'; weight?: number; fill?: string }) {
@@ -91,7 +106,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
         const n = byId.get(b.id)!
         const sel = n.id === selectedId
         const accent = n.id === accentId
-        const slices = n.heads && n.heads > 1 ? SLICE_OFFSET : 0
+        const slices = (n.heads ?? n.channelGroups ?? 1) > 1 ? SLICE_OFFSET : 0
         const x = b.x + 2 * slices
         const y = b.y
         const w = b.w - 2 * slices
@@ -131,21 +146,27 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
             <text x={x + w / 2} y={y + 38} textAnchor="middle" fontFamily={MONO} fontSize={11.5} fill="var(--foreground)" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {shape}
             </text>
+            {n.channelGroups && (
+              <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
+                {n.channelGroups} groups
+              </text>
+            )}
             {!pt && src && !layout.compact && (
               <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
                 {src}
               </text>
             )}
-            {!pt && slices > 0 && (
+            {!pt && n.heads && slices > 0 && (
               <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
                 h = {n.heads} heads
               </text>
             )}
-            {pt && !layout.compact && (
+            {pt && !layout.compact && !n.channelGroups && (
               <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fontWeight={accent ? 700 : undefined} fill={accent ? 'var(--primary)' : 'var(--muted-foreground)'}>
                 {pt}
               </text>
             )}
+            <SpatialMark node={n} x={x + w / 2} y={y + (pt ? 60 : 46)} />
             {n.kind === 'block' && (
               <text x={x + w - 6} y={y + h - 5} textAnchor="end" fontFamily={HAND} fontSize={11} fill="var(--primary)">
                 open ↗

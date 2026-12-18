@@ -18,6 +18,7 @@ import { scaleDim } from '../viz3d/layout'
 import { layoutGraph, paramText, shapesText, stepColumns } from './layout'
 import { cellPlan, generativeParts, type CellPlan } from './layout3d-generative'
 import { visibleLength } from './text'
+import { spatialBoxes, visionCells } from './layout-vision'
 
 export type V3 = [number, number, number]
 
@@ -39,6 +40,8 @@ export interface Part3D extends Box3D {
   bands?: number
   /** Matrix cells on the front face; `masked` shades the cells above the diagonal, `fills` colours them row by row. */
   grid?: { rows: number; cols: number; masked: boolean; fills?: string[] }
+  /** Outlines for example anchor templates or an RoI crop, in normalized face coordinates. */
+  outlines?: ReturnType<typeof spatialBoxes>
   /** See-through container around other parts. */
   glass?: boolean
   /** Replaces the colour of `kind`. */
@@ -130,6 +133,17 @@ function faceOf(n: InternalNode, attention: boolean): string | undefined {
 
 /** Blocks of a node, centred on the origin. */
 export function nodeParts(n: InternalNode, g: InternalGraph): Part3D[] {
+  if (n.channelGroups) {
+    const [, , h, w] = n.shapes[0]
+    return headSlices(Math.min(n.channelGroups, 6), slabDim(w), slabDim(h)).map((slice) => ({ ...slice, kind: 'linear' }))
+  }
+  if (n.spatial) {
+    const gridSize = n.spatial.kind === 'grid' ? Math.min(n.spatial.size, 16) : 5
+    return [{
+      x: 0, y: 0, z: 0, w: 2.5, h: 2.5, d: 0.18, kind: n.kind,
+      grid: { rows: gridSize, cols: gridSize, masked: false }, outlines: spatialBoxes(n.spatial),
+    }]
+  }
   const special = generativeParts(n, g)
   if (special) return special
   if (n.detail) return miniature(n.detail)
@@ -231,6 +245,7 @@ function labelLines(n: InternalNode, g: InternalGraph, terse = false): string[] 
     const a = g.attention
     out.push(a && n.kind === 'split' ? `${n.heads} heads, d_k = ${a.dk}` : `${n.heads} heads`)
   }
+  if (n.channelGroups) out.push(`${n.channelGroups} groups`)
   const p = paramText(n)
   if (p) out.push(`${p.replace('θ ', '')} params`)
   return out
@@ -247,7 +262,8 @@ function gateIndex(gates: string[] | undefined, other: string, label?: string): 
 
 /** Layered 3D layout of one graph: ranks along X, branches along Y. */
 export function layoutGraph3D(g: InternalGraph): Layout3D {
-  const planned = cellPlan(g)
+  const vision = visionCells(g)
+  const planned = vision ? { cells: vision, quiet: new Set<string>(), terse: true, scale: { spatial: 0.68, other: 0.68 } } : cellPlan(g)
   const shrink = (n: InternalNode) => (n.detail && planned?.scale ? planned.scale[n.shapes[0].length === 4 ? 'spatial' : 'other'] : 1)
   const parts = new Map(g.nodes.map((n) => [n.id, nodeParts(n, g).map((p) => scaled(p, shrink(n)))]))
   const size = new Map([...parts].map(([id, p]) => [id, boxOf(extent(p))]))

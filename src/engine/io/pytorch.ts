@@ -907,6 +907,7 @@ const SPECS: Record<string, Spec> = {
   Dropout2d: dropoutSpec('Dropout2d'),
   Dropout3d: dropoutSpec('Dropout3d'),
   ReLU: simple('ReLU'),
+  ReLU6: simple('ReLU6'),
   Sigmoid: simple('Sigmoid', []),
   Tanh: simple('Tanh', []),
   GELU: simple('GELU', ['approximate'], ['approximate']),
@@ -1020,6 +1021,19 @@ function stripNn(fn: string): { cls: string; qualified: boolean } {
   return { cls: fn, qualified: false }
 }
 
+const VISION_FACTORIES: Record<string, string> = {
+  alexnet: 'AlexNet', vgg16: 'VGG-16', googlenet: 'GoogLeNet', resnet18: 'ResNet-18',
+  resnet50: 'ResNet-50', resnext50_32x4d: 'ResNeXt-50 32×4d', mobilenet_v2: 'MobileNetV2',
+  efficientnet_b0: 'EfficientNet-B0', fasterrcnn_resnet50_fpn: 'Faster R-CNN',
+  retinanet_resnet50_fpn: 'RetinaNet', maskrcnn_resnet50_fpn: 'Mask R-CNN',
+}
+
+function visionFactoryReason(fn: string) {
+  const name = fn.match(/^(?:torchvision\.)?models\.(?:detection\.)?(\w+)$/)?.[1]
+  if (!name || !Object.hasOwn(VISION_FACTORIES, name)) return
+  return `Torchvision factory "${fn}" builds a complete model whose defaults and internal graph cannot be read from the pasted call. Load the ${VISION_FACTORIES[name]} preset from Presets.`
+}
+
 /* ----------------------------------------------------------- model builder */
 
 interface Acc {
@@ -1087,6 +1101,8 @@ function addCall(sc: Scope, call: Extract<Expr, { k: 'call' }>, nc: NameCtx): vo
   const { cls, qualified } = stripNn(call.fn)
   const danger = dangerousRoot(call.fn)
   if (danger) return report(acc, call.line, call.text, dangerReason(danger))
+  const vision = visionFactoryReason(call.fn)
+  if (vision) return report(acc, call.line, call.text, vision)
 
   if (cls === 'Sequential' && (qualified || !(cls in SPECS))) {
     const prefix = nc.name ? nc.name : nc.prefix
@@ -1250,6 +1266,7 @@ function isConstant(e: Expr): boolean {
 
 const FUNCTIONAL: Record<string, Spec> = {
   relu: SPECS.ReLU,
+  relu6: SPECS.ReLU6,
   gelu: SPECS.GELU,
   silu: SPECS.SiLU,
   sigmoid: SPECS.Sigmoid,
@@ -1544,6 +1561,11 @@ export function parsePyTorch(code: string): PyTorchImport {
     if (exprToks.length === 0) return
     const danger = exprToks.find((t, i) => t.kind === 'name' && SUSPICIOUS.has(t.text) && (exprToks[i + 1]?.text === '(' || exprToks[i + 1]?.text === '.'))
     const e = parse(exprToks).parseWhole()
+    const vision = e.k === 'call' ? visionFactoryReason(e.fn) : undefined
+    if (vision) {
+      topUnsupported.push({ line: st.line, text: stmtText(st).slice(0, 200), reason: vision })
+      return
+    }
     if (target && st.indent === 0) {
       globalConstants.delete(target)
       if (isConstant(e)) globalConstants.set(target, e)

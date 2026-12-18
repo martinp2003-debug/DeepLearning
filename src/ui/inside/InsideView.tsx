@@ -21,6 +21,7 @@ import { diffusionGraph, hasConditioning } from './diffusion'
 import { KIND_STYLE, fillFor } from './kinds'
 import { bestLayout, fitScale, layoutUnrolled, shapesText } from './layout'
 import { layoutDiffusion2D } from './layout-diffusion'
+import { layoutVision2D } from './layout-vision'
 import { subscriptRuns } from './text'
 import { UnrolledDiagram } from './UnrolledDiagram'
 import type { Theme } from '../theme'
@@ -132,7 +133,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
       const l = layoutUnrolled(unrolled)
       return { w: l.width, h: l.height, layout: undefined }
     }
-    const l = layoutDiffusion2D(graph) ?? bestLayout(graph, box.w - 24, box.h - 24)
+    const l = layoutVision2D(graph) ?? layoutDiffusion2D(graph) ?? bestLayout(graph, box.w - 24, box.h - 24)
     return { w: l.width, h: l.height, layout: l }
   }, [graph, unrolled, box])
   const scale = fitScale({ width: size.w, height: size.h }, box.w - 24, box.h - 24)
