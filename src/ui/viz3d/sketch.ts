@@ -71,3 +71,66 @@ export function sketchArrow(a: V3, b: V3, seed: string, amp: number): number[] {
     b[0], b[1], b[2], b[0] - s * head, b[1] - head * 0.6 + j(), b[2],
   ]
 }
+
+const CURVE_STEPS = 24
+
+/** Points of a smooth curve through `pts`, leaving and arriving along `axis`. */
+function curvePoints(pts: V3[], axis: 'x' | 'y'): V3[] {
+  const k = axis === 'x' ? 0 : 1
+  const out: V3[] = [pts[0]]
+  const per = Math.max(6, Math.round(CURVE_STEPS / (pts.length - 1)))
+  for (let s = 0; s + 1 < pts.length; s++) {
+    const a = pts[s]
+    const b = pts[s + 1]
+    // Cubic Bézier with both tangents along the axis.
+    const c1: V3 = [...a]
+    const c2: V3 = [...b]
+    const reach = (b[k] - a[k]) / 2
+    c1[k] += reach
+    c2[k] -= reach
+    for (let i = 1; i <= per; i++) {
+      const t = i / per
+      const m = 1 - t
+      const f = (d: number) => m * m * m * a[d] + 3 * m * m * t * c1[d] + 3 * m * t * t * c2[d] + t * t * t * b[d]
+      out.push([f(0), f(1), f(2)])
+    }
+  }
+  return out
+}
+
+/** A wobbly curved arrow through `pts`. Dashed = every other stretch is left out. Flat segment positions. */
+export function sketchCurve(pts: V3[], axis: 'x' | 'y', seed: string, amp: number, dashed = false): number[] {
+  const line = curvePoints(pts, axis)
+  const rand = rng(hashSeed(seed))
+  const j = () => (rand() - 0.5) * 2 * amp
+  // Low-frequency wobble: a new offset every few points, the ends stay put.
+  const wob = line.map((p, i): V3 => (i === 0 || i === line.length - 1 || i % 4 ? p : [p[0] + j(), p[1] + j(), p[2] + j()]))
+  const out: number[] = []
+  let drawn = 0
+  for (let i = 1; i < wob.length; i++) {
+    const a = wob[i - 1]
+    const b = wob[i]
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])
+    if (!dashed) {
+      out.push(...a, ...b)
+      continue
+    }
+    // Dashes of 0.16 every 0.28 units along the whole curve.
+    const at = (s: number): V3 => [a[0] + ((b[0] - a[0]) * s) / len, a[1] + ((b[1] - a[1]) * s) / len, a[2] + ((b[2] - a[2]) * s) / len]
+    for (let k = Math.floor(drawn / 0.28); len > 0 && k * 0.28 < drawn + len; k++) {
+      const s0 = Math.max(0, k * 0.28 - drawn)
+      const s1 = Math.min(len, k * 0.28 + 0.16 - drawn)
+      if (s1 > s0) out.push(...at(s0), ...at(s1))
+    }
+    drawn += len
+  }
+  // Head: two strokes opening sideways to the last direction.
+  const end = wob[wob.length - 1]
+  const prev = wob[Math.max(0, wob.length - 3)]
+  const d: V3 = [end[0] - prev[0], end[1] - prev[1], end[2] - prev[2]]
+  const n = Math.hypot(...d) || 1
+  const side: V3 = axis === 'x' ? [0, 1, 0] : [1, 0, 0]
+  const head = 0.26
+  for (const s of [1, -1]) out.push(...end, ...([0, 1, 2].map((i) => end[i] - (d[i] / n) * head + s * side[i] * head * 0.5) as V3))
+  return out
+}

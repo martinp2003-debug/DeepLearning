@@ -40,3 +40,37 @@ describe('placeLabels', () => {
     expect(out[0].y).not.toBe(106)
   })
 })
+
+describe('placeLabels in a diagram (room)', () => {
+  const area = { l: 0, t: 0, r: 400, b: 300 }
+
+  it('uses the slot above when a block lies below', () => {
+    const item = { ...label(200), above: { x: 200, y: 60 } }
+    const [p] = placeLabels([item], { avoid: [{ l: 150, r: 250, t: 104, b: 290 }], area })
+    expect(p).toEqual({ x: 160, y: 60 - 6 - 30, leader: null })
+  })
+
+  it('stays inside the visible area when it can', () => {
+    const [p] = placeLabels([{ ...label(200), below: { x: 200, y: 290 }, above: { x: 200, y: 200 } }], { avoid: [], area })
+    expect(p.y).toBe(200 - 6 - 30)
+  })
+
+  it('still places every label when no slot is free of blocks', () => {
+    const out = placeLabels([label(200), label(200)], { avoid: [{ l: -999, r: 999, t: -999, b: 999 }], area })
+    expect(overlap(rect(out[0]), rect(out[1]))).toBe(false)
+  })
+})
+
+describe('placement order in a diagram', () => {
+  it('the label with the fewest clear slots chooses first', () => {
+    const area = { l: 0, t: 0, r: 400, b: 300 }
+    // B has a single clear slot (straight below); A, listed first, can also move left or above.
+    const a = label(140)
+    const b = label(200)
+    const avoid = [{ l: 158, r: 400, t: 0, b: 99 }, { l: 244, r: 400, t: 99, b: 300 }]
+    const out = placeLabels([a, b], { avoid, area })
+    expect(out[1].leader).toBeNull()
+    expect(out[0].leader).toBeNull()
+    expect(overlap(rect(out[0]), rect(out[1]))).toBe(false)
+  })
+})

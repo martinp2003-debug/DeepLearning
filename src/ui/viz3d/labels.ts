@@ -34,7 +34,7 @@ const GAP = 6
 const PAD = 3
 const MAX_ROWS = 4
 
-interface Rect {
+export interface Rect {
   l: number
   r: number
   t: number
@@ -43,25 +43,64 @@ interface Rect {
 
 const overlaps = (a: Rect, b: Rect) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t
 
-export function placeLabels(items: LabelInput[]): LabelPlacement[] {
+interface Slot {
+  top: number
+  side: 'below' | 'above'
+  row: number
+  dx: number
+}
+
+/** Slots of a label, in order of preference. */
+function slotsOf(it: LabelInput, diagram: boolean): Slot[] {
+  const step = it.h + PAD
+  const slot = (side: Slot['side'], row: number, dx = 0): Slot => ({
+    top: side === 'below' ? it.below.y + GAP + row * step : it.above.y - GAP - it.h - row * step, side, row, dx,
+  })
+  const out: Slot[] = []
+  if (diagram) {
+    for (const dx of [0, 0.15, -0.15, 0.3, -0.3, 0.42, -0.42]) out.push(slot('below', 0, dx * it.w), slot('above', 0, dx * it.w))
+    // Half rows: a label only moves as far as it has to.
+    for (let row = 0.5; row <= MAX_ROWS; row += 0.5) for (const dx of [0, -0.4, 0.4]) out.push(slot('below', row, dx * it.w), slot('above', row, dx * it.w))
+  } else {
+    // The ground under the network is empty: prefer staggering downwards over covering blocks.
+    for (let row = 0; row <= MAX_ROWS; row++) out.push(slot('below', row))
+    for (let row = 0; row <= 1; row++) out.push(slot('above', row))
+  }
+  return out
+}
+
+export interface LabelRoom {
+  /** Screen areas of the blocks: kept clear when a free slot exists. */
+  avoid: Rect[]
+  /** Visible area: labels stay inside when a free slot exists. */
+  area: Rect
+}
+
+/**
+ * Without `room`, labels stagger below their block first (the ground under a network is empty).
+ * With `room` (blocks on several levels), the slots closest to the block are tried first.
+ */
+export function placeLabels(items: LabelInput[], room?: LabelRoom): LabelPlacement[] {
   const out: LabelPlacement[] = new Array(items.length)
   const placed: Rect[] = []
+  const rectOf = (it: LabelInput, c: Slot): Rect => {
+    const x = (c.side === 'below' ? it.below.x : it.above.x) + c.dx - it.w / 2
+    return { l: x - PAD, r: x + it.w + PAD, t: c.top, b: c.top + it.h }
+  }
+  const clear = (r: Rect) =>
+    !room || (r.l >= room.area.l && r.r <= room.area.r && r.t >= room.area.t && r.b <= room.area.b && !room.avoid.some((q) => overlaps(r, q)))
+  const slots = items.map((it) => slotsOf(it, !!room))
+  // With room: the label with the fewest clear slots next to its block chooses first, so that a
+  // label with many options never pushes it towards another block.
+  const options = items.map((it, i) => (room ? slots[i].filter((c) => c.row === 0 && clear(rectOf(it, c))).length : 0))
   // Stable order: priority first, then the network order (left to right).
-  const order = items.map((_, i) => i).sort((a, b) => items[b].prio - items[a].prio || a - b)
+  const order = items.map((_, i) => i).sort((a, b) => items[b].prio - items[a].prio || options[a] - options[b] || a - b)
 
   for (const i of order) {
     const it = items[i]
-    const step = it.h + PAD
-    const candidates: { top: number; side: 'below' | 'above'; row: number }[] = []
-    // The ground under the network is empty: prefer staggering downwards over covering blocks.
-    for (let row = 0; row <= MAX_ROWS; row++) candidates.push({ top: it.below.y + GAP + row * step, side: 'below', row })
-    for (let row = 0; row <= 1; row++) candidates.push({ top: it.above.y - GAP - it.h - row * step, side: 'above', row })
-    const rectAt = (c: (typeof candidates)[number]): Rect => {
-      const x = (c.side === 'below' ? it.below.x : it.above.x) - it.w / 2
-      return { l: x - PAD, r: x + it.w + PAD, t: c.top, b: c.top + it.h }
-    }
-    const chosen = candidates.find((c) => !placed.some((q) => overlaps(rectAt(c), q))) ?? candidates[0]
-    const rect = rectAt(chosen)
+    const free = slots[i].filter((c) => !placed.some((q) => overlaps(rectOf(it, c), q)))
+    const chosen = free.find((c) => clear(rectOf(it, c))) ?? free[0] ?? slots[i][0]
+    const rect = rectOf(it, chosen)
     placed.push(rect)
 
     const anchor = chosen.side === 'below' ? it.below : it.above

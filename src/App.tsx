@@ -221,7 +221,7 @@ export default function App() {
             {notice}
           </div>
         )}
-        <InsideView layer={insideLayer} dtype={state.dtype} onClose={() => setInsideId(null)} />
+        <InsideView layer={insideLayer} dtype={state.dtype} theme={theme} onClose={() => setInsideId(null)} />
         <ImportJsonDialog open={dialog === 'json'} onOpenChange={(o) => setDialog(o ? 'json' : null)} onApply={(d) => { setSkipped([]); dispatch({ type: 'load', draft: d, calculate: true }); flash('Architecture imported') }} />
         <ImportPyTorchDialog
           open={dialog === 'pytorch'}

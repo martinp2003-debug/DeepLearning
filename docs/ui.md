@@ -87,19 +87,38 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
 - **Open:** the dashed "Inside ↗" chip in the table row, "Look inside this layer" in the expanded
   explanation, or in the 3D view the "Open inside view" button for the selected block (or double-click
   the block). **Esc** or ✕ closes it. Focus starts on the dialog, not on a node.
-- **Diagram** (`GraphDiagram.tsx`): hand-drawn SVG, boxes filled by node kind (`kinds.ts`, mixed into
+- **3D | 2D** switch in the header. 3D always opens first; without WebGL the dialog falls back to 2D.
+  Panel, breadcrumb, selection, "One cell | Unrolled" and drill-down are shared by both.
+- **3D view** (`Inside3D.tsx`, lazy-loaded; positions in `layout3d.ts`, pure, unit-tested). Same pastel
+  sketchy blocks as the network view. Axes always mean the same: X = data flow or time, Y = parallel
+  branches or stacked layers, Z = copies of one tensor (heads, directions, repeated layers).
+  - *Sizes:* log scale of the network view, batch excluded. Parts of a concatenation are additive: a head
+    is E / h wide, a G·H column is G bars of H.
+  - *Attention:* Q, K, V slabs (L high, E wide, dashed rules where the heads are cut), h strips of d_k in depth, h score slabs
+    L × S with a cell grid (the causal mask is shaded), then one L × E slab again. At most 32 slices are
+    drawn; the label keeps the real number. The grid has at most 8 × 8 cells and shows no real values.
+  - *LSTM / GRU:* the G·H column is cut into lettered slices in weight order; each feeds its gate.
+  - *Encoder / decoder:* sub-blocks are glass boxes with a miniature of their content; repeated layers or
+    directions are faint outlines behind (two at most). nn.Transformer draws the source stream above the
+    target stream, joined by the memory → cross-attention arrow. Long chains wrap into two rows.
+  - *Unrolled:* time × layers × directions grid, forward cells in front, backward cells behind, dashed
+    h/c arrows between steps, and D·H outputs made of both halves.
+  - *Interaction:* drag to turn, scroll to zoom, right-drag to move, "Reset view". Hover, click and
+    double-click work on blocks and on labels. Labels are focusable (Tab; Enter opens a block) and use the
+    same test ids as the 2D boxes (`inside-node-…`). The view re-fits on resize until the camera is moved.
+- **2D diagram** (`GraphDiagram.tsx`): hand-drawn SVG, boxes filled by node kind (`kinds.ts`, mixed into
   the card colour with `--inside-fill`, so light and dark both work), label in the handwritten font
   with subscripts (`h_{t-1}`, `W_ih`; `text.ts`), output shape in monospace, `θ` = parameters owned.
   Attention-head tensors are drawn as stacked slices. Dashed grey = value from/to another time step,
   dashed orange = residual. Hover/click/focus a box → right panel: formula (KaTeX), note, owned
   tensors (with slices such as `in_proj_weight[0:256, :]`). `block` boxes ("open ↗") open their own
   diagram with double-click or Enter; a breadcrumb and "← Back" return.
-- **Layout** (`layout.ts`, pure, unit-tested): layered DAG layout; sources sit next to their first
+- **2D layout** (`layout.ts`, pure, unit-tested): layered DAG layout; sources sit next to their first
   consumer; long chains wrap into bands cut where only one edge crosses; `bestLayout` keeps one left→right row
   while it fits at ≥ 75 %, else whichever of top→bottom or wrapped (2–3 bands) shows the graph largest
   (zoom 50–150 %, scroll beyond).
 - **RNN family:** "One cell | Unrolled" toggle; stacked layers have a "Layer l" picker (`I_l` differs).
-  Unrolled (`UnrolledDiagram.tsx`): time steps as columns (1, 2, 3, …, L), layers × directions as rows,
+  2D unrolled (`UnrolledDiagram.tsx`): time steps as columns (1, 2, 3, …, L), layers × directions as rows,
   forward/backward rows staggered so vertical arrows never cross a cell, `⊕ concat (N, 2·H)` between
   bidirectional layers, and the output (every step, or `[→h_L ; ←h_1]`).
 - **Attention:** facts row with `d_k = E / h` and the score matrix `(N, h, L, S)`: elements and bytes in

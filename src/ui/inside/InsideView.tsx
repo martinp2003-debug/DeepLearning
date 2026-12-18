@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BYTES_PER_ELEMENT,
   DTYPE_LABEL,
@@ -21,15 +21,20 @@ import { KIND_STYLE, fillFor } from './kinds'
 import { bestLayout, fitScale, layoutUnrolled, shapesText } from './layout'
 import { subscriptRuns } from './text'
 import { UnrolledDiagram } from './UnrolledDiagram'
+import type { Theme } from '../theme'
+
+// Three.js is only downloaded when the dialog opens.
+const Inside3D = lazy(() => import('./Inside3D'))
 
 interface Props {
   layer: LayerResult | null
   dtype: DType
+  theme: Theme
   onClose: () => void
 }
 
 /** Large dialog showing what happens inside a composite layer. Esc closes (Base UI dialog). */
-export function InsideView({ layer, dtype, onClose }: Props) {
+export function InsideView({ layer, dtype, theme, onClose }: Props) {
   // Focus the dialog itself on open, not the first diagram node (focusing a node selects it).
   const initial = useRef<HTMLElement | null>(null)
   return (
@@ -43,9 +48,30 @@ export function InsideView({ layer, dtype, onClose }: Props) {
         data-testid="inside-view"
         initialFocus={initial}
       >
-        {layer?.internals && <InsideBody key={layer.id} layer={layer} dtype={dtype} />}
+        {layer?.internals && <InsideBody key={layer.id} layer={layer} dtype={dtype} theme={theme} />}
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Two-way switch of the dialog header. */
+function Choice<T extends string>({ label, value, options, onChange, testid }: { label: string; value: T; options: [T, string][]; onChange: (v: T) => void; testid: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex overflow-hidden rounded-[6px_8px_7px_9px] border-[1.5px] border-border">
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          data-testid={`${testid}-${v}`}
+          onClick={() => onChange(v)}
+          className={`px-2.5 py-0.5 font-hand text-[14px] ${value === v ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -58,9 +84,10 @@ export function RichLabel({ label }: { label: string }) {
   )
 }
 
-function InsideBody({ layer, dtype }: { layer: LayerResult; dtype: DType }) {
+function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType; theme: Theme }) {
   const internals = layer.internals!
   const [view, setView] = useState<'cell' | 'unrolled'>('cell')
+  const [mode, setMode] = useState<'3d' | '2d'>('3d')
   const [graphIdx, setGraphIdx] = useState(0)
   const [path, setPath] = useState<InternalNode[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -119,22 +146,9 @@ function InsideBody({ layer, dtype }: { layer: LayerResult; dtype: DType }) {
         </DialogDescription>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {internals.unrolled && (
-            <div role="radiogroup" aria-label="View" className="flex overflow-hidden rounded-[6px_8px_7px_9px] border-[1.5px] border-border">
-              {(['cell', 'unrolled'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="radio"
-                  aria-checked={view === v}
-                  data-testid={`inside-view-${v}`}
-                  onClick={() => setView(v)}
-                  className={`px-2.5 py-0.5 font-hand text-[14px] ${view === v ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}
-                >
-                  {v === 'cell' ? 'One cell' : 'Unrolled'}
-                </button>
-              ))}
-            </div>
+            <Choice label="View" value={view} onChange={setView} options={[['cell', 'One cell'], ['unrolled', 'Unrolled']]} testid="inside-view" />
           )}
+          <Choice label="Drawing" value={mode} onChange={setMode} options={[['3d', '3D'], ['2d', '2D']]} testid="inside-mode" />
         </div>
       </header>
 
@@ -191,8 +205,23 @@ function InsideBody({ layer, dtype }: { layer: LayerResult; dtype: DType }) {
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_clamp(240px,22vw,330px)]">
         <div className="flex min-h-0 min-w-0 flex-col">
           <Facts graph={unrolled ? null : graph} dtype={dtype} />
-          <div ref={host} className="min-h-0 flex-1 overflow-auto p-3" data-testid="inside-canvas">
-            {unrolled ? (
+          <div ref={host} className={`min-h-0 flex-1 ${mode === '3d' ? 'mt-2 overflow-hidden' : 'overflow-auto p-3'}`} data-testid="inside-canvas">
+            {mode === '3d' ? (
+              <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
+                <Inside3D
+                  graph={graph}
+                  unrolled={unrolled}
+                  theme={theme}
+                  selectedId={selected}
+                  selectedLayer={uLayer}
+                  onSelect={setSelected}
+                  onHover={setHovered}
+                  onOpen={open}
+                  onSelectLayer={setULayer}
+                  onUnsupported={() => setMode('2d')}
+                />
+              </Suspense>
+            ) : unrolled ? (
               <UnrolledDiagram info={unrolled} scale={scale} selectedLayer={uLayer} onSelectLayer={setULayer} />
             ) : (
               <GraphDiagram graph={graph} layout={size.layout} scale={scale} selectedId={selected} onSelect={setSelected} onHover={setHovered} onOpen={open} />
@@ -202,7 +231,7 @@ function InsideBody({ layer, dtype }: { layer: LayerResult; dtype: DType }) {
             <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border px-4 py-1.5 text-[11px] text-muted-foreground" aria-label="Legend">
               {kinds.map(([name, kind]) => (
                 <li key={name} className="flex items-center gap-1">
-                  <span className="inline-block size-3 rounded-[3px] border border-foreground/40" style={{ background: fillFor(kind) }} />
+                  <span className="inline-block size-3 rounded-[3px] border border-foreground/40" style={{ background: mode === '3d' ? KIND_STYLE[kind].color : fillFor(kind) }} />
                   {name}
                 </li>
               ))}
@@ -211,7 +240,7 @@ function InsideBody({ layer, dtype }: { layer: LayerResult; dtype: DType }) {
                 value from / to another time step
               </li>)}
               {graph.edges.some((e) => e.kind === 'residual') && (<li className="flex items-center gap-1">
-                <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--inside-residual)" strokeDasharray="9 4" strokeWidth="1.4" /></svg>
+                <svg width="22" height="6" aria-hidden><path d="M1 3H21" stroke="var(--inside-residual)" strokeDasharray={mode === '3d' ? undefined : '9 4'} strokeWidth="1.4" /></svg>
                 skip (residual) connection
               </li>)}
             </ul>
@@ -223,7 +252,7 @@ function InsideBody({ layer, dtype }: { layer: LayerResult; dtype: DType }) {
           ) : focus ? (
             <NodePanel node={focus} onOpen={open} />
           ) : (
-            <GraphPanel graph={graph} nested={path.length > 0} layerTotal={layer.trainable + layer.nonTrainable} />
+            <GraphPanel graph={graph} nested={path.length > 0} layerTotal={layer.trainable + layer.nonTrainable} mode3d={mode === '3d'} />
           )}
         </aside>
       </div>
@@ -329,11 +358,11 @@ function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalN
   )
 }
 
-function GraphPanel({ graph, nested, layerTotal }: { graph: InternalGraph; nested: boolean; layerTotal: number }) {
+function GraphPanel({ graph, nested, layerTotal, mode3d }: { graph: InternalGraph; nested: boolean; layerTotal: number; mode3d: boolean }) {
   const one = graphParamTotal({ ...graph, repeat: 1 })
   return (
     <div className="space-y-3 text-[12.5px]">
-      <p className="text-muted-foreground">Hover or click a box to see its formula, its output shape and the parameters it owns. Boxes marked “open ↗” contain their own diagram (double-click or Enter).</p>
+      <p className="text-muted-foreground">Hover or click a block to see its formula, its output shape and the parameters it owns. Blocks marked “open ↗” contain their own diagram (double-click or Enter).{mode3d && ' Drag to turn, scroll to zoom, right-drag to move.'}</p>
       <div className="font-mono text-[12px] tabular-nums" data-testid="inside-param-sum">
         <p>
           Parameters (θ) in this diagram: <strong>{fmt(one)}</strong>
