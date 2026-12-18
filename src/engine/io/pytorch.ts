@@ -869,6 +869,30 @@ const SPECS: Record<string, Spec> = {
   TransformerDecoderLayer: transformerLayerSpec(true),
   TransformerEncoder: transformerStackSpec(false),
   TransformerDecoder: transformerStackSpec(true),
+  Transformer: {
+    type: 'Transformer',
+    sig: [
+      'd_model', 'nhead', 'num_encoder_layers', 'num_decoder_layers', 'dim_feedforward', 'dropout', 'activation',
+      'custom_encoder', 'custom_decoder', 'layer_norm_eps', 'batch_first', 'norm_first', 'bias',
+    ],
+    declared: ['d_model'],
+    ignore: ['layer_norm_eps'],
+    build(a, ctx) {
+      for (const k of ['custom_encoder', 'custom_decoder']) {
+        const e = a.raw(k)
+        if (e !== undefined && e.k !== 'none') throw new Unsup(`Argument "${k}" is not supported.`)
+      }
+      const p: Record<string, ParamValue> = {}
+      for (const k of ['nhead', 'num_encoder_layers', 'num_decoder_layers', 'dim_feedforward']) put(p, k, a.int(k))
+      put(p, 'dropout', a.float('dropout'))
+      put(p, 'activation', activationParam(a))
+      put(p, 'norm_first', a.bool('norm_first'))
+      put(p, 'bias', a.bool('bias'))
+      if (a.bool('batch_first') !== true) ctx.warn('batch_first is not True: the app assumes batch_first=True, input (N, S, E).')
+      ctx.warn('the target length is not in the constructor: tgt_len = 0 means T = S. Set tgt_len if your target sequence has another length.')
+      return p
+    },
+  },
 }
 
 const SUSPICIOUS = new Set([
