@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Paper background with sketchy border -->
+  <rect x="8" y="8" width="112" height="112" rx="22" fill="#fdfcf8" stroke="#1e1e1e" stroke-width="6"/>
+  <!-- Offset accent shadow inside bottom-right -->
+  <rect x="22" y="26" width="88" height="22" rx="7" fill="#a5d8ff" stroke="#1e1e1e" stroke-width="5"/>
+  <rect x="28" y="54" width="76" height="22" rx="7" fill="#b2f2bb" stroke="#1e1e1e" stroke-width="5"/>
+  <rect x="36" y="82" width="60" height="22" rx="7" fill="#d0bfff" stroke="#1e1e1e" stroke-width="5"/>
+  <!-- Connecting flow ticks -->
+  <line x1="64" y1="48" x2="64" y2="54" stroke="#1e1e1e" stroke-width="5" stroke-linecap="round"/>
+  <line x1="64" y1="76" x2="64" y2="82" stroke="#1e1e1e" stroke-width="5" stroke-linecap="round"/>
+</svg>

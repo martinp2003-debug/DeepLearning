@@ -179,6 +179,14 @@ Regenerate (needs `torch`, no network): `python3 scripts/torch_ref.py`. The torc
 stored in the JSON. If a case fails, check the official PyTorch docs to decide whether the engine or
 the fixture is wrong; never loosen the test. Keras formulas are not covered by these fixtures.
 
+## Chrome extension (`extension/`)
+
+A Manifest V3 side-panel extension built from the same repository via `extension/vite.config.ts` (`pnpm build:extension` → `extension/dist/`, gitignored). It imports the calculation engine through `@/engine`, built-in models through `@/presets`, and pure UI metadata (`categories.ts`, `glossary.ts`, `layerSearch.ts`) without duplicating engine logic or bundling KaTeX or Three.js.
+
+- **Permissions:** `sidePanel` and `storage` only (no host permissions, no network access, no content scripts, strict MV3 CSP with no `eval`).
+- **Entry points:** `extension/src/background.ts` (service worker enabling `openPanelOnActionClick`) and `extension/sidepanel.html` → `extension/src/main.tsx` (compact React + Tailwind side panel UI matching the Excalidraw-like light/dark theme).
+- **State & storage:** `extension/src/state.ts` (pure reducer, draft validation, saved named models, `chrome.storage.local` serialization) with unit tests in `extension/src/*.test.ts` and Chromium E2E tests in `tests/e2e-extension/` (`pnpm test:extension`).
+
 ## Conventions
 
 - **Everything is in English**: code, comments, docs, UI text, error messages.
