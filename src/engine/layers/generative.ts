@@ -169,7 +169,12 @@ function computeStyle(type: string, input: Shape, p: Record<string, ParamValue>,
       ? { label: 'Demodulation: each filter back to unit norm', formula: "\\theta''_{ijk} = \\theta'_{ijk} \\Big/ \\sqrt{\\textstyle\\sum_{i,k} {\\theta'_{ijk}}^2 + \\varepsilon}" }
       : { label: 'Demodulation', formula: '\\text{none (as in toRGB)}' },
   ]
-  if (o.noise) mechanism.push({ label: 'Noise, bias and activation', formula: "y = \\mathrm{LeakyReLU}_{0.2}(x * \\theta'' + B\\,\\eta + b),\\quad \\eta \\sim \\mathcal{N}(0, 1)" })
+  const filtered = `x * \\theta${o.demodulate ? "''" : "'"}${o.noise ? ' + B\\,\\eta' : ''}${o.bias ? ' + b' : ''}`
+  const transformed = o.activation ? `\\mathrm{LeakyReLU}_{0.2}(${filtered})` : filtered
+  mechanism.push({
+    label: 'Output computation',
+    formula: `y = ${transformed}${o.noise ? ',\\quad \\eta \\sim \\mathcal{N}(0, 1)' : ''}`,
+  })
   return {
     output,
     params,
@@ -190,7 +195,7 @@ function computeStyle(type: string, input: Shape, p: Record<string, ParamValue>,
           { label: 'Convolution weights', formula: 'C_{out} \\times C_{in} \\times k^2', substitution: `${n(Cout)} \\times ${n(Cin)} \\times ${k}^2`, result: n(conv) },
           ...(o.noise ? [{ label: 'Noise strength B', formula: '1', result: '1' }] : []),
           { label: 'Bias', formula: o.bias ? 'C_{out}' : '\\text{none}', result: o.bias ? n(Cout) : '0' },
-          { label: 'Total', formula: '\\text{sum}', substitution: params.length > 3 ? `${n(affine)} + ${n(conv)}${o.noise ? ' + 1' : ''}${o.bias ? ` + ${n(Cout)}` : ''}` : `${n(affine)} + ${n(conv)}`, result: n(total) },
+          { label: 'Total', formula: '\\text{sum}', substitution: `${n(affine)} + ${n(conv)}${o.noise ? ' + 1' : ''}${o.bias ? ` + ${n(Cout)}` : ''}`, result: n(total) },
         ],
       },
     ],

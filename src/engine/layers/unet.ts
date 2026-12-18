@@ -12,7 +12,7 @@ import { expand, n, rankMismatch, shapeTex } from '../tex'
 import { chain, node } from '../internals'
 import { denoisingSection } from './dit'
 import { Builder, downPath, midBlock, timeEmbedding, upPath, type Encoder, type Part, type Skip, type UNetConfig } from './unet-blocks'
-import { DimensionError, type ComputeResult, type ExplainStep, type InternalGraph, type InternalNode, type LayerDef, type ParamDef, type ParamValue, type Shape } from '../types'
+import { DimensionError, type ComputeResult, type ExplainSection, type ExplainStep, type InternalGraph, type InternalNode, type LayerDef, type ParamDef, type ParamValue, type Shape } from '../types'
 
 const unetParams: ParamDef[] = [
   { key: 'block_out_channels', label: 'block_out_channels', kind: 'ints', default: [320, 640, 1280, 1280], min: 1, help: 'Channels of each resolution level, such as 320,640,1280,1280. Each level after the first halves H and W.' },
@@ -87,18 +87,23 @@ function blockSteps(cfg: UNetConfig, b: Builder): ExplainStep[] {
 
 const downTotals = (cfg: UNetConfig, b: Builder) => cfg.channels.map((_, i) => b.count(`down_blocks.${i}.`))
 
-const conditioningSection = (cfg: UNetConfig) => ({
-  title: 'Conditioning',
-  steps: [
-    { label: 'Noise level: added inside every ResNet block', formula: 'h \\leftarrow h + W_t\\,\\mathrm{SiLU}(\\mathrm{MLP}(\\mathrm{PE}(t)))' },
-    ...(cfg.context
-      ? [
-          { label: 'Prompt: cross-attention, queries from the image, keys and values from the text', formula: '\\mathrm{softmax}\\!\\left(\\frac{Q_{img} K_{text}^\\top}{\\sqrt{d_k}}\\right) V_{text}' },
-          { label: 'Attention map at level 1: positions × words', formula: '(N, h, H W, S)', result: shapeTex([cfg.N, cfg.heads, cfg.H * cfg.W, cfg.contextLength]) },
-        ]
-      : []),
-  ],
-})
+function conditioningSection(cfg: UNetConfig): ExplainSection {
+  const firstAttention = cfg.attention.indexOf(true)
+  const level = firstAttention === -1 ? cfg.channels.length - 1 : firstAttention
+  const positions = (cfg.H / 2 ** level) * (cfg.W / 2 ** level)
+  return {
+    title: 'Conditioning',
+    steps: [
+      { label: 'Noise level: added inside every ResNet block', formula: 'h \\leftarrow h + W_t\\,\\mathrm{SiLU}(\\mathrm{MLP}(\\mathrm{PE}(t))) + b_t' },
+      ...(cfg.context
+        ? [
+            { label: 'Prompt: cross-attention, queries from the image, keys and values from the text', formula: '\\mathrm{softmax}\\!\\left(\\frac{Q_{img} K_{text}^\\top}{\\sqrt{d_k}}\\right) V_{text}' },
+            { label: `Attention map in the ${firstAttention === -1 ? 'mid block' : `level ${level + 1} down block`}`, formula: '(N, h, H_\\ell W_\\ell, S)', result: shapeTex([cfg.N, cfg.heads, positions, cfg.contextLength]) },
+          ]
+        : []),
+    ],
+  }
+}
 
 /* ----------------------------------- UNet2D ----------------------------------- */
 

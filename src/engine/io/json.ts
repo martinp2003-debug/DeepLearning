@@ -60,7 +60,7 @@ export function importArchitecture(text: string): ImportResult {
   let input: number[] = []
   if (!Array.isArray(doc.input) || doc.input.length === 0) {
     errors.push('"input" must be a non-empty array of integers ≥ 1.')
-  } else if (!doc.input.every((v) => typeof v === 'number' && Number.isInteger(v) && v >= 1)) {
+  } else if (!doc.input.every((v) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 1)) {
     errors.push('"input" must contain only integers ≥ 1.')
   } else {
     input = doc.input as number[]
