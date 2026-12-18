@@ -1,0 +1,396 @@
+/**
+ * Pure 3D layout of the inside view (no Three.js, no DOM: unit-tested).
+ *
+ * Axes, the same everywhere: X = data flow (or time), Y = parallel branches (or stacked layers),
+ * Z = copies of one tensor (attention heads, RNN directions, repeated layers).
+ *
+ * Every tensor is a block sized from its shape without the batch, on the log scale of the network
+ * view. Parts of a concatenation are drawn additive, so cutting and joining is visible:
+ *   attention  tensors face the viewer: height = L (rows), width = E (columns); a head is a strip of
+ *              width E / h, the score matrix an L × S slab per head, all stacked in depth.
+ *   RNN cell   a (N, H) vector is a bar; a (N, G·H) tensor is G bars on top of each other.
+ *   others     like the network view: height = features, depth = positions.
+ */
+import type { InternalGraph, InternalKind, InternalNode, UnrolledRecurrent } from '@/engine'
+import { scaleDim } from '../viz3d/layout'
+import { layoutGraph, paramText, shapesText, stepColumns } from './layout'
+import { visibleLength } from './text'
+
+export type V3 = [number, number, number]
+
+/** Axis-aligned box given by its centre and extents. */
+export interface Box3D {
+  x: number
+  y: number
+  z: number
+  w: number
+  h: number
+  d: number
+}
+
+export interface Part3D extends Box3D {
+  kind: InternalKind
+  /** Short text written on the front face ("Q", "f"). */
+  face?: string
+  /** Vertical rules on the front face: the heads side by side. */
+  bands?: number
+  /** Matrix cells on the front face; `masked` shades the cells above the diagonal. */
+  grid?: { rows: number; cols: number; masked: boolean }
+  /** See-through container around other parts. */
+  glass?: boolean
+}
+
+export interface Node3D extends Box3D {
+  id: string
+  /** Nodes sharing a key are selected together. */
+  key: string
+  parts: Part3D[]
+  /** null: drawn without its own label. */
+  label: string | null
+  /** Monospace lines under the label (shape, heads, params). */
+  lines: string[]
+  /** Holds its own diagram. */
+  composite: boolean
+}
+
+export interface Edge3D {
+  from: string
+  to: string
+  /** `time` = between two steps of an unrolled RNN. */
+  kind: 'data' | 'residual' | 'state' | 'time'
+  /** Axis the curve leaves and enters along. */
+  axis: 'x' | 'y'
+  points: V3[]
+}
+
+export interface Text3D {
+  text: string
+  at: V3
+}
+
+export interface Layout3D {
+  nodes: Node3D[]
+  edges: Edge3D[]
+  /** Outlines of the repeated copies (× N layers, × D directions) behind the diagram. */
+  ghosts: Box3D[][]
+  texts: Text3D[]
+  min: V3
+  max: V3
+}
+
+/** Pixels of the 2D layout engine per 3D unit. */
+const PX = 40
+/** Room kept under a block for its label, in 3D units. */
+const LABEL_H = 1.15
+/** Above this many heads, only this many slices are drawn (the label keeps the real count). */
+export const MAX_SLICES = 32
+const MAX_GHOSTS = 2
+
+const matrixDim = (n: number) => 0.8 * scaleDim(n)
+const vectorDim = (n: number) => 0.42 * scaleDim(n)
+const slabDim = (n: number) => 0.72 * scaleDim(n)
+
+/** Attention-head slices: `n` boxes w × h stacked along Z, centred on 0, front one last. */
+export function headSlices(heads: number, w: number, h: number): Box3D[] {
+  const n = Math.min(heads, MAX_SLICES)
+  const pitch = n > 1 ? Math.min(0.42, 3 / (n - 1)) : 0
+  const d = n > 1 ? pitch * 0.3 : 0.14
+  return Array.from({ length: n }, (_, i) => ({ x: 0, y: 0, z: (i - (n - 1) / 2) * pitch, w, h, d }))
+}
+
+/** G equal bars of height `h` from top to bottom, centred on 0, `gap` apart. */
+export function gateSlices(gates: number, h: number, gap = 0): Box3D[] {
+  const step = h + gap
+  return Array.from({ length: gates }, (_, i) => ({ x: 0, y: ((gates - 1) / 2 - i) * step, z: 0, w: 0.62, h, d: 0.62 }))
+}
+
+const gateKind = (g: string): InternalKind => (g === 'g' || g === 'n' || g === 'h' ? 'activation' : 'gate')
+
+/** Letter or operator written on a block. */
+function faceOf(n: InternalNode, attention: boolean): string | undefined {
+  if (attention) return { q: 'Q', k: 'K', v: 'V', x: n.label === 'X' ? 'X' : 'x', mem: 'm', y: 'Y' }[n.id]
+  if (n.kind === 'gate') return n.id
+  if (n.kind === 'activation' && n.id.length === 1) return n.id
+  if (n.kind === 'elementwise' && !n.gates) return n.label.includes('⊙') ? '×' : '+'
+  return undefined
+}
+
+/** Blocks of a node, centred on the origin. */
+export function nodeParts(n: InternalNode, g: InternalGraph): Part3D[] {
+  if (n.detail) return miniature(n.detail)
+  const shape = (n.shapes[0] ?? []).slice(1)
+  const last = shape[shape.length - 1] ?? 1
+  const a = g.attention
+
+  if (a) {
+    const heads = n.heads ?? 1
+    const E = matrixDim(a.embed)
+    if (n.kind === 'matmul' || n.kind === 'softmax') {
+      // (h, L, S) scores, or the (h, L, d_k) product A·V.
+      if (last === a.keyLength && n.id !== 'av') {
+        const grid = { rows: Math.min(a.queryLength, 8), cols: Math.min(a.keyLength, 8), masked: a.masked }
+        return headSlices(heads, matrixDim(a.keyLength), matrixDim(a.queryLength)).map((b) => ({ ...b, kind: n.kind, grid }))
+      }
+    }
+    const rows = matrixDim(shape[shape.length - 2] ?? 1)
+    if (n.heads) return headSlices(heads, Math.max(E / heads, 0.3), rows).map((b) => ({ ...b, kind: n.kind }))
+    const bands = n.kind === 'linear' || n.kind === 'concat' ? (n.id === 'out' ? undefined : Math.min(a.heads, MAX_SLICES)) : undefined
+    return [{ x: 0, y: 0, z: 0, w: E, h: rows, d: 0.24, kind: n.kind, face: faceOf(n, true), bands }]
+  }
+
+  if (shape.length <= 1) {
+    if (n.gates) {
+      const open = n.kind === 'split'
+      const tinted = open || n.kind === 'elementwise'
+      const part = last / (open ? 1 : n.gates.length)
+      return gateSlices(n.gates.length, vectorDim(part), open ? 0.22 : 0).map((b, i) => ({
+        ...b,
+        kind: tinted ? gateKind(n.gates![i]) : n.kind,
+        face: tinted ? n.gates![i] : undefined,
+      }))
+    }
+    // A sequence of ids has no feature axis: a row of positions. Otherwise a feature vector.
+    if (n.id === 'ids') return [{ x: 0, y: 0, z: 0, w: 0.3, h: 0.3, d: slabDim(last), kind: n.kind }]
+    return [{ x: 0, y: 0, z: 0, w: 0.62, h: vectorDim(last), d: 0.62, kind: n.kind, face: faceOf(n, false) }]
+  }
+
+  // (L, F) sequence, like the network view. Adds and norms keep the shape: thinner.
+  const thin = n.kind === 'residual' || n.kind === 'norm' || n.kind === 'activation'
+  return [{ x: 0, y: 0, z: 0, w: thin ? 0.16 : 0.3, h: slabDim(last), d: slabDim(shape[0]), kind: n.kind }]
+}
+
+/** A glass box with a small version of what is inside. */
+function miniature(detail: InternalGraph): Part3D[] {
+  const box: Part3D = { x: 0, y: 0, z: 0, w: 3.2, h: 2.7, d: 1.9, kind: 'block', glass: true }
+  const a = detail.attention
+  if (a) {
+    const qkv = ['Q', 'K', 'V'].map((face, i): Part3D => ({ x: -1.08, y: 0.8 - i * 0.8, z: 0, w: 0.66, h: 0.62, d: 0.12, kind: 'linear', face }))
+    const n = Math.min(a.heads, 8)
+    const pitch = n > 1 ? 1.4 / (n - 1) : 0
+    const scores = Array.from({ length: n }, (_, i): Part3D => ({
+      x: 0.12, y: 0.3, z: n > 1 ? -0.7 + i * pitch : 0, w: 0.9, h: 0.9, d: 0.05, kind: 'matmul', grid: { rows: 4, cols: 4, masked: a.masked },
+    }))
+    return [box, ...qkv, ...scores, { x: 1.18, y: 0, z: 0, w: 0.56, h: 0.8, d: 0.12, kind: 'linear' }]
+  }
+  // E → F → F → E: one slab per computing step.
+  const steps = detail.nodes.filter((n) => n.kind !== 'input' && n.kind !== 'output')
+  const dims = steps.map((n) => n.shapes[0][n.shapes[0].length - 1])
+  const top = Math.max(...dims.map(scaleDim))
+  return [
+    box,
+    ...steps.map((n, i): Part3D => ({
+      x: steps.length > 1 ? -0.95 + (1.9 * i) / (steps.length - 1) : 0, y: 0, z: 0, w: 0.2, h: (2 * scaleDim(dims[i])) / top, d: 1.2, kind: n.kind,
+    })),
+  ]
+}
+
+function extent(parts: Box3D[]): { min: V3; max: V3 } {
+  const min: V3 = [Infinity, Infinity, Infinity]
+  const max: V3 = [-Infinity, -Infinity, -Infinity]
+  for (const p of parts) {
+    const c: V3 = [p.x, p.y, p.z]
+    const s: V3 = [p.w, p.h, p.d]
+    for (let i = 0; i < 3; i++) {
+      min[i] = Math.min(min[i], c[i] - s[i] / 2)
+      max[i] = Math.max(max[i], c[i] + s[i] / 2)
+    }
+  }
+  return { min, max }
+}
+
+const boxOf = ({ min, max }: { min: V3; max: V3 }): Box3D => ({
+  x: (min[0] + max[0]) / 2, y: (min[1] + max[1]) / 2, z: (min[2] + max[2]) / 2,
+  w: max[0] - min[0], h: max[1] - min[1], d: max[2] - min[2],
+})
+
+const moveTo = <T extends Box3D>(b: T, dx: number, dy: number, dz: number): T => ({ ...b, x: b.x + dx, y: b.y + dy, z: b.z + dz })
+
+function labelLines(n: InternalNode, g: InternalGraph): string[] {
+  const out = [shapesText(n.shapes)]
+  if (n.heads && n.heads > 1) {
+    const a = g.attention
+    out.push(a && n.kind === 'split' ? `${n.heads} heads, d_k = ${a.dk}` : `${n.heads} heads`)
+  }
+  const p = paramText(n)
+  if (p) out.push(`${p.replace('θ ', '')} params`)
+  return out
+}
+
+/** Which gate slice an edge leaves from (or enters), if any. */
+function gateIndex(gates: string[] | undefined, other: string): number {
+  if (!gates) return -1
+  const letter = other === 'rn' || other === 'n' ? gates.find((x) => x === 'n' || x === 'h') : other
+  return gates.findIndex((x) => x === letter)
+}
+
+/** Layered 3D layout of one graph: ranks along X, branches along Y. */
+export function layoutGraph3D(g: InternalGraph): Layout3D {
+  const parts = new Map(g.nodes.map((n) => [n.id, nodeParts(n, g)]))
+  const size = new Map([...parts].map(([id, p]) => [id, boxOf(extent(p))]))
+  const flat = layoutGraph(g, 'LR', 1, (n) => {
+    const s = size.get(n.id)!
+    const text = Math.max(visibleLength(n.label) * 8, ...labelLines(n, g).map((l) => l.length * 6.8))
+    // Labels stagger when they collide, so they only claim part of their width. Depth shows sideways too.
+    return { w: Math.max((s.w + s.d * 0.3) * PX, text * 0.62), h: (s.h + LABEL_H) * PX }
+  })
+
+  const nodes = flat.nodes.map((b): Node3D => {
+    const n = g.nodes.find((x) => x.id === b.id)!
+    const s = size.get(b.id)!
+    const x = (b.x + b.w / 2) / PX
+    const y = -(b.y / PX + s.h / 2) // 2D y goes down; the label room is under the block
+    return {
+      id: n.id, key: n.id, label: n.label, lines: labelLines(n, g), composite: !!n.detail,
+      parts: parts.get(n.id)!.map((p) => moveTo(p, x, y, 0)), x, y, z: 0, w: s.w, h: s.h, d: s.d,
+    }
+  })
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const source = new Map(g.nodes.map((n) => [n.id, n]))
+
+  const edges = flat.edges.map((e): Edge3D => {
+    const a = byId.get(e.from)!
+    const b = byId.get(e.to)!
+    const port = (n: Node3D, y2d: number) => {
+      const f = flat.nodes.find((q) => q.id === n.id)!
+      const off = -(y2d - (f.y + f.h / 2)) / PX
+      return n.y + Math.max(-n.h * 0.4, Math.min(n.h * 0.4, off))
+    }
+    const pts = e.points
+    const from = source.get(e.from)!
+    const slice = from.kind === 'split' ? gateIndex(from.gates, e.to) : -1
+    const y0 = slice >= 0 ? a.parts[slice].y : port(a, pts[0].y)
+    const start: V3 = [a.x + a.w / 2 + 0.08, y0, 0]
+    const end: V3 = [b.x - b.w / 2 - 0.1, port(b, pts[pts.length - 1].y), 0]
+    const mid = pts.slice(1, -1).map((p): V3 => [p.x / PX, -p.y / PX, 0])
+    return { from: e.from, to: e.to, kind: e.kind, axis: 'x', points: [start, ...mid, end] }
+  })
+
+  const depth = Math.max(...nodes.map((n) => n.d))
+  const ghosts = Array.from({ length: Math.min(g.repeat - 1, MAX_GHOSTS) }, (_, k) =>
+    nodes.map(({ x, y, w, h, d }): Box3D => ({ x, y, z: -(k + 1) * (depth + 0.9), w, h, d })),
+  )
+  const all = extent([...nodes, ...ghosts.flat()])
+  const texts: Text3D[] = []
+  if (ghosts.length) {
+    const back = extent(ghosts[ghosts.length - 1])
+    texts.push({ text: (g.repeatLabel ?? `× ${g.repeat}`).replace(/\s*\(.*\)$/, ''), at: [back.max[0], back.max[1] + 0.5, back.min[2]] })
+  }
+  for (const e of edges)
+    for (const p of e.points) {
+      all.min[1] = Math.min(all.min[1], p[1])
+      all.max[1] = Math.max(all.max[1], p[1])
+    }
+  all.min[1] -= LABEL_H
+  return { nodes, edges, ghosts, texts, min: all.min, max: all.max }
+}
+
+/* ---------------- Unrolled RNN grid ---------------- */
+
+const CELL: V3 = [1.7, 1, 1.1]
+const STEP = 3.5
+const GAP_STEP = 2.2
+/** Forward cells in front, backward cells behind. */
+const DIR_Z = 1.75
+
+/** Time along X, stacked layers along Y, directions along Z. */
+export function layoutUnrolled3D(u: UnrolledRecurrent, maxSteps = 4): Layout3D {
+  const D = u.directions
+  const bi = D === 2
+  const z = (d: number) => (bi ? (d === 0 ? DIR_Z : -DIR_Z) : 0)
+  const steps: { t: number; x: number }[] = []
+  const texts: Text3D[] = []
+  let cursor = 0
+  let gapX: number | null = null
+  for (const c of stepColumns(u.seqLen, maxSteps)) {
+    if (c.kind === 'gap') {
+      gapX = cursor - STEP / 2 + GAP_STEP / 2
+      cursor += GAP_STEP
+    } else {
+      steps.push({ t: c.t, x: cursor })
+      cursor += STEP
+    }
+  }
+  const first = steps[0]
+  const last = steps[steps.length - 1]
+  const levelH = bi ? 4.7 : 2.9
+  const cellY = (l: number) => 2.5 + l * levelH
+  const catY = (l: number) => cellY(l) + 2.35
+  const N = u.batch
+  const Hout = u.hiddenOut
+
+  const nodes: Node3D[] = []
+  const edges: Edge3D[] = []
+  const at = new Map<string, Node3D>()
+  const add = (n: Omit<Node3D, 'composite' | keyof Box3D>) => {
+    const node: Node3D = { ...n, composite: false, ...boxOf(extent(n.parts)) }
+    nodes.push(node)
+    at.set(n.id, node)
+  }
+  const up = (from: string, to: string, zFrom: number, zTo: number) => {
+    const a = at.get(from)!
+    const b = at.get(to)!
+    edges.push({ from, to, kind: 'data', axis: 'y', points: [[a.x, a.y + a.h / 2 + 0.08, zFrom], [b.x, b.y - b.h / 2 - 0.1, zTo]] })
+  }
+  /** D·H_out: the forward half in front, the backward half behind, touching. */
+  const joined = (x: number, y: number, w: number): Part3D[] =>
+    Array.from({ length: D }, (_, d): Part3D => ({ x, y, z: bi ? (d === 0 ? 0.45 : -0.45) : 0, w, h: 0.55, d: 0.9, kind: d === 0 ? 'gate' : 'matmul' }))
+
+  for (const s of steps)
+    add({ id: `x${s.t}`, key: '', label: `x_${s.t}`, lines: [`(${N}, ${u.inputSize})`], parts: [{ x: s.x, y: 0, z: 0, w: 1.1, h: 0.55, d: 0.9, kind: 'input' }] })
+  if (gapX !== null) texts.push({ text: '…', at: [gapX, 0, 0] })
+
+  for (let l = 0; l < u.numLayers; l++) {
+    const top = l === u.numLayers - 1
+    for (let d = 0; d < D; d++) {
+      const id = (t: number) => `l${l}${d ? 'b' : 'f'}t${t}`
+      for (const s of steps) {
+        // One label per row of cells, where the information enters it.
+        const labelled = s === (d === 0 ? first : last)
+        add({
+          id: id(s.t), key: `layer:${l}`,
+          label: labelled ? `layer ${l} ${d === 0 ? '→ forward' : '← backward'}` : null,
+          lines: labelled ? [`h${u.cellState ? ', c' : ''}: (${N}, ${Hout})`] : [],
+          parts: [{ x: s.x, y: cellY(l), z: z(d), w: CELL[0], h: CELL[1], d: CELL[2], kind: d === 0 ? 'gate' : 'matmul', face: d === 0 ? `${u.cell} →` : `← ${u.cell}` }],
+        })
+        if (l === 0) up(`x${s.t}`, id(s.t), 0, z(d))
+        else if (bi) up(`cat${l - 1}t${s.t}`, id(s.t), 0, z(d))
+        else up(`l${l - 1}ft${s.t}`, id(s.t), 0, 0)
+      }
+      for (let i = 0; i + 1 < steps.length; i++) {
+        const [p, q] = d === 0 ? [steps[i], steps[i + 1]] : [steps[i + 1], steps[i]]
+        const s = Math.sign(q.x - p.x)
+        edges.push({
+          from: id(p.t), to: id(q.t), kind: 'time', axis: 'x',
+          points: [[p.x + s * (CELL[0] / 2 + 0.06), cellY(l), z(d)], [q.x - s * (CELL[0] / 2 + 0.08), cellY(l), z(d)]],
+        })
+      }
+      if (gapX !== null) texts.push({ text: '…', at: [gapX, cellY(l) + 0.45, z(d)] })
+    }
+    if (bi && (!top || u.returnSequences))
+      for (const s of steps) {
+        const isOut = top
+        add({
+          id: isOut ? `y${s.t}` : `cat${l}t${s.t}`, key: '', label: isOut ? `y_${s.t} = concat` : 'concat',
+          lines: [`(${N}, ${2 * Hout})`], parts: joined(s.x, catY(l), 1.3),
+        })
+        for (let d = 0; d < D; d++) up(`l${l}${d ? 'b' : 'f'}t${s.t}`, isOut ? `y${s.t}` : `cat${l}t${s.t}`, z(d), d === 0 ? 0.45 : -0.45)
+      }
+  }
+
+  const topL = u.numLayers - 1
+  if (!bi && u.returnSequences)
+    for (const s of steps) {
+      add({ id: `y${s.t}`, key: '', label: `y_${s.t}`, lines: [`(${N}, ${Hout})`], parts: joined(s.x, cellY(topL) + 2.3, 1.3) })
+      up(`l${topL}ft${s.t}`, `y${s.t}`, 0, 0)
+    }
+  if (!u.returnSequences) {
+    const x = bi ? (first.x + last.x) / 2 : last.x
+    add({ id: 'y', key: '', label: bi ? 'y = [→h_L ; ←h_1]' : 'y = h_L', lines: [`(${N}, ${D * Hout})`], parts: joined(x, cellY(topL) + (bi ? 2.7 : 2.3), bi ? 2 : 1.3) })
+    up(`l${topL}ft${last.t}`, 'y', z(0), bi ? 0.45 : 0)
+    if (bi) up(`l${topL}bt${first.t}`, 'y', z(1), -0.45)
+  }
+
+  const all = extent(nodes)
+  all.min[1] -= LABEL_H
+  return { nodes, edges, ghosts: [], texts, min: all.min, max: all.max }
+}

@@ -135,6 +135,8 @@ export interface InternalNode {
   params: InternalParam[]
   /** > 1: the tensor is split into this many attention heads (drawn as stacked slices). */
   heads?: number
+  /** The last dimension is these equal parts of size H side by side, in weight order (RNN gates: i, f, g, o). */
+  gates?: string[]
   /** For `block` nodes: the graph inside. Its params count towards this node. */
   detail?: InternalGraph
 }

@@ -120,16 +120,17 @@ interface RBox {
 
 /**
  * Layered layout. `dir` LR: ranks are columns, flow left→right; TB: ranks are rows, flow top→bottom.
+ * `measure` gives the size of each box (the 3D view passes the projected size of its blocks).
  * Everything is computed in rank space (u = main axis, v = cross axis) and mapped at the end.
  */
-export function layoutGraph(g: InternalGraph, dir: Dir = 'LR', bands = 1): GraphLayout {
+export function layoutGraph(g: InternalGraph, dir: Dir = 'LR', bands = 1, measure = measureNode): GraphLayout {
   const lr = dir === 'LR'
   const rankGap = lr ? RANK_GAP : 40
   const rowGap = lr ? ROW_GAP : 26
   const rank = computeRanks(g)
   const size = new Map(
     g.nodes.map((n) => {
-      const s = measureNode(n)
+      const s = measure(n)
       return [n.id, { mu: lr ? s.w : s.h, mv: lr ? s.h : s.w }]
     }),
   )

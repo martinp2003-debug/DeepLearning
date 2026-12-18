@@ -200,6 +200,16 @@ function cellGraph(s: RecurrentSpec, l: number): InternalGraph {
     e('z', 'h'); e('n', 'h'); e('h_prev', 'h', 'state')
   }
 
+  // Which equal parts the G·H tensors are made of, in the order of the weight rows (Keras: columns).
+  if (cell !== 'RNN') {
+    const gates = cell === 'LSTM' ? ['i', 'f', 'g', 'o'] : keras ? ['z', 'r', 'h'] : ['r', 'z', 'n']
+    for (const x of nodes) {
+      if (!['ih', 'hh', 'sum', 'split', 'split_i', 'split_h'].includes(x.id)) continue
+      const recurrentOnly = x.id === 'hh' || x.id === 'split_h'
+      x.gates = recurrentOnly && cell === 'GRU' && keras && !s.resetAfter ? ['z', 'r'] : gates
+    }
+  }
+
   const perDir = nodes.reduce((a, x) => a + total(x.params), 0)
   const single = s.numLayers === 1
   return {
