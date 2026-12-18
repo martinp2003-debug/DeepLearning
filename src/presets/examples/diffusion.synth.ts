@@ -169,3 +169,45 @@ export function edgeHint(size: number): Grid[] {
   const e = grid(size, size, (x, y) => (Math.hypot(at(gx, x, y), at(gy, x, y)) > 0.7 ? 1 : 0))
   return [e, e, e]
 }
+
+// ---------- U-Net / ControlNet features ----------
+
+/**
+ * Plausible feature maps at a given U-Net level: random mixes of the latent channels, down-sampled to `size`.
+ * `clean` in [0, 1] says how much of the clean image (vs. the noisy one) the features have understood, and `soft`
+ * how many blur passes they went through (deeper = coarser, more abstract).
+ */
+export function levelMaps(xt: Grid[], x0: Grid[], size: number, count: number, seed: number, clean: number, soft = 0): Grid[] {
+  const f = xt[0].w / size
+  const r = rng(seed)
+  const base = xt.map((g, c) => {
+    let s = shrink(grid(g.w, g.h, (x, y) => (1 - clean) * at(g, x, y) + clean * at(x0[c], x, y)), f)
+    for (let i = 0; i < soft; i++) s = blur(s)
+    return s
+  })
+  return Array.from({ length: count }, () => {
+    const w = base.map(() => gauss(r))
+    return grid(size, size, (x, y) => Math.abs(base.reduce((s, g, c) => s + w[c] * at(g, x, y), 0)))
+  })
+}
+
+/** Cross-attention of a few latent regions over a few prompt tokens: "green eyes" are read by the eye regions. */
+export function crossAttention(regions: string[], tokens: string[], links: Record<string, string[]>, seed: number): Grid {
+  const r = rng(seed)
+  const g = grid(tokens.length, regions.length, () => 0)
+  regions.forEach((reg, i) => {
+    const row = tokens.map((t) => (links[reg]?.includes(t) ? 3 : 0) + (t === '<s>' ? 1.2 : 0) + 0.5 * r())
+    g.data.set(softmax(row), i * tokens.length)
+  })
+  return g
+}
+
+/** One grey picture of a latent (mean of its first three channels), for a strip of denoising iterations. */
+export function greyOf(latent: Grid[]): Grid {
+  return grid(latent[0].w, latent[0].h, (x, y) => (at(latent[0], x, y) + at(latent[1], x, y) + at(latent[2], x, y)) / 3)
+}
+
+/** x_t of the same noise at several steps: the sampler's trajectory from static to picture. */
+export function trajectory(x0: Grid[], eps: Grid[], steps: number[]): Grid[] {
+  return steps.map((t) => greyOf(noisy(x0, eps, t === 0 ? 0.9999 : alphaBar(t))))
+}
