@@ -1,9 +1,24 @@
 import type { Architecture } from '@/engine'
+import { generativePresets } from './generative'
+
+/** Sections of the Presets menu, in display order. */
+export const PRESET_GROUPS = [
+  'Classification',
+  'Sequences',
+  'Transformers',
+  'Generative · auto-encoders',
+  'Generative · GANs',
+  'Generative · diffusion',
+] as const
+export type PresetGroup = (typeof PRESET_GROUPS)[number]
 
 export interface Preset {
   id: string
   name: string
+  group: PresetGroup
   description: string
+  /** KaTeX: the one formula that explains how the model is trained. */
+  objective?: string
   architecture: Architecture
 }
 
@@ -176,19 +191,20 @@ export const transformerBase: Architecture = {
 }
 
 export const presets: Preset[] = [
-  { id: 'reference-cnn', name: 'Reference CNN', description: '16×3×128×128 → 10 classes, 1 676 602 parameters.', architecture: referenceCnn },
-  { id: 'cnn-classifier', name: 'CNN classifier', description: 'CIFAR-10 (3×32×32): conv-BN-ReLU blocks, global average pooling, linear head.', architecture: cnnClassifier },
-  { id: 'lenet5', name: 'LeNet-5', description: 'Classic 1×32×32 digit recognizer (tanh, average pooling): 61 706 parameters.', architecture: lenet5 },
-  { id: 'mlp', name: 'MLP', description: '784 → 256 → 128 → 10 with ReLU and Dropout.', architecture: mlp },
-  { id: 'lstm-stacked', name: 'Stacked LSTM', description: '2-layer LSTM returning the last step, then a linear classifier.', architecture: lstmStacked },
-  { id: 'bilstm', name: 'Bidirectional LSTM', description: 'Embedding → bidirectional LSTM → Linear (text classification).', architecture: bilstm },
-  { id: 'transformer-encoder', name: 'Transformer encoder', description: 'Embedding → 2 encoder layers (8 heads) → Linear.', architecture: transformerEncoder },
-  { id: 'transformer-decoder', name: 'Transformer decoder', description: 'Embedding → 2 decoder layers → vocabulary projection.', architecture: transformerDecoder },
-  { id: 'transformer-full', name: 'Transformer (encoder–decoder)', description: 'Embedding → positional encoding → 3 encoder + 3 decoder layers → vocabulary projection. Target embedding not counted.', architecture: transformerFull },
+  { id: 'reference-cnn', name: 'Reference CNN', group: 'Classification', description: '16×3×128×128 → 10 classes, 1 676 602 parameters.', architecture: referenceCnn },
+  { id: 'cnn-classifier', name: 'CNN classifier', group: 'Classification', description: 'CIFAR-10 (3×32×32): conv-BN-ReLU blocks, global average pooling, linear head.', architecture: cnnClassifier },
+  { id: 'lenet5', name: 'LeNet-5', group: 'Classification', description: 'Classic 1×32×32 digit recognizer (tanh, average pooling): 61 706 parameters.', architecture: lenet5 },
+  { id: 'mlp', name: 'MLP', group: 'Classification', description: '784 → 256 → 128 → 10 with ReLU and Dropout.', architecture: mlp },
+  { id: 'lstm-stacked', name: 'Stacked LSTM', group: 'Sequences', description: '2-layer LSTM returning the last step, then a linear classifier.', architecture: lstmStacked },
+  { id: 'bilstm', name: 'Bidirectional LSTM', group: 'Sequences', description: 'Embedding → bidirectional LSTM → Linear (text classification).', architecture: bilstm },
+  { id: 'transformer-encoder', name: 'Transformer encoder', group: 'Transformers', description: 'Embedding → 2 encoder layers (8 heads) → Linear.', architecture: transformerEncoder },
+  { id: 'transformer-decoder', name: 'Transformer decoder', group: 'Transformers', description: 'Embedding → 2 decoder layers → vocabulary projection.', architecture: transformerDecoder },
+  { id: 'transformer-full', name: 'Transformer (encoder–decoder)', group: 'Transformers', description: 'Embedding → positional encoding → 3 encoder + 3 decoder layers → vocabulary projection. Target embedding not counted.', architecture: transformerFull },
   {
     id: 'transformer-base-vaswani',
-    name: 'Transformer base (Vaswani et al., 2017)',
+    name: 'Transformer base (Vaswani et al., 2017)', group: 'Transformers',
     description: '6 + 6 layers, E = 512: 82 065 544 parameters with separate source embedding and output weights, target embedding not counted. The paper shares one matrix for both embeddings and the output: 63 084 544 here, about 65M in the paper.',
     architecture: transformerBase,
   },
+  ...generativePresets,
 ]
