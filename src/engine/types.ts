@@ -159,6 +159,8 @@ export interface InternalEdge {
 export interface InternalFact {
   label: string
   tex: string
+  /** One plain sentence that explains the formula, shown under it. */
+  note?: string
 }
 
 /** Size of the attention score matrix of one attention block (bytes depend on the dtype: UI concern). */
