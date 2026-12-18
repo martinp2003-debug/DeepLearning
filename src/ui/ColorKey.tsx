@@ -15,7 +15,7 @@ export function ColorKey() {
             <Popover.Title className="mb-2 font-hand text-[17px] leading-none">What the colours mean</Popover.Title>
             <ul className="space-y-1.5 text-[12px]">
               {Object.entries(ROLES).map(([role, { color, name }]) => (
-                <li key={role} className={`flex items-center gap-2 ${role === 'open' ? 'border-b border-dashed border-border pb-2' : ''}`}>
+                <li key={role} className={`flex items-center gap-2 ${role === 'loss' ? 'border-b border-dashed border-border pb-2' : ''}`}>
                   <span aria-hidden className="size-3.5 shrink-0 rounded-[3px_4px_3px_5px] border border-black/30" style={{ background: color }} />
                   {name}
                   {role === 'open' && <span aria-hidden className="text-primary">↗</span>}

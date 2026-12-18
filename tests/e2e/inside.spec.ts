@@ -3,7 +3,7 @@ import type { Architecture } from '../../src/engine'
 
 async function importModel(page: Page, input: number[], layers: Architecture['layers']) {
   await page.addInitScript(() => localStorage.setItem('nn-dims:theme', 'light'))
-  await page.goto('/')
+  await page.goto('/#/model')
   await page.getByTestId('file-menu').click()
   await page.getByTestId('import-json-item').click()
   await page.getByTestId('import-json-text').fill(JSON.stringify({ version: 1, framework: 'pytorch', input, layers }))
@@ -26,8 +26,8 @@ async function loadPreset(page: Page, id: string) {
   await page.addInitScript(() => {
     if (!localStorage.getItem('nn-dims:theme')) localStorage.setItem('nn-dims:theme', 'light')
   })
-  await page.goto('/')
-  await page.getByTestId('presets-menu').click()
+  await page.goto('/#/model')
+  await page.getByTestId('home-link').click()
   await page.getByTestId(`preset-${id}`).click()
 }
 

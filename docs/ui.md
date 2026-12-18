@@ -2,21 +2,27 @@
 
 ## Layout
 
+Two screens, in the URL hash (`src/ui/route.ts`): **Home** (`#/`) and the **editor** (`#/model`).
+
 ```
-┌─ Topbar: NN Dims / Model name ▾ (· edited) · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
+┌─ ⌂ Home / Model name (· edited) · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
 ├─ Summary strip: final shape · trainable params ··· [Memory] ──────────────────────────────────────┤
-├──────── Left panel (≈ 420px, scroll) ────────┬──────────── Right panel ─────────────────────────┤
-│ Input tensor: N, C, H, W… (add/remove dims)  │ [3D view] [Table] [More columns]  ● out of date │
-│ Layer list:                                  │ Table: # · type · input · output · trainable       │
-│   [#] [type ▾] [params inline…] [⧉ ↑ ↓ ✕]     │   params                                            │
-│ + Add layer (searchable, grouped by category)│   row click → expandable KaTeX explanation        │
-└──────────────────────────────────────────────┴──────────────────────────────────────────────────┘
+├─ Left panel (18rem, can be hidden) ──┬──────────── Results: most of the width ─────────────────────┤
+│ Input (16, 3, 128, 128)            ›  │ [◧] [3D view] [Table] [colour key] ··· ● out of date        │
+│ [1] Conv2d        (64×128×128)     ›  │ Key idea · one line, opens on the loss                      │
+│ [2] MaxPool2d     (64×64×64)       ›  │ 3D network, with the Loss block above its end               │
+│ + Add a layer                         │ or the table: row click → KaTeX explanation                 │
+└───────────────────────────────────────┴─────────────────────────────────────────────────────────────┘
 ```
+
+The panel is secondary to the 3D view: one line per layer, and one card unfolded at a time (`openId` in
+`Editor.tsx`) to edit its parameters. Selecting a block elsewhere highlights its row without unfolding it.
 
 ## Hard UX rules (tested by Playwright)
 
 1. Draft edits compute on **Calculate** or **⌘/Ctrl+Enter**. Initial load, loading a preset or
-   import, Clear, Reset and undo of a reset also commit results.
+   import, Create, Clear, Reset and undo of a reset also commit results. So does adding or duplicating a
+   layer, if every field is valid, so a network built from nothing grows in 3D.
 2. Inputs are **uncontrolled-by-engine**: their value is the raw draft string. Never reformat
    while typing; empty fields are allowed while editing. Never steal focus, never move caret.
    Use stable React keys (layer `id`), never index keys.
@@ -26,12 +32,12 @@
    `?` (outside a text field) opens the keyboard-shortcuts popover (`src/ui/Shortcuts.tsx`).
 5. Draft autosaved to `localStorage` (debounced, key `nn-dims:v1`).
 6. Light and dark mode (class `dark` on `<html>`, persisted).
-7. After a failed Calculate, faulty fields get a red outline and their message on the layer card. A sticky
+7. After a failed Calculate, the first faulty card unfolds (unless another one is being edited), faulty fields get a red outline and their message on the layer card. A sticky
    list links to each field and updates as fields are fixed (`listErrors()` in `draft.ts` derives it).
    The first problem is scrolled into view; focus and caret never move.
 8. Adding or duplicating a layer focuses the first field of the new row, content selected. Deleting
    focuses the neighbour. **Shift+Enter** in a layer field opens "Add a layer".
-9. Undo covers Clear, Reset and Delete, one level. Undoing after new edits keeps those edits behind
+9. Undo covers Clear, Reset, Delete and replacing a network that was edited, one level. Undoing after new edits keeps those edits behind
    "Back to my edits". Undo of a deletion does not calculate.
 
 ## Visual direction — "Excalidraw-like, dev-tool dense"
@@ -43,7 +49,7 @@
 - Thin 1.5px strokes, slightly irregular radius (`border-radius: 6px 8px 7px 9px`), subtle offset
   shadow (`2px 2px 0 rgb(0 0 0 / .08)`), no gradients, no glow, no big decorative cards.
 - **One colour code for every view** (`src/ui/palette.ts`, pure): colour = role, never the model family.
-  conv `#a5d8ff`, linear `#ffec99`, pooling `#b2f2bb`, activation `#ffc9c9`, norm `#99e9f2`, fixed
+  conv `#a5d8ff`, linear `#ffec99`, pooling `#b2f2bb`, activation `#ffc9c9`, norm `#99e9f2`, loss `#f783ac`, fixed
   operation `#e3d5bd`, carried state `#d8f5a2`, input/output `#e9ecef`. Two roles come first: **open**
   `#d0bfff` (the box holds a diagram, also marked ↗) and **key** `#ffa94d` (the block that makes the
   loaded model special, from `src/presets/key-ideas.ts`). Never write a layer colour anywhere else.
@@ -55,10 +61,12 @@
 ## Helping a first-time student
 
 - **First visit:** `Intro.tsx` shows a one-line hint until dismissed (`nn-dims:intro`), and only without a saved network.
-- **Model gallery** (`src/ui/gallery/`): the loaded model's name is the page title; clicking it opens
-  every preset as a card in four families, with a layer silhouette, the parameter count and a demo
-  badge. Hover or focus a card for its full description and objective. The gallery opens by itself on
-  the first visit, titled "Choose a model to start", until it has been closed once (`nn-dims:gallery`).
+- **Home** (`src/ui/gallery/Home.tsx`): every visit starts here. **Create your own model** asks only what
+  the network reads, then opens an empty editor. **Continue** reopens the autosaved network. Below, every
+  preset is a card in four families, with a layer silhouette, the parameter count and a demo badge. Hover
+  or focus a card for its full description and objective.
+- **Loss block:** when the preset has a known loss (`lossName`), the 3D view ends on a pink block above the
+  output. A click opens the key idea on the loss. Networks made by hand have none.
 - **Key idea** (`KeyIdeaBar.tsx`): one line above the results says why the loaded preset matters. It
   opens on the loss (or the mechanism), explained term by term. Closed by default.
 - **Colour key** (`ColorKey.tsx`): the palette button beside the tabs lists the colour code.

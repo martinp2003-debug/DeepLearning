@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { openInput, openLayer } from './helpers'
 
 /** Conv-only draft so the tests do not depend on other layer types being registered. */
 const draft = {
@@ -20,7 +21,7 @@ async function seed(page: Page) {
     if (!localStorage.getItem('nn-dims:v1')) localStorage.setItem('nn-dims:v1', JSON.stringify(d))
     if (!localStorage.getItem('nn-dims:theme')) localStorage.setItem('nn-dims:theme', 'light')
   }, draft)
-  await page.goto('/')
+  await page.goto('/#/model')
 }
 
 const total = (page: Page) => page.getByTestId('result-row-c1').locator('td').nth(4)
@@ -48,7 +49,7 @@ test('default results disclose memory, extra columns and tensors on request', as
 })
 
 test('Memory shows training terms, Adam state and mixed precision only inside the panel', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/model')
   await expect(page.getByTestId('memory-popover')).toHaveCount(0)
   await page.getByTestId('summary-memory-wrap').click()
   await expect(page.getByTestId('memory-total')).toContainText('104.19 MB')
@@ -70,7 +71,7 @@ test('Memory shows training terms, Adam state and mixed precision only inside th
 })
 
 test('JSON import preserves punctuation in layer IDs when navigating errors', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/model')
   await page.getByTestId('file-menu').click()
   await page.getByTestId('import-json-item').click()
   const id = 'conv "first"'
@@ -86,6 +87,7 @@ test('JSON import preserves punctuation in layer IDs when navigating errors', as
 
 test('typing keeps focus and caret, does not compute until Ctrl+Enter', async ({ page }) => {
   await seed(page)
+  await openLayer(page, 'c1')
   const field = page.getByTestId('param-c1-out_channels')
   await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
   await expect(total(page)).toHaveText('9 472') // 3*64*49 + 64
@@ -114,6 +116,7 @@ test('typing keeps focus and caret, does not compute until Ctrl+Enter', async ({
 
 test('emptying a field is allowed; Calculate reports the error and keeps old results', async ({ page }) => {
   await seed(page)
+  await openLayer(page, 'c1')
   const field = page.getByTestId('param-c1-out_channels')
   await field.fill('')
   await expect(field).toHaveValue('')
@@ -138,9 +141,11 @@ test('row expands to show the explanation', async ({ page }) => {
 
 test('draft is restored from localStorage after reload', async ({ page }) => {
   await seed(page)
+  await openLayer(page, 'c1')
   await page.getByTestId('param-c1-out_channels').fill('77')
   await page.waitForTimeout(600) // debounce 400 ms
   await page.reload()
+  await openLayer(page, 'c1')
   await expect(page.getByTestId('param-c1-out_channels')).toHaveValue('77')
 })
 
@@ -148,8 +153,10 @@ test('layers: add, duplicate, move with Alt+ArrowDown, delete', async ({ page })
   await seed(page)
   const rows = page.locator('[data-testid^="layer-row-"]')
   await expect(rows).toHaveCount(2)
+  await openLayer(page, 'c1')
   await page.getByTestId('layer-dup-c1').click()
   await expect(rows).toHaveCount(3)
+  await openLayer(page, 'c1')
   await page.getByTestId('param-c1-kernel_size').focus()
   await page.keyboard.press('Alt+ArrowDown')
   await expect(rows.nth(1)).toHaveAttribute('data-testid', 'layer-row-c1')
@@ -174,11 +181,11 @@ test('dark mode toggle', async ({ page }) => {
 
 test('3D view: every layer keeps a visible label', async ({ page }) => {
   await seed(page)
-  await page.getByTestId('presets-menu').click()
+  await page.getByTestId('home-link').click()
   await page.getByTestId('preset-transformer-full').click()
   await page.getByTestId('tab-3d').click()
   const labels = page.locator('[data-testid^="label3d-"]')
-  await expect(labels).toHaveCount(5) // input + 4 layers
+  await expect(labels).toHaveCount(6) // input + 4 layers + loss
   for (const l of await labels.all()) await expect(l).toBeVisible()
 })
 
@@ -208,6 +215,7 @@ test('PyTorch import: lists unsupported lines, applies, calculates', async ({ pa
   await page.getByTestId('import-pytorch-apply').click()
   await expect(page.getByTestId('import-pytorch-dialog')).toHaveCount(0)
   await expect(page.locator('[data-testid^="layer-row-"]')).toHaveCount(9)
+  await openInput(page)
   await expect(page.getByTestId('input-dim-3')).toHaveValue('128')
   await expect(page.getByTestId('summary-total-params')).toHaveText('1 676 602')
   await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
@@ -239,6 +247,7 @@ test('PyTorch paste switches the active framework and checks imported input size
   await expect(page.getByTestId('framework-pytorch')).toHaveAttribute('aria-checked', 'true')
   await expect(page.getByTestId('summary-total-params')).toHaveText('264')
 
+  await openInput(page)
   await page.getByTestId('input-dim-2').fill('9')
   await page.getByTestId('calc-button').click()
   await expect(page.getByText('Declared input_size = 8', { exact: false }).first()).toBeVisible()
@@ -275,12 +284,14 @@ test('JSON import: invalid JSON shows an error, a valid export round-trips', asy
   await page.getByTestId('import-json-apply').click()
   await expect(page.getByTestId('import-json-dialog')).toHaveCount(0)
   await expect(page.getByTestId('summary-output-shape')).toHaveText('(8, 100, 32)')
+  await openInput(page)
   // Input dims are labelled for token ids, not channels.
   await expect(page.locator('label[for="input-dim-1"]')).toHaveText('L')
 })
 
 test('"?" opens the keyboard shortcuts, but not while typing in a field', async ({ page }) => {
   await seed(page)
+  await openLayer(page, 'c1')
   await page.getByTestId('param-c1-out_channels').focus()
   await page.keyboard.press('?')
   await expect(page.getByTestId('shortcuts-popover')).toHaveCount(0)
@@ -293,7 +304,7 @@ test('"?" opens the keyboard shortcuts, but not while typing in a field', async 
 })
 
 test('reset restores the loaded preset, clear removes all layers, undo reverts', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/#/model')
   await page.evaluate(() => localStorage.removeItem('nn-dims:v1')) // forget the saved network, keep the returning-visitor flags
   await page.reload()
   const params = page.getByTestId('summary-total-params')

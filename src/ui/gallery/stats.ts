@@ -1,4 +1,4 @@
-import { runArchitecture } from '@/engine'
+import { runArchitecture, type LayerResult } from '@/engine'
 import { keyBlocksOf, type Preset, type PresetGroup } from '@/presets'
 import { styleOf } from '../palette'
 
@@ -8,7 +8,7 @@ export interface Bar {
   height: number
 }
 
-/** The gallery shows four families: the menu's finer groups would leave rows with a single card. */
+/** Home shows four families: the menu's finer groups would leave rows with a single card. */
 export const FAMILIES: { title: string; groups: PresetGroup[] }[] = [
   { title: 'Image classification', groups: ['Classification', 'Classification · CNNs'] },
   { title: 'Detection & segmentation', groups: ['Detection', 'Segmentation'] },
@@ -37,21 +37,25 @@ export function sample<T>(items: T[], max: number): T[] {
 }
 
 /**
- * Parameter count and a silhouette of the network: one bar per top-level layer, as tall as the log of
- * its output size, so a VGG reads as a long descending ramp and a U-Net as a valley.
+ * Silhouette of a network: one bar per top-level layer, as tall as the log of its output size, so a
+ * VGG reads as a long descending ramp and a U-Net as a valley.
  */
+export function barsOf(all: LayerResult[], keyBlocks: readonly string[]): Bar[] {
+  const layers = all.filter((l) => l.output)
+  const sizes = layers.map((l) => Math.log10(perSample(l.output) + 1))
+  const top = Math.max(...sizes, 1)
+  return sample(
+    layers.map((l, i) => ({ color: styleOf(l.type, keyBlocks).color, height: Math.max(0.12, sizes[i] / top) })),
+    MAX_BARS,
+  )
+}
+
+/** Parameter count and silhouette of a preset. */
 export function presetStats(preset: Preset): PresetStats {
   const hit = cache.get(preset.id)
   if (hit) return hit
   const run = runArchitecture(preset.architecture)
-  const layers = run.layers.filter((l) => l.output)
-  const sizes = layers.map((l) => Math.log10(perSample(l.output) + 1))
-  const top = Math.max(...sizes, 1)
-  const bars = sample(
-    layers.map((l, i) => ({ color: styleOf(l.type, keyBlocksOf(preset)).color, height: Math.max(0.12, sizes[i] / top) })),
-    MAX_BARS,
-  )
-  const stats = { params: run.totalTrainable, bars }
+  const stats = { params: run.totalTrainable, bars: barsOf(run.layers, keyBlocksOf(preset)) }
   cache.set(preset.id, stats)
   return stats
 }

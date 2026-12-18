@@ -1,9 +1,7 @@
-import { useState, type Dispatch } from 'react'
-import { ChevronDown, Moon, Sun } from 'lucide-react'
+import type { Dispatch } from 'react'
+import { ChevronDown, House, Moon, Sun } from 'lucide-react'
 import type { Framework } from '@/engine'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ModelGallery } from './gallery/ModelGallery'
-import { isFirstGalleryVisit, markGallerySeen } from './preferences'
 import type { Action } from './draft'
 import type { Theme } from './theme'
 import { MOD, ShortcutsPopover } from './Shortcuts'
@@ -17,7 +15,7 @@ interface Props {
   /** The architecture differs from the model as it was loaded. */
   edited: boolean
   dispatch: Dispatch<Action>
-  onPreset: (id: string) => void
+  onHome: () => void
   onExportDownload: () => void
   onExportCopy: () => void
   onImportJson: () => void
@@ -35,41 +33,16 @@ function MenuButton({ testid, children }: { testid: string; children: React.Reac
 }
 
 export function Topbar(p: Props) {
-  // The gallery opens by itself on the very first visit, so a newcomer starts by choosing a model.
-  const [galleryOpen, setGalleryOpen] = useState(isFirstGalleryVisit)
-  const [welcome, setWelcome] = useState(isFirstGalleryVisit)
   return (
     <header className="flex h-12 shrink-0 items-center gap-2 border-b-[1.5px] border-border bg-card px-3">
-      <h1 className="font-hand text-[17px] leading-none text-muted-foreground" title="Shapes · parameters · memory, with the math">NN Dims</h1>
+      <button type="button" data-testid="home-link" title="Home: all models, or a new one" onClick={p.onHome} className="btn-ghost h-8 gap-1.5 px-2! font-hand text-[17px] leading-none">
+        <House aria-hidden className="size-4" /> Home
+      </button>
       <span aria-hidden className="text-muted-foreground/50">/</span>
-
-      <button
-        type="button"
-        data-testid="presets-menu"
-        aria-haspopup="dialog"
-        title="Choose another model"
-        onClick={() => setGalleryOpen(true)}
-        className="model-switch flex min-w-0 items-center gap-1.5 rounded-[6px_8px_7px_9px] px-2 py-0.5 hover:bg-accent"
-      >
+      <h1 className="flex min-w-0 items-baseline gap-1.5 pr-2">
         <span data-testid="model-title" className="truncate font-hand text-[21px] leading-none">{p.modelName ?? 'Untitled network'}</span>
         {p.edited && <span className="shrink-0 text-[11px] text-muted-foreground">· edited</span>}
-        <ChevronDown className="size-4 shrink-0 opacity-60" />
-      </button>
-      <ModelGallery
-        open={galleryOpen}
-        welcome={welcome}
-        currentName={p.modelName}
-        onOpenChange={(o) => {
-          setGalleryOpen(o)
-          if (!o) { markGallerySeen(); setWelcome(false) }
-        }}
-        onPick={(id) => {
-          p.onPreset(id)
-          setGalleryOpen(false)
-          markGallerySeen()
-          setWelcome(false)
-        }}
-      />
+      </h1>
 
       <DropdownMenu>
         <MenuButton testid="file-menu">File</MenuButton>

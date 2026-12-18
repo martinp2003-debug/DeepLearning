@@ -2,6 +2,9 @@ import type { State, LayerFigures, ErrorMap, Action, Draft, UndoPoint } from './
 import { buildArchitecture, emptyErrors, draftKey, newId, draftParamsFor } from './conversion'
 import { runArchitecture, type RunResult } from '@/engine'
 
+/** Name of a network built from nothing: it must not keep the key idea and loss of a preset. */
+const OWN_MODEL = 'My model'
+
 export function calculate(s: State): State {
   const { arch, errors } = buildArchitecture(s.draft)
   if (!arch) return { ...s, errors } // keep last results
@@ -26,10 +29,16 @@ function withoutError(errors: ErrorMap, id: string, key: string): ErrorMap {
   return { ...errors, layers: { ...errors.layers, [id]: rest } }
 }
 
+/** Adding a layer shows its effect at once. With an invalid field somewhere, it waits for Calculate like any edit. */
+function calculateIfValid(s: State): State {
+  const next = recalculate(s)
+  return next.committed === s.committed ? s : { ...next, attempt: s.attempt }
+}
+
 export function reducer(s: State, a: Action): State {
   const setDraft = (draft: Draft, errors = s.errors): State => ({ ...s, draft, errors })
   const d = s.draft
-  const withUndo = (label: UndoPoint['label'], next: State): State => ({ ...next, undo: { draft: d, label, after: next.draft } })
+  const withUndo = (label: UndoPoint['label'], next: State): State => ({ ...next, undo: { draft: d, origin: s.origin, label, after: next.draft } })
   switch (a.type) {
     case 'calculate':
       return recalculate(s)
@@ -53,7 +62,7 @@ export function reducer(s: State, a: Action): State {
     case 'setDtype':
       return { ...s, dtype: a.dtype }
     case 'addLayer':
-      return setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) }] })
+      return calculateIfValid(setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) }] }))
     case 'removeLayer':
       return withUndo('delete', { ...s, draft: { ...d, layers: d.layers.filter((l) => l.id !== a.id) } })
     case 'duplicateLayer': {
@@ -62,7 +71,7 @@ export function reducer(s: State, a: Action): State {
       const copy = { ...d.layers[i], id: a.newId ?? newId(), params: { ...d.layers[i].params } }
       const layers = d.layers.slice()
       layers.splice(i + 1, 0, copy)
-      return setDraft({ ...d, layers })
+      return calculateIfValid(setDraft({ ...d, layers }))
     }
     case 'moveLayer': {
       const i = d.layers.findIndex((l) => l.id === a.id)
@@ -78,16 +87,23 @@ export function reducer(s: State, a: Action): State {
         { ...s.errors, layers: { ...s.errors.layers, [a.id]: {} } },
       )
     case 'load': {
-      const next = { ...s, draft: a.draft, origin: a.draft, undo: undefined, errors: emptyErrors() }
+      const loaded = { ...s, draft: a.draft, origin: a.draft, undo: undefined, errors: emptyErrors() }
+      // Replacing a network that was changed or built by hand can be undone.
+      const next = draftKey(d) === draftKey(s.origin) ? loaded : withUndo('replace', loaded)
       return a.calculate ? calculate(next) : next
+    }
+    case 'create': {
+      const blank: Draft = { name: OWN_MODEL, framework: d.framework, input: a.input, layers: [] }
+      const next = { ...s, draft: blank, origin: blank, undo: undefined, errors: emptyErrors() }
+      return calculate(draftKey(d) === draftKey(s.origin) ? next : withUndo('replace', next))
     }
     case 'reset':
       return calculate(withUndo('reset', { ...s, draft: s.origin, errors: emptyErrors() }))
     case 'clearLayers':
-      return calculate(withUndo('clear', { ...s, draft: { ...d, layers: [], importNotes: undefined }, errors: emptyErrors() }))
+      return calculate(withUndo('clear', { ...s, draft: { ...d, name: OWN_MODEL, layers: [], importNotes: undefined }, errors: emptyErrors() }))
     case 'undoReset': {
       if (!s.undo) return s
-      const back = { ...s, draft: s.undo.draft, undo: undefined, errors: emptyErrors() }
+      const back = { ...s, draft: s.undo.draft, origin: s.undo.origin, undo: undefined, errors: emptyErrors() }
       // Work done since the undone action is kept behind a second Undo instead of being lost.
       const next = d === s.undo.after ? back : withUndo('edits', back)
       // Bringing one layer back is an edit: like any edit, it waits for Calculate.

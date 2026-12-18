@@ -71,7 +71,7 @@ export function listErrors(d: Draft, errors: ErrorMap): FieldError[] {
   return [
     ...d.input.flatMap((_, i) => (errors.input[i] ? [{ message: errors.input[i], fieldId: `input-dim-${i}` }] : [])),
     ...d.layers.flatMap((l, i) =>
-      Object.entries(errors.layers[l.id] ?? {}).map(([key, m]) => ({ message: `Layer ${i + 1} (${l.type}) · ${m}`, fieldId: `param-${l.id}-${key}` })),
+      Object.entries(errors.layers[l.id] ?? {}).map(([key, m]) => ({ message: `Layer ${i + 1} (${l.type}) · ${m}`, fieldId: `param-${l.id}-${key}`, layerId: l.id })),
     ),
   ]
 }

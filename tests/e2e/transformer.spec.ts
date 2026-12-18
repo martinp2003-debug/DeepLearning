@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 
 test('full Transformer preset: output shape, total, and its inside view', async ({ page }) => {
-  await page.goto('/')
-  await page.getByTestId('presets-menu').click()
+  await page.goto('/#/model')
+  await page.getByTestId('home-link').click()
   await page.getByTestId('preset-transformer-full').click()
   await page.getByTestId('calc-button').click()
 

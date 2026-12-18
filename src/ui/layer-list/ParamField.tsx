@@ -66,8 +66,8 @@ export const ParamField = memo(function ParamField({ layerId, layerType, def, va
     )
   }
   const wrap = (
-    // Comma-separated lists (320, 640, 1280, 1280) span two columns; the control sits on the row's bottom edge.
-    <div className={`flex min-w-0 flex-col justify-end ${def.kind === 'ints' ? 'col-span-2' : ''}`}>
+    // Long lists (320, 640, 1280, 1280) span both columns; the control sits on the row's bottom edge.
+    <div className={`flex min-w-0 flex-col justify-end ${Array.isArray(def.default) && def.default.length > 2 ? 'col-span-2' : ''}`}>
       {help ? (
         <Tooltip>
           <TooltipTrigger render={<span className="block" />}>{label}</TooltipTrigger>

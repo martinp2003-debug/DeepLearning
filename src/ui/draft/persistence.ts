@@ -7,6 +7,15 @@ import { calculate } from './reducer'
 /* ---------- persistence ---------- */
 export const STORAGE_KEY = 'nn-dims:v1'
 
+/** A network was saved in this browser. */
+export function hasSavedNetwork(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
 export function initState(): State {
   let draft = draftFromArchitecture(referenceCnn)
   let origin = draft

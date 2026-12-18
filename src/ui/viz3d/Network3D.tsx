@@ -2,7 +2,7 @@ import type { RunResult } from '@/engine'
 import { type DemoStop, demoCardWidth, useDemoOverlay } from './network/useDemoOverlay'
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { Stage } from './stage'
-import { type Layout, computeLayout } from './layout'
+import { type Layout, LOSS_ID, computeLayout } from './layout'
 import type { Rect } from './labels'
 import * as THREE from 'three'
 import { buildNetwork, DENSE_BLOCKS } from './network/scene'
@@ -20,18 +20,21 @@ export interface Network3DProps {
   onSelect: (layerId: string) => void
   /** Double-click on a block, or the "Open inside view" button, for layers with internals. */
   onOpenInside?: (layerId: string) => void
+  /** What training minimizes, in a few words: adds the Loss block after the output. */
+  lossName?: string
+  onOpenLoss?: () => void
   /** Worked demo: the input travels as a glowing packet, the current output floats above its block. */
   demo?: DemoStop | null
 }
 
-export default function Network3D({ result, theme, keyBlocks, selectedId, onSelect, onOpenInside, demo }: Network3DProps) {
+export default function Network3D({ result, theme, keyBlocks, selectedId, onSelect, onOpenInside, lossName, onOpenLoss, demo }: Network3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const insideBtnRef = useRef<HTMLButtonElement>(null)
   const resetBtnRef = useRef<HTMLButtonElement>(null)
   const sceneRef = useRef<Stage | null>(null)
   const lastLayout = useRef<Layout | null>(null)
   const [unavailable, setUnavailable] = useState(false)
-  const layout = useMemo(() => computeLayout(result), [result])
+  const layout = useMemo(() => computeLayout(result, lossName), [result, lossName])
   const demoOn = !!demo
   const lastDemoOn = useRef(false)
 
@@ -101,6 +104,7 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
     const s = sceneRef.current
     if (!s) return
     s.onSelect = (id) => {
+      if (id === LOSS_ID) onOpenLoss?.()
       if (id.startsWith('__')) return
       setLastHoveredId(null) // an explicit click wins
       onSelect(id)
@@ -109,7 +113,7 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
       if (id && hasInside.has(id)) setLastHoveredId(id)
     }
     s.onBackground = () => setLastHoveredId(null)
-  }, [onSelect, hasInside])
+  }, [onSelect, onOpenLoss, hasInside])
   useEffect(() => {
     if (sceneRef.current) sceneRef.current.onOpen = (id) => hasInside.has(id) && onOpenInside?.(id)
   }, [onOpenInside, hasInside])
@@ -122,7 +126,7 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
   useEffect(() => {
     const s = sceneRef.current
     if (!s) return
-    const { group, items } = buildNetwork(layout, theme, keyBlocks)
+    const { group, items } = buildNetwork(layout, theme, keyBlocks, onOpenLoss)
     s.setSelected(selectedId)
     // Extend below the ground: room for the (possibly staggered) labels.
     // During a demo, keep room above the blocks for the floating output card.
@@ -132,7 +136,7 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
     lastLayout.current = layout
     lastDemoOn.current = demoOn
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedId handled by the effect below
-  }, [layout, theme, demoOn, keyBlocks])
+  }, [layout, theme, demoOn, keyBlocks, onOpenLoss])
 
   const demoObjects = useDemoOverlay(sceneRef, layout, demo, theme)
 
@@ -148,7 +152,7 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
   const note = layout.truncated
     ? `Layer ${layout.truncated.index + 1}${failed ? ` (${failed.type})` : ''} has an error: showing the network up to ${
         layout.truncated.index === 0 ? 'the input' : `layer ${layout.truncated.index}`
-      }.`
+      }. ${layout.truncated.message}`
     : null
 
   if (unavailable) {

@@ -14,10 +14,10 @@ export default defineConfig({
   use: {
     baseURL: url,
     trace: 'retain-on-failure',
-    // Specs start as a returning visitor on the Table tab; first-visit.spec.ts clears this to test a newcomer.
+    // Specs start on the Table tab; first-visit.spec.ts clears this to test a newcomer.
     storageState: {
       cookies: [],
-      origins: [{ origin: url, localStorage: [{ name: 'nn-dims:gallery', value: '1' }, { name: 'nn-dims:tab', value: 'table' }] }],
+      origins: [{ origin: url, localStorage: [{ name: 'nn-dims:tab', value: 'table' }] }],
     },
     launchOptions: {
       args: process.platform === 'linux'

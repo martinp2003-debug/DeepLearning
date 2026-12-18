@@ -52,8 +52,7 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
   if (result.layers.length === 0)
     return (
       <p className="m-3 max-w-md text-muted-foreground" data-testid="results-empty">
-        The network has no layers. Add a layer on the left or pick an example in <strong className="font-medium text-foreground">Presets</strong>, then press{' '}
-        <strong className="font-medium text-foreground">Calculate</strong>.
+        The network has no layers. Add a layer to see its shapes and parameters.
       </p>
     )
   const toggle = (id: string) => {

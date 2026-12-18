@@ -20,6 +20,7 @@ No backend, no external API, no account: everything runs in your browser.
   Dropout, activations, BatchNorm, LayerNorm, RNN/LSTM/GRU (multi-layer, bidirectional),
   Embedding, Positional Encoding, Multi-Head Attention, Feed-Forward, Transformer encoder/decoder
   layers and the complete encoder–decoder Transformer (`nn.Transformer`).
+- A home page to create your own model from nothing, continue the last one, or pick a known one.
 - A gallery of 21 models with worked demos, from Reference CNN and bidirectional LSTM to the full
   Transformer, each with its layer silhouette and parameter count.
 - Generative presets include VAE, VQ-VAE, DCGAN, WGAN-GP, StyleGAN2, DiT-S/2, and Stable
@@ -34,7 +35,8 @@ No backend, no external API, no account: everything runs in your browser.
 - PyTorch vs Keras conventions (e.g. RNN bias counting).
 - JSON import/export, static import of simple PyTorch code (never executed), presets.
 - 3D view of the network (Three.js), shown first, next to the table; light and dark themes.
-- Computation only on **Calculate** or <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd>: typing is never interrupted.
+- Edits compute on **Calculate** or <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd>, so typing is never interrupted.
+  Adding a layer updates the network at once.
 
 ## Getting started
 

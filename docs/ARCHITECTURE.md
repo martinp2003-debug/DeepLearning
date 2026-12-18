@@ -47,7 +47,9 @@ src/
       Inside3D.tsx        Three.js renderer (lazy-loaded); layout3d.ts computes every position (pure),
                           layout3d-generative.ts has the drawings of the generative layers
       GraphDiagram.tsx, UnrolledDiagram.tsx   2D SVG; layout.ts computes the positions (pure)
-  App.tsx, main.tsx, index.css
+    Editor.tsx            workspace of one network; route.ts: Home or editor, in the URL hash
+    gallery/Home.tsx      first screen: create, continue, or pick a preset
+  App.tsx, main.tsx, index.css   App owns the state and switches between Home and Editor
 scripts/torch_ref.py      generates tests/fixtures/torch.json from real PyTorch models
 scripts/torch_generative.py   reference modules written by hand (VAE, StyleGAN2, DiT, U-Net, ControlNet)
 tests/
@@ -71,7 +73,7 @@ docs/                     this folder
 ```
 
 Rules:
-- The engine never sees drafts. Typing never triggers a computation.
+- The engine never sees drafts. Typing never triggers a computation; adding a layer does.
 - `runArchitecture` never throws; the first failing layer gets `error`, later layers get `input = null`.
 - Shapes always include the batch dimension at index 0. Layout is channels-first (PyTorch).
   The **framework** switch (`pytorch` | `keras`) only changes formulas/counting where the
