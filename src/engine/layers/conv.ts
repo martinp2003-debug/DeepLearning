@@ -110,7 +110,7 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
         const num = len + 2 * pad[i] - dil[i] * (k[i] - 1) - 1
         return {
           label: `${nm}_{out}`,
-          formula: `${nm}_{out} = \\left\\lfloor \\frac{${nm}_{in} + 2p - d\\,(k - 1) - 1}{s} \\right\\rfloor + 1`,
+          formula: `\\left\\lfloor \\frac{${nm}_{in} + 2p - d\\,(k - 1) - 1}{s} \\right\\rfloor + 1`,
           substitution: `\\left\\lfloor \\frac{${n(len)} + 2 \\cdot ${pad[i]} - ${dil[i]}\\,(${k[i]} - 1) - 1}{${s[i]}} \\right\\rfloor + 1 = \\left\\lfloor \\frac{${n(num)}}{${s[i]}} \\right\\rfloor + 1`,
           result: n(out[i]),
         }
@@ -211,7 +211,7 @@ const convTranspose2d: LayerDef = {
       const nm = names[i]
       return {
         label: `${nm}_{out}`,
-        formula: `${nm}_{out} = (${nm}_{in} - 1)\\,s - 2p + d\\,(k - 1) + p_{out} + 1`,
+        formula: `(${nm}_{in} - 1)\\,s - 2p + d\\,(k - 1) + p_{out} + 1`,
         substitution: `(${n(len)} - 1) \\cdot ${s[i]} - 2 \\cdot ${pad[i]} + ${dil[i]}\\,(${k[i]} - 1) + ${op[i]} + 1`,
         result: n(out[i]),
       }

@@ -5,7 +5,7 @@ import { changeNote, frameworkNote, symbolsFor } from './explain'
 import { Tex } from './Tex'
 
 /** A substitution may already end with a relation (e.g. `(16, 64) \to`): do not add "=" after it. */
-const endsWithRelation = (tex: string) => /\\to\s*$|=\s*$/.test(tex)
+const endsWithRelation = (tex: string) => /\\(?:to|Rightarrow)\s*$|=\s*$/.test(tex)
 
 /** Step labels that are a bare symbol such as `H_{out}` are TeX, not prose. */
 const TEX_LABEL = /^[A-Za-z]+(_\{[^}]*\}|_[A-Za-z0-9])$/

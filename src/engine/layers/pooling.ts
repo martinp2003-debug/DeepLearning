@@ -99,15 +99,15 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
         const rawOut = (ceil ? Math.ceil(r.num / s[i]) : Math.floor(r.num / s[i])) + 1
         dimSteps.push({
           label: `${nm}_{out}`,
-          formula: `${nm}_{out} = ${rnd[0]} \\frac{${nm}_{in} + 2p - d\\,(k - 1) - 1}{s} ${rnd[1]} + 1`,
+          formula: `${rnd[0]} \\frac{${nm}_{in} + 2p - d\\,(k - 1) - 1}{s} ${rnd[1]} + 1`,
           substitution: `${rnd[0]} \\frac{${n(len)} + 2 \\cdot ${pad[i]} - ${dil[i]}\\,(${k[i]} - 1) - 1}{${s[i]}} ${rnd[1]} + 1 = ${rnd[0]} \\frac{${n(r.num)}}{${s[i]}} ${rnd[1]} + 1`,
           result: n(rawOut),
         })
         if (ceil) {
           dimSteps.push({
-            label: `Last window (${nm})`,
-            formula: `(${nm}_{out} - 1)\\,s \\ge ${nm}_{in} + p \\;\\Rightarrow\\; ${nm}_{out} \\leftarrow ${nm}_{out} - 1`,
-            substitution: `(${n(rawOut)} - 1) \\cdot ${s[i]} = ${n((rawOut - 1) * s[i])} ${r.dropped ? '\\ge' : '<'} ${n(len)} + ${pad[i]} = ${n(len + pad[i])}`,
+            label: `Last window (${nm}): dropped when it starts in the padding`,
+            formula: `(${nm}_{out} - 1)\\,s \\ge ${nm}_{in} + p`,
+            substitution: `(${n(rawOut)} - 1) \\cdot ${s[i]} = ${n((rawOut - 1) * s[i])} ${r.dropped ? '\\ge' : '<'} ${n(len)} + ${pad[i]} = ${n(len + pad[i])} \\;\\Rightarrow`,
             result: r.dropped ? `${n(r.out)} \\;(\\text{window dropped})` : `${n(r.out)} \\;(\\text{kept})`,
           })
         }
@@ -149,10 +149,9 @@ function makeAdaptive(dims: 1 | 2 | 3): LayerDef {
       const [N, C, ...spatial] = input
       const o = expand(p.output_size, dims, 'output_size')
       const names = spatialNames(dims)
-      const steps: ExplainStep[] = spatial.map((len, i) => ({
+      const steps: ExplainStep[] = spatial.map((_len, i) => ({
         label: `${names[i]}_{out}`,
-        formula: `${names[i]}_{out} = \\text{output\\_size}`,
-        substitution: `${n(len)} \\to ${n(o[i])}`,
+        formula: '\\text{output\\_size}',
         result: n(o[i]),
       }))
       steps.push({
