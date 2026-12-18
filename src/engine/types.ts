@@ -135,6 +135,10 @@ export interface InternalNode {
   params: InternalParam[]
   /** > 1: the tensor is split into this many attention heads (drawn as stacked slices). */
   heads?: number
+  /** Number of independent groups in a grouped convolution. */
+  channelGroups?: number
+  /** Spatial annotation for vision feature maps and prediction grids. */
+  spatial?: { kind: 'anchors' | 'crop' } | { kind: 'grid'; size: number }
   /** The last dimension is these equal parts of size H side by side, in weight order (RNN gates: i, f, g, o; adaLN: γ₁, β₁, α₁…). */
   gates?: string[]
   /** For `block` nodes: the graph inside. Its params count towards this node. */

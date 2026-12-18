@@ -16,6 +16,8 @@ No backend, no external API, no account: everything runs in your browser.
   layers and the complete encoder–decoder Transformer (`nn.Transformer`).
 - Generative models: VAE and VQ-VAE bottlenecks, StyleGAN2 blocks, DiT, the Stable Diffusion v1 U-Net
   and ControlNet, with presets from a MNIST auto-encoder to DiT-XL/2.
+- Vision presets cover classic CNNs, Faster R-CNN, RetinaNet, YOLOv1, Mask R-CNN, FPN, and the 2015
+  U-Net. Open Inside to trace residual and depthwise blocks, pyramid levels, proposals, and masks.
 - "Inside" view: open a composite layer and see its internals in 3D or 2D, sub-block by sub-block.
 - Weights vs biases, per-layer and cumulative trainable parameters, non-trainable buffers.
 - Parameter memory in FP64 / FP32 / FP16 / BF16 / INT8, in MB (10⁶) and MiB (2²⁰), plus
@@ -41,6 +43,7 @@ pnpm dev              # http://localhost:5173
 | `pnpm vitest run` | Engine unit tests |
 | `pnpm playwright test` | End-to-end tests |
 | `python3 scripts/torch_ref.py` | Regenerate reference fixtures from real PyTorch modules |
+| `python3 scripts/torch_vision.py` | Regenerate vision fixtures with torch and torchvision |
 
 ## Project structure
 

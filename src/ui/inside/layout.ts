@@ -72,9 +72,9 @@ export function paramText(node: InternalNode): string | null {
 export function measureNode(node: InternalNode): { w: number; h: number } {
   const pt = paramText(node)
   const text = Math.max(visibleLength(node.label) * LABEL_CH, shapesText(node.shapes).length * MONO_CH, (pt?.length ?? 0) * MONO_CH)
-  const slices = node.heads && node.heads > 1 ? 2 * SLICE_OFFSET : 0
+  const slices = (node.heads ?? node.channelGroups ?? 1) > 1 ? 2 * SLICE_OFFSET : 0
   const w = Math.round(Math.max(node.kind === 'block' ? 150 : 104, text + 26)) + slices
-  const h = 50 + (pt || slices ? 16 : 0) + (node.kind === 'block' ? 6 : 0) + slices
+  const h = 50 + (pt || slices ? 16 : 0) + (node.kind === 'block' ? 6 : 0) + slices + (node.spatial ? 44 : 0)
   return { w, h }
 }
 

@@ -11,12 +11,14 @@ export const KNOWN_LAYER_TYPES: readonly string[] = [
   'AvgPool1d', 'AvgPool2d', 'AvgPool3d',
   'AdaptiveAvgPool1d', 'AdaptiveAvgPool2d', 'AdaptiveAvgPool3d',
   'Linear', 'Flatten', 'Reshape', 'Dropout',
-  'ReLU', 'Sigmoid', 'Tanh', 'GELU', 'SiLU', 'LeakyReLU', 'Softmax', 'Identity',
+  'ReLU', 'ReLU6', 'Sigmoid', 'Tanh', 'GELU', 'SiLU', 'LeakyReLU', 'Softmax', 'Identity',
   'BatchNorm1d', 'BatchNorm2d', 'BatchNorm3d', 'LayerNorm', 'GroupNorm', 'InstanceNorm2d', 'Upsample',
   'RNN', 'LSTM', 'GRU',
   'Embedding', 'PositionalEncoding', 'MultiheadAttention', 'FeedForward', 'TransformerEncoder', 'TransformerDecoder', 'Transformer',
   'VAEBottleneck', 'VectorQuantizer', 'ModulatedConv2d', 'StyleBlock',
   'PatchEmbed', 'DiTConditioning', 'DiTBlock', 'DiTFinalLayer', 'UNet2D', 'ControlNet',
+  'BasicBlock', 'Bottleneck', 'InvertedResidual', 'Inception', 'FPN', 'RPN', 'RoIHeads',
+  'RetinaNetHead', 'YOLOv1Head', 'UNetClassic',
 ]
 
 /** Serialize an architecture as pretty JSON (stable key order). */

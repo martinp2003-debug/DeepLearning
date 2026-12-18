@@ -4,7 +4,7 @@ test('presets menu: generative groups, DCGAN generator computes to 3×64×64', a
   await page.goto('/')
   await page.getByTestId('presets-menu').click()
   for (const name of ['Classification', 'Generative · auto-encoders', 'Generative · GANs', 'Generative · diffusion'])
-    await expect(page.getByRole('group', { name })).toBeAttached()
+    await expect(page.getByRole('group', { name, exact: true })).toBeAttached()
   await expect(page.getByRole('group', { name: 'Generative · GANs' }).getByTestId('preset-dcgan-generator')).toBeAttached()
 
   const generator = page.getByTestId('preset-dcgan-generator')

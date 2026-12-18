@@ -35,7 +35,7 @@ const EDGE = {
 
 /** Letter, head bands and matrix cells, drawn on a transparent plane just in front of a block. */
 function faceDecal(p: Part3D): THREE.Mesh | null {
-  if (!p.face && !p.bands && !p.grid) return null
+  if (!p.face && !p.bands && !p.grid && !p.outlines) return null
   const res = 128 / Math.max(0.5, Math.min(p.w, p.h))
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(Math.min(1024, p.w * res))
@@ -71,6 +71,11 @@ function faceDecal(p: Part3D): THREE.Mesh | null {
       c.lineTo((j * W) / p.bands, H)
     }
     c.stroke()
+  }
+  if (p.outlines) {
+    c.globalAlpha = 0.9
+    c.lineWidth = Math.max(2, W * 0.011)
+    for (const { x, y, w, h } of p.outlines) c.strokeRect(x * W, y * H, w * W, h * H)
   }
   if (p.face) {
     c.globalAlpha = 1
