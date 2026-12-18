@@ -8,7 +8,7 @@ No backend, no external API, no account: everything runs in your browser.
 
 **[▶ Try it live](https://martinp2003-debug.github.io/nn-dims/)**
 
-![NN Dims demo: per-layer math, a worked example travelling through the 3D network, and the inside of a ResNet bottleneck](docs/media/demo.gif)
+![NN Dims demo: the model gallery, a worked example travelling through the 3D network, the inside of a ResNet bottleneck, and the math for one layer](docs/media/demo.gif)
 
 <sub>Full-quality video: [docs/media/demo.mp4](docs/media/demo.mp4)</sub>
 
@@ -20,7 +20,8 @@ No backend, no external API, no account: everything runs in your browser.
   Dropout, activations, BatchNorm, LayerNorm, RNN/LSTM/GRU (multi-layer, bidirectional),
   Embedding, Positional Encoding, Multi-Head Attention, Feed-Forward, Transformer encoder/decoder
   layers and the complete encoder–decoder Transformer (`nn.Transformer`).
-- 21 presets with worked demos, from Reference CNN and bidirectional LSTM to the full Transformer.
+- A gallery of 21 models with worked demos, from Reference CNN and bidirectional LSTM to the full
+  Transformer, each with its layer silhouette and parameter count.
 - Generative presets include VAE, VQ-VAE, DCGAN, WGAN-GP, StyleGAN2, DiT-S/2, and Stable
   Diffusion v1.5 U-Net and ControlNet.
 - Vision presets cover classic CNNs, YOLOv1, RetinaNet, the 2015 U-Net, and Mask R-CNN.
@@ -32,7 +33,7 @@ No backend, no external API, no account: everything runs in your browser.
   activation tensor sizes.
 - PyTorch vs Keras conventions (e.g. RNN bias counting).
 - JSON import/export, static import of simple PyTorch code (never executed), presets.
-- Optional 3D view of the network (Three.js), light and dark themes.
+- 3D view of the network (Three.js), shown first, next to the table; light and dark themes.
 - Computation only on **Calculate** or <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd>: typing is never interrupted.
 
 ## Getting started
