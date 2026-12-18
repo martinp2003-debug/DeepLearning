@@ -8,7 +8,7 @@ No backend, no external API, no account: everything runs in your browser.
 
 **[▶ Try it live](https://martinp2003-debug.github.io/nn-dims/)**
 
-![NN Dims demo: the model gallery, a worked example travelling through the 3D network, the inside of a ResNet bottleneck, and the math for one layer](docs/media/demo.gif)
+![NN Dims demo: building a model from nothing, a cat photo travelling through the 3D network, the loss of YOLO, the math for one layer, and the inside of a ResNet bottleneck](docs/media/demo.gif)
 
 <sub>Full-quality video: [docs/media/demo.mp4](docs/media/demo.mp4)</sub>
 
@@ -29,6 +29,10 @@ No backend, no external API, no account: everything runs in your browser.
   Open Inside to trace residual and depthwise blocks, pyramid levels, proposals, and masks.
   Turn off the RoI mask branch in Mask R-CNN to explore Faster R-CNN.
 - "Inside" view: open a composite layer and see its internals in 3D or 2D, sub-block by sub-block.
+- Key idea of each model in one line, and its loss: the 3D view shows what the output is compared with
+  and how the error goes back, and one click explains the formula term by term.
+- One colour code in every view: the type of operation, the boxes you can open, and the block that makes
+  a model special.
 - Weights vs biases, per-layer and cumulative trainable parameters, non-trainable buffers.
 - Parameter memory in FP64 / FP32 / FP16 / BF16 / INT8, in MB (10⁶) and MiB (2²⁰), plus
   activation tensor sizes.
@@ -53,6 +57,7 @@ pnpm dev              # http://localhost:5173
 | `pnpm build` | Type-check and production build |
 | `pnpm vitest run` | Engine unit tests |
 | `pnpm playwright test` | End-to-end tests |
+| `node scripts/record-demo.mjs` | Record the walkthrough above again (needs ffmpeg and a running preview, see the file) |
 | `python3 scripts/torch_ref.py` | Regenerate reference fixtures from real PyTorch modules |
 | `python3 scripts/torch_vision.py` | Regenerate vision fixtures with torch and torchvision |
 
