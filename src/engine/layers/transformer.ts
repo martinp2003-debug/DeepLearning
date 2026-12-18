@@ -59,14 +59,14 @@ function normGroups(prefix: string, E: number, bias: boolean): ParamGroup[] {
 }
 
 /** Params of `layers` encoder (2 norms) or decoder (cross-attention, 3 norms) layers. */
-function stackGroups(prefix: string, dec: boolean, layers: number, E: number, F: number, bias: boolean): ParamGroup[] {
+function stackGroups(prefix: string, dec: boolean, layers: number, E: number, F: number, bias: boolean, cross = true): ParamGroup[] {
   const g: ParamGroup[] = []
   for (let l = 0; l < layers; l++) {
     const pre = `${prefix}layers.${l}.`
     g.push(...mhaGroups(`${pre}self_attn.`, E, bias))
-    if (dec) g.push(...mhaGroups(`${pre}multihead_attn.`, E, bias))
+    if (dec && cross) g.push(...mhaGroups(`${pre}multihead_attn.`, E, bias))
     g.push(...linearGroups(`${pre}linear1`, F, E, bias), ...linearGroups(`${pre}linear2`, E, F, bias))
-    for (let i = 1; i <= (dec ? 3 : 2); i++) g.push(...normGroups(`${pre}norm${i}`, E, bias))
+    for (let i = 1; i <= (dec && cross ? 3 : 2); i++) g.push(...normGroups(`${pre}norm${i}`, E, bias))
   }
   return g
 }
@@ -270,34 +270,38 @@ function stackParams(): ParamDef[] {
 function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
   const type = `Transformer${kind}`
   const dec = kind === 'Decoder'
-  const nNorm = dec ? 3 : 2
   return {
     type,
     label: type,
     category: 'transformer',
     description: dec
-      ? 'Stack of TransformerDecoderLayer (self-attention + cross-attention + FFN). Memory assumed to have dimension E.'
+      ? 'Stack of TransformerDecoderLayer (masked self-attention + cross-attention + FFN). Memory assumed to have dimension E. Set cross_attention = false for a GPT-style decoder-only block.'
       : 'Stack of TransformerEncoderLayer (self-attention + FFN). Input (N, L, E).',
-    params: stackParams(),
+    params: dec
+      ? [...stackParams(), { key: 'cross_attention', label: 'cross_attention', kind: 'bool', default: true, help: 'true = PyTorch nn.TransformerDecoder (self + cross-attention, 3 LayerNorm); false = GPT-style decoder-only block (no cross-attention, no norm3)' } as ParamDef]
+      : stackParams(),
     compute(input, p): ComputeResult {
       requireRank3(type, input)
+      const cross = dec ? p.cross_attention !== false : false
+      const crossAttn = dec && cross
+      const nNorm = crossAttn ? 3 : 2
       const E = input[2]
       const layers = p.num_layers as number
       const h = p.nhead as number
       const F = p.dim_feedforward as number
       checkHeads(E, h)
 
-      const params = stackGroups('', dec, layers, E, F, true)
+      const params = stackGroups('', dec, layers, E, F, true, cross)
 
       const attnTotal = mhaCount(E, true)
       const ffnTotal = ffnCount(E, F, true)
       const normTotal = nNorm * 2 * E
-      const perLayer = attnTotal * (dec ? 2 : 1) + ffnTotal + normTotal
+      const perLayer = attnTotal * (crossAttn ? 2 : 1) + ffnTotal + normTotal
       const total = perLayer * layers
 
-      const attnSteps = mhaSteps(E, h, true, dec ? 'Self-attention: ' : '')
+      const attnSteps = mhaSteps(E, h, true, crossAttn ? 'Self-attention: ' : dec ? 'Masked self-attention: ' : '')
       const steps: ExplainStep[] = [...attnSteps]
-      if (dec) {
+      if (crossAttn) {
         steps.push({
           label: 'Cross-attention (Q from target, K/V from memory, dim E): same cost',
           formula: '4E^2 + 4E',
@@ -315,8 +319,8 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
         },
         {
           label: 'Total per layer',
-          formula: dec ? '2(4E^2+4E) + (2EF+F+E) + 6E' : '(4E^2+4E) + (2EF+F+E) + 4E',
-          substitution: `${dec ? `2\\cdot ${n(attnTotal)}` : n(attnTotal)} + ${n(ffnTotal)} + ${n(normTotal)}`,
+          formula: crossAttn ? '2(4E^2+4E) + (2EF+F+E) + 6E' : '(4E^2+4E) + (2EF+F+E) + 4E',
+          substitution: `${crossAttn ? `2\\cdot ${n(attnTotal)}` : n(attnTotal)} + ${n(ffnTotal)} + ${n(normTotal)}`,
           result: n(perLayer),
         },
         {
@@ -337,7 +341,7 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
         { title: 'Parameters', steps },
       ]
       const internals = stackInternals(
-        { decoder: dec, N: input[0], L: input[1], E, h, F, activation: String(p.activation ?? 'relu'), normFirst: Boolean(p.norm_first), numLayers: layers },
+        { decoder: dec, cross, N: input[0], L: input[1], E, h, F, activation: String(p.activation ?? 'relu'), normFirst: Boolean(p.norm_first), numLayers: layers },
         lookup(params),
       )
       return { output: [...input], params, explain, internals }

@@ -1,11 +1,11 @@
-import { n } from '../tex'
+import { fmt, n, shapeTex } from '../tex'
 import { DimensionError, type ExplainStep, type LayerDef, type Shape } from '../types'
-import { residualStage } from './vision-blocks'
-import { bool, choice, halfImage, imageShape, imageWith, int, parameterSteps, type Tensor, VisionGraph } from './vision-graph'
+import { RESNET50_STAGES, residualStage } from './vision-blocks'
+import { bool, choice, halfImage, imageShape, imageWith, int, ledgerSteps, shapeStep, type Tensor, VisionGraph } from './vision-graph'
 
 const fpn: LayerDef = {
   type: 'FPN', label: 'Feature pyramid', category: 'conv',
-  description: 'Build a pyramid with lateral 1×1 projections, top-down fusion and 3×3 output convolutions.',
+  description: 'Build a pyramid with lateral 1×1 projections, top-down fusion and 3×3 output convolutions. With resnet50_tail, the 13 ResNet-50 bottlenecks of C3–C5 are part of this layer and of its parameter count.',
   params: [
     int('out_channels', 256),
     bool('resnet50_tail', false, 'Compute C3–C5 from a 256-channel ResNet-50 C2 input. Otherwise they are implicit inputs.'),
@@ -26,7 +26,7 @@ const fpn: LayerDef = {
         { note: 'Implicit backbone feature map. Its channels double and its spatial dimensions halve, rounded up.' },
       ))
     }
-    const backbone = [...g.params]
+    const backboneEntries = g.ledger.length
     let higher: Tensor | undefined
     const levels: [string, Tensor][] = []
     for (let i = 3; i >= first; i--) {
@@ -52,12 +52,43 @@ const fpn: LayerDef = {
       const y = child.conv('conv', '3×3 · stride 2', child.activate('relu', source, 'ReLU'), channels, 3, 2, 1)
       levels.push(['P6', p6], ['P7', g.block('p7', 'P7 · stride-2 conv', [p6], child, y)])
     }
-    return g.finish('fpn', 'Feature pyramid', levels[0][1], levels, [
+    const neck = g.ledger.slice(backboneEntries)
+    const tailEntries = g.ledger.slice(0, backboneEntries).map((e, i) => ({ ...e, label: `C${i + 3} stage · ${RESNET50_STAGES[i + 1][1]} bottlenecks` }))
+    const sum = (entries: typeof neck) => entries.reduce((total, e) => total + e.count, 0)
+    const tailTotal = sum(tailEntries)
+    const neckTotal = sum(neck)
+    const level = (name: string, tap: Tensor, out: Tensor): ExplainStep =>
+      shapeStep(`${name}: C${name.slice(1)} lateral 1×1, then 3×3`, '(C_l, H_l, W_l) \\to (C_{out}, H_l, W_l)', tap.shape.slice(1), out.shape.slice(1))
+    const dimensions: ExplainStep[] = [
       { label: `Chain carries ${levels[0][0]}`, formula: 'M_l=\\operatorname{Conv}_{1\\times1}(C_l)+\\operatorname{Resize}(M_{l+1})' },
-    ], parameterSteps([
-      ...(tail ? [['ResNet-50 tail', backbone] as [string, typeof backbone]] : []),
-      ['Lateral, output and extra convolutions', g.params.slice(backbone.length)],
-    ]), 'Resize each coarse map to the next lateral resolution. Heads reuse weights across pyramid levels.')
+      { label: 'Output of each level', formula: 'P_l=\\operatorname{Conv}_{3\\times3}(M_l)' },
+      ...levels.filter(([name]) => /^P[2-5]$/.test(name)).map(([name, out]) => level(name, taps[+name.slice(1) - 2], out)),
+      ...levels.filter(([name]) => /^P[67]$/.test(name)).map(([name, out]) => shapeStep(`${name}: extra coarser level`, '(C_{out}, H, W) \\to (C_{out}, \\lceil H/2 \\rceil, \\lceil W/2 \\rceil)', levels[levels.length - 1][1].shape.slice(1), out.shape.slice(1))),
+    ]
+    const stages: ExplainStep[] = [
+      ...(tail
+        ? [{
+            label: 'ResNet-50 backbone C3–C5 inside this layer (13 bottlenecks)',
+            formula: 'P_{C_3} + P_{C_4} + P_{C_5}',
+            substitution: tailEntries.map((e) => n(e.count)).join(' + '),
+            result: n(tailTotal),
+          }]
+        : []),
+      {
+        label: 'FPN neck: lateral 1×1, output 3×3 and extra-level convolutions',
+        formula: '\\sum_i P_i',
+        substitution: neck.length <= 8 ? neck.map((e) => n(e.count)).join(' + ') : undefined,
+        result: n(neckTotal),
+      },
+      ...ledgerSteps(neck, false),
+      ...(tail ? ledgerSteps(tailEntries, false) : []),
+    ]
+    const result = g.finish('fpn', 'Feature pyramid', levels[0][1], levels, dimensions, stages,
+      'Resize each coarse map to the next lateral resolution. Heads reuse weights across pyramid levels.')
+    if (tail) {
+      result.warnings = [`resnet50_tail = true: this layer also computes the 13 ResNet-50 bottlenecks of C3–C5 (${fmt(tailTotal)} of its ${fmt(tailTotal + neckTotal)} parameters). The FPN neck alone has ${fmt(neckTotal)}.`]
+    }
+    return result
   },
 }
 
@@ -118,8 +149,16 @@ const rpn: LayerDef = {
     const boxes = g.show('proposals', 'Retained proposals', 'output', [input[0], p.proposals as number, 4], [predictions, anchorMap], {
       note: 'Decode and clip refined anchors, rank by objectness, and use non-maximum suppression to remove overlaps. This diagram assumes a fixed retained count.',
     })
-    return g.finish('rpn', 'Region proposal network', finest, [['Chain feature map', finest], ...outputs, ['Retained proposal coordinates', boxes]],
-      anchorSteps(maps, anchors), parameterSteps([['Stage 1 RPN head', g.params]]))
+    const first = p.first_level as number
+    const result = g.finish('rpn', 'Region proposal network', finest, [['Chain feature map (P' + first + ' passes through)', finest], ...outputs, ['Retained proposal coordinates', boxes]], [
+      ...anchorSteps(maps, anchors),
+      shapeStep('Objectness logits: one per anchor', '(C, H, W) \\to (A, H, W)', input.slice(1), imageWith(input, anchors).slice(1)),
+      shapeStep('Box deltas: four per anchor', '(C, H, W) \\to (4A, H, W)', input.slice(1), imageWith(input, 4 * anchors).slice(1)),
+      { label: 'Proposals kept after decoding, ranking and NMS', formula: '(N, R, 4)', result: shapeTex(boxes.shape) },
+      { label: `Carried forward in the chain: the finest pyramid map P${first}, unchanged`, formula: 'y = P_{\\text{first}}', result: shapeTex(finest.shape) },
+    ])
+    result.warnings = [`Carries P${first} forward; see Inside view for ${(p.proposals as number).toLocaleString('en-US')} proposals.`]
+    return result
   },
 }
 
@@ -153,7 +192,13 @@ const roiHeads: LayerDef = {
     const rawDeltas = g.op('deltas', 'Class-specific box deltas', 'linear', boxFeatures, 'Linear', { out_features: classes * 4 })
     const deltas = g.show('box_output', 'Box deltas', 'output', [batch, count, classes, 4], [rawDeltas])
     const outputs: [string, Tensor][] = [['Box RoIAlign crops', boxCrops], ['Chain output · class logits', logits], ['Class-specific box deltas', deltas]]
-    const stages = parameterSteps([['Stage 2 box head and predictors', g.params]])
+    const dimensions: ExplainStep[] = [
+      { label: 'Fixed RoIs per image', formula: 'R', result: n(count) },
+      shapeStep('RoIAlign crop of each proposal', '(C, H, W) \\to (C, 7, 7)', input.slice(1), [channels, 7, 7]),
+      { label: 'Flattened crop fed to the first fully connected layer', formula: 'C\\cdot 7\\cdot 7', substitution: `${n(channels)}\\cdot 49`, result: n(channels * 49) },
+      { label: `Class logits (${n(classes)} classes including background)`, formula: '(N, R, K)', result: shapeTex(logits.shape) },
+      { label: 'Class-specific box deltas: four per class', formula: '(N, R, K, 4)', substitution: `4K = 4\\cdot ${n(classes)}`, result: n(4 * classes) },
+    ]
     if (p.mask) {
       const child = new VisionGraph(ctx, 'mask.')
       const width = p.mask_channels as number
@@ -167,11 +212,12 @@ const roiHeads: LayerDef = {
       const masks = g.block('mask', 'Mask RoIAlign → mask head', [map, rois], child, y,
         'The fixed-R diagram sends every RoI through the mask head.', { spatial: { kind: 'crop' } })
       outputs.push(['Mask RoIAlign crops', { ...crop, shape: [batch, count, channels, 14, 14] }], ['Per-class mask logits', masks])
-      stages.push(...parameterSteps([['Optional mask head and predictor', child.params]]))
+      dimensions.push(
+        shapeStep('Mask RoIAlign crop', '(C, H, W) \\to (C, 14, 14)', input.slice(1), [channels, 14, 14]),
+        shapeStep('Mask head: 2×2 up-convolution doubles the resolution, then 1×1 per-class logits', '(C, 14, 14) \\to (K, 28, 28)', [width, 14, 14], [classes, 28, 28]),
+      )
     }
-    return g.finish('roi-heads', 'RoI heads', logits, outputs, [
-      { label: 'Fixed RoIs per image', formula: 'R', result: n(count) },
-    ], stages, 'The actual number of RoIs varies. Here R controls activation sizes and all regions share the same weights.')
+    return g.finish('roi-heads', 'RoI heads', logits, outputs, dimensions, undefined, 'The actual number of RoIs varies. Here R controls activation sizes and all regions share the same weights.')
   },
 }
 
@@ -189,7 +235,6 @@ const retinaNetHead: LayerDef = {
     const classes = p.classes as number
     const maps = pyramid(imageShape(input, 'RetinaNet head'), p.first_level as number, p.levels as number)
     const feature = g.show('pyramid', 'Pyramid · finest map', 'input', input)
-    const stages: [string, typeof g.params][] = []
     const tower = (id: string, label: string, out: number) => {
       const child = new VisionGraph(ctx, `${id}.`)
       let x = child.show('x', 'Feature map', 'input', input)
@@ -197,7 +242,6 @@ const retinaNetHead: LayerDef = {
         x = child.activate(`relu${i}`, child.conv(`conv${i}`, '3×3 conv', x, input[1], 3, 1, 1), 'ReLU')
       }
       x = child.conv('predict', '3×3 prediction', x, out, 3, 1, 1)
-      stages.push([label, child.params])
       return g.block(id, label, [feature], child, x, 'One tower reused at every feature pyramid level.')
     }
     const cls = tower('cls', 'Classification tower', anchors * classes)
@@ -222,9 +266,12 @@ const retinaNetHead: LayerDef = {
       { shapes: [classMaps[0].shape, boxMaps[0].shape] })
     outputs.push(['Concatenated class logits', allClasses], ['Concatenated box deltas', allBoxes])
     return g.finish('retina-head', 'RetinaNet head', predictions, outputs,
-      [...anchorSteps(maps, anchors), { label: `Chain carries ${maps[0].name} class logits`, formula: '(N,A C,H_{min},W_{min})' },
-        { label: 'Focal loss downweights easy examples', formula: '\\mathrm{FL}(p_t)=-\\alpha_t(1-p_t)^\\gamma\\log(p_t)' }],
-      parameterSteps(stages))
+      [...anchorSteps(maps, anchors),
+        { label: 'Classification tower output channels: K logits per anchor', formula: 'A\\cdot K', substitution: `${n(anchors)}\\cdot ${n(classes)}`, result: n(anchors * classes) },
+        { label: 'Box tower output channels: four deltas per anchor', formula: '4A', substitution: `4\\cdot ${n(anchors)}`, result: n(4 * anchors) },
+        shapeStep('Per-level class logits', '(C, H, W) \\to (AK, H, W)', input.slice(1), imageWith(input, anchors * classes).slice(1)),
+        { label: `Chain carries ${maps[0].name} class logits`, formula: '(N,A K,H_{min},W_{min})' },
+        { label: 'Focal loss downweights easy examples', formula: '\\mathrm{FL}(p_t)=-\\alpha_t(1-p_t)^\\gamma\\log(p_t)' }])
   },
 }
 
@@ -246,7 +293,7 @@ const yoloV1Head: LayerDef = {
     const x = g.show('x', 'Features', 'input', imageShape(input, 'YOLOv1 head'))
     if (input[2] !== grid || input[3] !== grid) throw new DimensionError(`YOLOv1 head needs a ${grid}×${grid} feature map. Adjust grid_size or the backbone.`)
     const flat = g.op('flat', 'Flatten', 'elementwise', x, 'Flatten')
-    const hidden = g.activate('activation', g.op('fc1', 'Fully connected', 'linear', flat, 'Linear', { out_features: p.hidden }), 'Leaky ReLU')
+    const hidden = g.activate('activation', g.op('fc1', 'Fully connected (flat → hidden)', 'linear', flat, 'Linear', { out_features: p.hidden }), 'Leaky ReLU')
     const dropout = g.op('dropout', 'Dropout', 'elementwise', hidden, 'Dropout')
     const predictions = g.op('fc2', 'Predict grid values', 'linear', dropout, 'Linear', { out_features: grid * grid * perCell })
     const output = g.show('grid', 'Prediction grid', 'output', [input[0], grid, grid, perCell], [predictions], {
@@ -256,7 +303,12 @@ const yoloV1Head: LayerDef = {
     const boxOutput = g.show('boxes', 'Coordinates and confidence', 'output', [input[0], grid, grid, boxes, 5], [output])
     const classOutput = g.show('scores', 'Class scores', 'output', [input[0], grid, grid, classes], [output])
     return g.finish('yolov1-head', 'YOLOv1 head', output, [['Chain output · prediction grid', output], ['Boxes and confidence', boxOutput], ['Shared class scores', classOutput]],
-      [{ label: 'Values per grid cell', formula: '5B+C', substitution: `5\\cdot${n(boxes)}+${n(classes)}`, result: n(perCell) }])
+      [
+        { label: 'Values per grid cell', formula: '5B+C', substitution: `5\\cdot${n(boxes)}+${n(classes)}`, result: n(perCell) },
+        { label: 'Flattened feature map', formula: 'C\\cdot S\\cdot S', substitution: `${n(input[1])}\\cdot ${grid}\\cdot ${grid}`, result: n(input[1] * grid * grid) },
+        { label: 'Prediction vector', formula: 'S\\cdot S\\cdot(5B+C)', substitution: `${grid}\\cdot ${grid}\\cdot ${n(perCell)}`, result: n(grid * grid * perCell) },
+        shapeStep('Reshaped into the grid', '(N, S^2(5B+C)) \\to (N, S, S, 5B+C)', [input[0], grid * grid * perCell], output.shape),
+      ])
   },
 }
 

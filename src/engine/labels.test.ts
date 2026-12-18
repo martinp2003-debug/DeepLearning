@@ -10,7 +10,7 @@ describe('plain-text strings shown to the student', () => {
       layers: [{ id: 'a', type: 'LSTM', params: { hidden_size: 64, num_layers: 2, bidirectional: true } }],
     })
     const labels = r.layers[0].explain.flatMap((s) => s.steps.map((st) => st.label))
-    expect(labels).toContain('Layer 1 (I_1 = 128, i.e. D·H_out = 2·64), per direction')
+    expect(labels).toContain('Layer 1 (input size I₁ = D × output size = 2 × 64), per direction')
     expect(labels.filter((l) => /[\\{}]/.test(l))).toEqual([])
   })
 

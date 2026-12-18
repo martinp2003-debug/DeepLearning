@@ -56,6 +56,71 @@ describe('vision composites', () => {
   })
 })
 
+const explainCases = [
+  ['BasicBlock', [1, 64, 15, 17], {}],
+  ['Bottleneck', [1, 64, 15, 17], { stride: 2 }],
+  ['InvertedResidual', [1, 16, 15, 17], { out_channels: 24, stride: 2 }],
+  ['Inception', [1, 192, 15, 17], { torchvision_3x3: true }],
+  ['FPN', [1, 256, 15, 17], { resnet50_tail: true }],
+  ['RPN', [1, 16, 15, 17], {}],
+  ['RoIHeads', [1, 4, 15, 17], { classes: 3, box_hidden: 8, proposals: 2, mask: true }],
+  ['RetinaNetHead', [1, 16, 15, 17], { classes: 3, depth: 1 }],
+  ['YOLOv1Head', [1, 16, 2, 2], { classes: 3, grid_size: 2, hidden: 8 }],
+  ['UNetClassic', [1, 1, 64, 68], { base_channels: 2, depth: 2, classes: 3 }],
+] as const
+
+describe('vision explanations (P1-1)', () => {
+  it.each(explainCases)('%s: valid KaTeX, dimension steps and a parameter breakdown that adds up', (type, input, params) => {
+    const layer = compute(type, [...input], params)
+    expect(layer.error).toBeNull()
+    const [dims, parameters] = layer.explain
+    expect(dims.steps.filter((s) => s.formula && s.result).length).toBeGreaterThan(0)
+    const total = parameters.steps.find((s) => s.label === 'Total weights and biases')!
+    expect(total.result!.replace(/\\,/g, '')).toBe(String(layer.trainable))
+    // a real breakdown: more than the total alone, each line with a formula or a substitution
+    const lines = parameters.steps.filter((s) => s !== total && s.result)
+    expect(lines.length).toBeGreaterThan(1)
+    for (const step of [...dims.steps, ...parameters.steps]) {
+      for (const tex of [step.formula, step.substitution, step.result]) if (tex) katex.renderToString(tex, { throwOnError: true })
+    }
+  })
+
+  it('Bottleneck breaks 75 008 into reduce, spatial, expand and shortcut', () => {
+    const steps = compute('Bottleneck', [1, 64, 15, 17], { stride: 2 }).explain[1].steps
+    const labels = steps.map((s) => s.label)
+    for (const l of ['1×1 reduce', '3×3 spatial', '1×1 expand', '1×1 shortcut']) expect(labels).toContain(l)
+    expect(steps.find((s) => s.label === '3×3 spatial')).toMatchObject({ formula: expect.stringContaining('P_{\\text{conv}}'), result: '36\\,992' })
+  })
+
+  it('forwards a compact equation to the nodes of the Inside view', () => {
+    const graph = compute('Bottleneck', [1, 64, 15, 17]).internals!.graphs[0]
+    const conv = graph.nodes.find((x) => x.id === 'conv1')!.detail!.nodes.find((x) => x.id === 'conv')!
+    expect(conv.formula).toContain('W \\ast x')
+    expect(conv.formula).toContain('\\lfloor')
+    const relu = graph.nodes.find((x) => x.id === 'conv1')!.detail!.nodes.find((x) => x.id === 'activation')!
+    expect(relu.formula).toBe('\\max(0, x)')
+  })
+
+  it('Inception labels branch 3 as 1×1 → 3×3 (5×5 repl.) only with torchvision_3x3', () => {
+    const labels = (p: Record<string, boolean>) => compute('Inception', [1, 192, 8, 8], p).internals!.graphs[0].nodes.filter((x) => x.id.startsWith('branch')).map((x) => x.label)
+    expect(labels({ torchvision_3x3: true })).toEqual(['1×1', '1×1 → 3×3', '1×1 → 3×3 (5×5 repl.)', 'Pool → 1×1'])
+    expect(labels({ torchvision_3x3: false })[2]).toBe('1×1 → 5×5')
+  })
+})
+
+describe('FPN and RPN pass-through (P1-2)', () => {
+  it('FPN with resnet50_tail says that C3–C5 (13 bottlenecks) are counted inside it', () => {
+    const layer = compute('FPN', [1, 256, 15, 17], { resnet50_tail: true })
+    expect(layer.warnings.join(' ')).toMatch(/13 ResNet-50 bottlenecks of C3–C5/)
+    expect(layer.explain[1].steps[0].label).toContain('13 bottlenecks')
+    expect(compute('FPN', [1, 256, 15, 17]).warnings).toEqual([])
+  })
+  it('RPN notes that it carries the finest map forward', () => {
+    const layer = compute('RPN', [1, 16, 15, 17], { proposals: 1000 })
+    expect(layer.warnings[0]).toBe('Carries P2 forward; see Inside view for 1,000 proposals.')
+  })
+})
+
 function findShapes(graph: InternalGraph, id: string): number[][] | undefined {
   for (const node of graph.nodes) {
     if (node.id === id) return node.shapes

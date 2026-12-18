@@ -91,6 +91,37 @@ describe('TransformerDecoder', () => {
   it('small config (64, 4, 128), 2 layers = 2 × 50 240', () => {
     expect(run([1, 5, 64], 'TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 128 }).totalTrainable).toBe(100_480)
   })
+  it('cross_attention = true is the PyTorch default (explicit true gives the same count)', () => {
+    const base = { num_layers: 2, nhead: 8, dim_feedforward: 1024 }
+    const implicit = run([1, 5, 256], 'TransformerDecoder', base)
+    const explicit = run([1, 5, 256], 'TransformerDecoder', { ...base, cross_attention: true })
+    expect(explicit.totalTrainable).toBe(implicit.totalTrainable)
+  })
+  it('cross_attention = false (GPT decoder-only) drops cross-attention + norm3 (2 × (263 168 + 512) = 527 360 params at E = 256, 2 layers)', () => {
+    const base = { num_layers: 2, nhead: 8, dim_feedforward: 1024 }
+    const withCross = run([1, 5, 256], 'TransformerDecoder', base)
+    const gpt = run([1, 5, 256], 'TransformerDecoder', { ...base, cross_attention: false })
+    expect(withCross.totalTrainable - gpt.totalTrainable).toBe(2 * (4 * 256 * 256 + 4 * 256 + 2 * 256))
+    const names = gpt.layers[0].params.map((g) => g.name)
+    expect(names).not.toContain('layers.0.multihead_attn.out_proj.weight')
+    expect(names).not.toContain('layers.0.norm3.weight')
+    expect(names).toContain('layers.0.norm2.weight')
+    const text = JSON.stringify(gpt.layers[0].explain)
+    expect(text).not.toContain('Cross-attention')
+    // per layer: self-attention + FFN + 2 LayerNorm; the table total matches the explanation
+    const E = 256, F = 1024
+    expect(gpt.totalTrainable).toBe(2 * ((4 * E * E + 4 * E) + (2 * E * F + F + E) + 4 * E))
+  })
+  it('cross_attention = false removes cross-attention and the memory input from the Inside graph', () => {
+    const r = run([1, 5, 64], 'TransformerDecoder', { num_layers: 1, nhead: 4, dim_feedforward: 128, cross_attention: false })
+    const g = r.layers[0].internals!.graphs[0]
+    const ids = g.nodes.map((x) => x.id)
+    expect(ids).not.toContain('mem')
+    expect(ids).not.toContain('ca')
+    expect(ids).toContain('sa')
+    expect(ids).toContain('norm2')
+    expect(ids).not.toContain('norm3')
+  })
 })
 
 describe('Transformer (nn.Transformer)', () => {
