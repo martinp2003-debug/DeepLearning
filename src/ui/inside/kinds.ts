@@ -27,7 +27,7 @@ export const KIND_STYLE: Record<InternalKind, { color: string; name: string }> =
   matmul: { color: '#ffd6e7', name: 'matrix product (nothing to learn)' },
   softmax: { color: '#eebefa', name: 'softmax' },
   split: { color: '#c5f6fa', name: 'cut, join or reshape' },
-  concat: { color: '#c5f6fa', name: 'split / concat (reshape)' },
+  concat: { color: '#c5f6fa', name: 'cut, join or reshape' },
   norm: { color: '#c3fae8', name: 'normalization' },
   block: { color: '#d0bfff', name: 'group of steps (open to see inside)' },
 }

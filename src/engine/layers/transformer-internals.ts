@@ -87,7 +87,7 @@ export function attentionGraph(a: AttentionSpec, get: Lookup): InternalGraph {
     repeat: 1,
     facts: [
       { label: 'Head size', tex: `d_k = E / h = ${n(E)} / ${h} = ${n(dk)}`, note: 'The heads share the E features, so more heads do not add parameters.' },
-      { label: 'Attention scores', tex: `N \\cdot h \\cdot L \\cdot S = ${n(N)} \\cdot ${h} \\cdot ${n(L)} \\cdot ${n(S)} = ${n(scoreElements)}`, note: 'One score per image or sentence, per head and per pair (query, key). With S = L, doubling the length multiplies this memory by 4.' },
+      { label: 'Attention scores', tex: `N \\cdot h \\cdot L \\cdot S = ${n(N)} \\cdot ${h} \\cdot ${n(L)} \\cdot ${n(S)} = ${n(scoreElements)}`, note: 'One score per image or sentence, per head and per pair (query, key).' },
     ],
     attention: { heads: h, dk, embed: E, queryLength: L, keyLength: S, scoreShape: [N, h, L, S], scoreElements, masked: a.masked, cross: a.cross },
   }
