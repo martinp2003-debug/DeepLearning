@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parsePyTorch } from './pytorch'
-import { runArchitecture } from '../index'
+import { exportArchitecture, importArchitecture, internalsParamTotal, runArchitecture } from '../index'
 import LENET from '../../../tests/fixtures/lenet.py?raw'
 
 const types = (code: string) => parsePyTorch(code).layers.map((l) => l.type)
@@ -261,12 +261,12 @@ enc = nn.Sequential(nn.TransformerEncoder(layer, num_layers=3))
     expect(r.layers[0]).toMatchObject({ type: 'TransformerDecoder', params: { num_layers: 2, nhead: 2 } })
   })
 
-  it('nn.Transformer: positional and keyword arguments, d_model inferred', () => {
+  it('nn.Transformer: positional and keyword arguments, d_model checked', () => {
     const r = parsePyTorch('m = nn.Sequential(nn.Transformer(256, 4, 3, num_decoder_layers=2, dim_feedforward=1024, activation="gelu", norm_first=True, bias=False, batch_first=True))')
     expect(r.unsupported).toEqual([])
     expect(r.layers[0].type).toBe('Transformer')
     expect(r.layers[0].params).toEqual({ nhead: 4, num_encoder_layers: 3, num_decoder_layers: 2, dim_feedforward: 1024, activation: 'gelu', norm_first: true, bias: false })
-    expect(r.warnings.some((w) => w.includes('d_model declared = 256') && w.includes('inferred'))).toBe(true)
+    expect(r.warnings.some((w) => w.includes('d_model declared = 256') && w.includes('checked'))).toBe(true)
     expect(r.warnings.some((w) => w.includes('tgt_len'))).toBe(true)
     expect(r.warnings.some((w) => w.includes('batch_first'))).toBe(false)
   })
@@ -405,5 +405,235 @@ class Net(nn.Module):
     const r = parsePyTorch('print("hi")')
     expect(r.layers).toEqual([])
     expect(r.warnings.length).toBeGreaterThan(0)
+  })
+})
+
+describe('PyTorch audit regressions', () => {
+  const run = (code: string, input: number[]) =>
+    runArchitecture({ version: 1, framework: 'pytorch', input, layers: parsePyTorch(code).layers })
+
+  it.each(['constructor', 'hasOwnProperty', 'toString', '__proto__'])(
+    'reports unknown nn.%s without touching inherited properties', (name) => {
+      const result = parsePyTorch(`model = nn.Sequential(nn.${name}(), nn.ReLU())`)
+      expect(result.layers.map((l) => l.type)).toEqual(['ReLU'])
+      expect(result.unsupported).toEqual([expect.objectContaining({ line: 1, reason: expect.stringContaining(`nn.${name}`) })])
+    },
+  )
+
+  it.each(['('.repeat(5000) + '8' + ')'.repeat(5000), '-'.repeat(5000) + '8', '2**'.repeat(5000) + '1'])(
+    'reports deeply recursive expressions and preserves sibling layers (%#)', (expression) => {
+      const result = parsePyTorch(`model = nn.Sequential(\n  nn.Linear(${expression}, 4),\n  nn.ReLU())`)
+      expect(result.layers.map((l) => l.type)).toEqual(['ReLU'])
+      expect(result.unsupported[0]).toMatchObject({ line: 2, reason: expect.stringContaining('depth limit') })
+    },
+  )
+
+  it.each([
+    ['nn.Linear(out_features=4)', 'in_features'],
+    ['nn.Conv2d(out_channels=4, kernel_size=3)', 'in_channels'],
+    ['nn.GRU(hidden_size=4)', 'input_size'],
+    ['nn.BatchNorm2d(affine=False)', 'num_features'],
+    ['nn.TransformerEncoderLayer(nhead=2)', 'd_model'],
+    ['nn.TransformerDecoder(nn.TransformerDecoderLayer(nhead=2), 1)', 'd_model'],
+    ['nn.LayerNorm(bias=False)', 'normalized_shape'],
+  ])('requires PyTorch constructor dimensions in %s', (expr, argument) => {
+    const result = parsePyTorch(`model = nn.Sequential(${expr})`)
+    expect(result.layers).toEqual([])
+    expect(result.unsupported[0]).toMatchObject({ line: 1, reason: expect.stringContaining(`"${argument}" is missing`) })
+  })
+
+  it.each([
+    ['nn.Linear(10, 4)', [2, 8], 'in_features = 10'],
+    ['nn.Conv2d(3, 4, 3)', [2, 5, 9, 9], 'in_channels = 3'],
+    ['nn.GRU(8, 4, batch_first=True)', [2, 7, 5], 'input_size = 8'],
+    ['nn.GroupNorm(2, 8)', [2, 4, 5, 6], 'num_channels = 8'],
+    ['nn.TransformerEncoder(nn.TransformerEncoderLayer(16, 2), 1)', [2, 7, 8], 'd_model = 16'],
+    ['nn.Transformer()', [2, 7, 64], 'd_model = 512'],
+    ['nn.LayerNorm((7, 8))', [2, 8, 7], 'normalized_shape = 7×8'],
+    ['nn.LayerNorm((2, 7, 8))', [7, 8], 'normalized_shape = 2×7×8'],
+  ] as const)('checks the actual incoming shape for %s', (expr, input, declared) => {
+    const result = run(`model = nn.Sequential(nn.Identity(), ${expr})`, [...input])
+    expect(result.errors).toEqual([expect.objectContaining({
+      index: 1, message: expect.stringContaining(`Declared ${declared} does not match`),
+    })])
+    expect(result.output).toBeNull()
+  })
+
+  it('checks intermediate shapes and retains the constraint through JSON round trips', () => {
+    const layers = parsePyTorch('nn.Sequential(nn.Linear(8, 5), nn.Linear(6, 4))').layers
+    const saved = importArchitecture(exportArchitecture({ version: 1, framework: 'pytorch', input: [2, 8], layers }))
+    expect(saved.ok).toBe(true)
+    if (!saved.ok) throw new Error(saved.errors.join('\n'))
+    expect(runArchitecture(saved.architecture).errors[0]).toMatchObject({
+      index: 1, message: expect.stringContaining('propagated input 2×5'),
+    })
+  })
+
+  it('uses the final bindings in constructor order when forward is unverified', () => {
+    const result = parsePyTorch(`class Net(nn.Module):
+    def __init__(self):
+        self.fc = nn.Linear(8, 99)
+        self.act = nn.ReLU()
+        self.fc = nn.Linear(8, 4)
+    def forward(self, x):
+        return self.fc(x) + x`)
+    expect(result.unverifiedForward).toBe(true)
+    expect(result.layers.map((l) => [l.id, l.params.out_features])).toEqual([['fc', 4], ['act', undefined]])
+    expect(result.unsupported[0].line).toBe(7)
+  })
+
+  it('warns for shared and unused storage, including two names bound to one module', () => {
+    const result = parsePyTorch(`class Net(nn.Module):
+    def __init__(self):
+        self.fc = nn.Linear(8, 8)
+        self.alias = self.fc
+        self.unused = nn.Linear(8, 4)
+        self.relu = nn.ReLU()
+    def forward(self, x):
+        return self.alias(self.fc(x))`)
+    expect(result.unsupported).toEqual([])
+    expect(result.layers.map((l) => l.id)).toEqual(['fc', 'alias'])
+    expect(result.parameterWarnings).toEqual([
+      expect.stringMatching(/self.unused.*excluded from the displayed total/),
+      expect.stringMatching(/self.fc.*shared weights.*once per call/),
+    ])
+  })
+
+  it.each([
+    ['BatchNorm1d', [2, 8, 6]], ['BatchNorm2d', [2, 8, 6, 6]], ['BatchNorm3d', [2, 8, 6, 6, 6]],
+  ] as const)('honors bias=False on %s and keeps the 2C buffer convention', (layer, input) => {
+    const code = `nn.Sequential(nn.${layer}(8, bias=False))`
+    const result = run(code, [...input])
+    expect(result.totalTrainable).toBe(8)
+    expect(result.totalBiases).toBe(0)
+    expect(result.totalNonTrainable).toBe(16)
+    expect(result.layers[0].params.map((g) => g.name)).toEqual(['weight', 'running_mean', 'running_var'])
+    expect(result.layers[0].explain[1].steps[1]).toMatchObject({ label: 'β (shift)', result: '0' })
+    expect(parsePyTorch(code).warnings).toContainEqual(expect.stringContaining('num_batches_tracked'))
+    const noAffine = run(`nn.Sequential(nn.${layer}(8, affine=False, bias=True, track_running_stats=False))`, [...input])
+    expect(noAffine.layers[0].params).toEqual([])
+  })
+
+  it.each([
+    ['nn.TransformerEncoderLayer(16, 4, 32, bias=False, batch_first=True)', 2080],
+    ['nn.TransformerEncoder(nn.TransformerEncoderLayer(16, 4, 32, bias=False, batch_first=True), 2)', 4160],
+    ['nn.TransformerDecoderLayer(16, 4, 32, bias=False, batch_first=True)', 3120],
+    ['nn.TransformerDecoder(nn.TransformerDecoderLayer(16, 4, 32, bias=False, batch_first=True), 2)', 6240],
+  ] as const)('omits all biases and keeps internal graphs balanced for %s', (expr, expected) => {
+    const result = run(`nn.Sequential(${expr})`, [2, 7, 16])
+    expect(result.errors).toEqual([])
+    expect(result.totalTrainable).toBe(expected)
+    expect(result.totalBiases).toBe(0)
+    expect(internalsParamTotal(result.layers[0].internals!)).toBe(expected)
+    expect(result.layers[0].explain[1].steps.at(-1)?.result?.replaceAll('\\,', '')).toBe(String(expected))
+  })
+
+  it('counts frozen embedding storage separately from trainable parameters', () => {
+    const result = run("nn.Sequential(nn.Embedding(101, 16, _freeze=True))", [3, 7])
+    expect(result.output).toEqual([3, 7, 16])
+    expect(result.totalTrainable).toBe(0)
+    expect(result.totalNonTrainable).toBe(1616)
+    expect(result.layers[0].params[0]).toMatchObject({ name: 'weight', kind: 'weight', trainable: false, count: 1616 })
+  })
+
+  it('warns when an unmapped option can change totals', () => {
+    const result = parsePyTorch('nn.Sequential(nn.Linear(8, 4, new_option=True))')
+    expect(result.warnings).toContainEqual(expect.stringMatching(/new_option.*effect.*has not been verified/))
+  })
+
+  const constructor = `WIDTH = 12
+class Net(nn.Module):
+    def __init__(self, hidden=WIDTH, output=4):
+        self.a = nn.Linear(8, hidden)
+        self.b = nn.Linear(hidden, output)
+    def forward(self, x):
+        return self.b(self.a(x))
+WIDTH = 42`
+
+  it('binds positional and keyword instantiation arguments over definition-time defaults', () => {
+    const result = run(`${constructor}\nmodel = Net(16, output=5)`, [2, 8])
+    expect(result.output).toEqual([2, 5])
+    expect(result.totalTrainable).toBe(229)
+    expect(run(`${constructor}\nmodel = Net(output=5)`, [2, 8]).totalTrainable).toBe(173)
+  })
+
+  it.each(['hidden=read_width()', 'unknown=8', '8, hidden=4'])('reports invalid explicit arguments at the instantiation line (%s)', (args) => {
+    const result = parsePyTorch(`${constructor}\nmodel = Net(${args})`)
+    expect(result.layers).toEqual([])
+    expect(result.unsupported).toEqual([expect.objectContaining({ line: 9, text: `Net(${args})` })])
+  })
+
+  it('keeps the first insertion slot and last value for duplicate OrderedDict keys', () => {
+    const code = `nn.Sequential(OrderedDict([
+        ("fc", nn.Linear(8, 9)), ("act", nn.ReLU()), ("fc", nn.Linear(8, 4))
+    ]))`
+    expect(parsePyTorch(code).layers.map((l) => l.id)).toEqual(['fc', 'act'])
+    expect(run(code, [2, 8]).totalTrainable).toBe(36)
+  })
+})
+
+describe('PyTorch audit forward patterns', () => {
+  const calculate = (code: string, input: number[]) => {
+    const parsed = parsePyTorch(code)
+    expect(parsed.unsupported).toEqual([])
+    expect(parsed.unverifiedForward).toBeFalsy()
+    return runArchitecture({ version: 1, framework: 'pytorch', input, layers: parsed.layers })
+  }
+
+  it('traces ModuleList iteration and literal indexing in actual call order', () => {
+    const result = calculate(`class Net(nn.Module):
+    def __init__(self):
+        self.layers = nn.ModuleList([nn.Linear(8, 8), nn.ReLU()])
+        self.extra = nn.ModuleList([nn.Linear(8, 3)])
+    def forward(self, x):
+        for layer in self.layers:
+            x = layer(x)
+        return self.extra[0](x)`, [2, 8])
+    expect(result.layers.map((l) => l.type)).toEqual(['Linear', 'ReLU', 'Linear'])
+    expect(result.output).toEqual([2, 3])
+    expect(result.totalTrainable).toBe(99)
+  })
+
+  it.each(['self.conv(x).flatten(1)', 'features.flatten(1)', 'features.view(-1, 144)', 'features.view(features.shape[0], -1)'])(
+    'traces chained and local tensor methods (%s)', (expr) => {
+      const statement = expr.startsWith('features') ? 'features = self.conv(x)\n        ' : ''
+      const result = calculate(`class Net(nn.Module):
+    def __init__(self):
+        self.conv = nn.Conv2d(3, 4, 3)
+    def forward(self, x):
+        ${statement}return ${expr}`, [2, 3, 8, 8])
+      expect(result.output).toEqual([2, 144])
+    },
+  )
+
+  it('rejects a view that would change the batch in PyTorch', () => {
+    const result = calculate(`class Net(nn.Module):
+    def forward(self, x):
+        return x.view(-1, 4)`, [2, 8])
+    expect(result.output).toBeNull()
+    expect(result.errors[0].message).toContain('each sample has 8')
+  })
+
+  it('resolves constructor attributes in interpolate and accepts the dropout training flag', () => {
+    const result = calculate(`class Net(nn.Module):
+    def __init__(self, scale=2):
+        self.scale = scale
+    def forward(self, x):
+        x = F.interpolate(x, scale_factor=self.scale, mode="nearest")
+        return F.dropout(x, p=0.25, training=self.training)
+model = Net(3)`, [2, 3, 10, 12])
+    expect(result.output).toEqual([2, 3, 30, 36])
+    expect(result.layers.map((l) => l.type)).toEqual(['Upsample', 'Dropout'])
+  })
+
+  it.each(['GRU', 'LSTM'])('folds %s tuple unpacking and the final-step slice into one recurrent row', (type) => {
+    const result = calculate(`class Net(nn.Module):
+    def __init__(self):
+        self.rnn = nn.${type}(8, 12, batch_first=True)
+    def forward(self, x):
+        out, hidden = self.rnn(x)
+        return out[:, -1, :]`, [3, 7, 8])
+    expect(result.layers.map((l) => l.type)).toEqual([type])
+    expect(result.output).toEqual([3, 12])
   })
 })

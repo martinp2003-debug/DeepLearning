@@ -228,6 +228,41 @@ test('PyTorch import follows LeNet forward and calculates both uses of its pool'
   await expect(page.getByTestId('summary-output-shape')).toHaveText('(1, 10)')
 })
 
+test('PyTorch paste switches the active framework and checks imported input sizes', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('framework-keras').click()
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-pytorch-item').click()
+  await page.getByTestId('import-pytorch-text').fill('# input: (3, 7, 8)\nmodel = nn.Sequential(nn.RNN(8, 12, batch_first=True))')
+  await page.getByTestId('import-pytorch-analyze').click()
+  await page.getByTestId('import-pytorch-apply').click()
+  await expect(page.getByTestId('framework-pytorch')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('summary-total-params')).toHaveText('264')
+
+  await page.getByTestId('input-dim-2').fill('9')
+  await page.getByTestId('calc-button').click()
+  await expect(page.getByText('Declared input_size = 8', { exact: false }).first()).toBeVisible()
+})
+
+test('an unverified PyTorch forward stays marked as partial after reload', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-pytorch-item').click()
+  await page.getByTestId('import-pytorch-text').fill(`# input: (2, 8)
+class Net(nn.Module):
+    def __init__(self):
+        self.fc = nn.Linear(8, 8)
+    def forward(self, x):
+        return self.fc(x) + x`)
+  await page.getByTestId('import-pytorch-analyze').click()
+  await expect(page.getByTestId('import-pytorch-report')).toContainText('Partial preview')
+  await page.getByTestId('import-pytorch-apply').click()
+  await expect(page.getByTestId('pytorch-import-notes')).toContainText('Forward execution is unverified')
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('nn-dims:v1'))).toContain('Forward execution is unverified')
+  await page.reload()
+  await expect(page.getByTestId('pytorch-import-notes')).toContainText('Forward execution is unverified')
+})
+
 test('JSON import: invalid JSON shows an error, a valid export round-trips', async ({ page }) => {
   await seed(page)
   await page.getByTestId('file-menu').click()
