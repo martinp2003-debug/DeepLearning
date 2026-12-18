@@ -1,10 +1,10 @@
 import katex from 'katex'
 import { describe, expect, it } from 'vitest'
-import fixtures from '../../../tests/fixtures/torch-vision.json'
-import { visionPresets } from '../../presets/vision'
-import { type InternalGraph, type LayerInstance, internalsParamTotal, runArchitecture } from '../index'
-import { ownedTensorCounts } from '../internals'
-import { parsePyTorch } from '../io/pytorch'
+import fixtures from '../fixtures/torch-vision.json'
+import { visionPresets } from '@/presets/vision'
+import { type InternalGraph, type LayerInstance, internalsParamTotal, runArchitecture } from '@/engine'
+import { ownedTensorCounts } from '@/engine/internals'
+import { parsePyTorch } from '@/engine/io/pytorch'
 
 function compute(type: string, input: number[], params: LayerInstance['params'] = {}) {
   return runArchitecture({ version: 1, framework: 'pytorch', input, layers: [{ id: 'vision', type, params }] }).layers[0]

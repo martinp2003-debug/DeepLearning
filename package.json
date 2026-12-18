@@ -14,7 +14,9 @@
     "test:e2e": "playwright test",
     "test:extension": "playwright test --config tests/e2e-extension/playwright.config.ts",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "check:arch": "node scripts/check-architecture.mjs",
+    "check": "pnpm lint && pnpm typecheck && pnpm check:arch && pnpm test && pnpm build && pnpm build:extension"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { runArchitecture, bytesFor, toMB } from './index'
-import { referenceCnn } from '../presets'
-import type { Architecture } from './types'
+import { runArchitecture, bytesFor, toMB } from '@/engine'
+import { referenceCnn } from '@/presets'
+import type { Architecture } from '@/engine'
 
 describe('reference CNN (spec)', () => {
   const r = runArchitecture(referenceCnn)
