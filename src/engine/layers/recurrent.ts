@@ -219,7 +219,7 @@ function makeRecurrent(kind: Kind): LayerDef {
             ...(proj > 0 ? [{ label: 'Projection weights (hidden → proj_size)', formula: 'H_{out}\\cdot H', substitution: `${n(Hout)}\\cdot ${n(H)}`, result: n(Hout * H) }] : []),
             { label: 'Input size of layer 0', formula: 'I_0', substitution: 'F', result: n(F) },
             ...(layers > 1
-              ? [{ label: 'Input size of layers 1 and up', formula: 'I_{l\\ge 1}', substitution: `D\\cdot H_{out} = ${D}\\cdot ${n(Hout)}`, result: n(D * Hout) }]
+              ? [{ label: 'Input size of layers 1 and up', formula: 'I_{l\\ge 1} = D\\cdot H_{out}', substitution: `${D}\\cdot ${n(Hout)}`, result: n(D * Hout) }]
               : []),
             biasStep,
             ...layerSteps,
