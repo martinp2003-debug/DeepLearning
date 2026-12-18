@@ -24,7 +24,7 @@ const PATCHES: Patch[] = [
 // ---------------------------------------------------------------- DiT-S/2
 
 const ditS = lazy(() => {
-  const t = 400
+  const t = 250
   const ab = alphaBar(t)
   const x0 = catLatent(32)
   const eps = gaussGrids(32, 32, 11, 4)
@@ -54,8 +54,8 @@ const ditSExample: WorkedExample = {
   input: {
     kind: 'latent',
     description:
-      'A cartoon cat, squeezed by a VAE into a 4×32×32 latent, then noised to step t = 400 of 1000 (about 20 % signal, 80 % noise). The batch holds 2 copies: one with the label “tabby cat”, one with no label (for guidance).',
-    visual: () => ({ kind: 'image', channels: showRgb(ditS().xt), caption: 'noisy latent x_t, 4 × 32 × 32 (3 channels shown as RGB)' }),
+      'A cartoon cat, squeezed by a VAE into a 4×32×32 latent, then noised to step t = 250 of 1000 (about half signal, half noise). The batch holds 2 copies: one with the label “tabby cat”, one with no label (for guidance).',
+    visual: () => ({ kind: 'image', channels: showRgb(ditS().xt, 0.4), caption: 'noisy latent x_t, 4 × 32 × 32 (3 channels shown as RGB)' }),
   },
   steps: [
     {
@@ -71,7 +71,7 @@ const ditSExample: WorkedExample = {
     {
       layerId: 'conditioning',
       text: 'The timestep and the class label become vectors and are summed into one conditioning vector c per image. It tells every block how noisy the input is and what to draw. The batch of 2 is for classifier-free guidance.',
-      visual: () => ({ kind: 'vectors', rows: cond(400, 'tabby cat', 21).rows, caption: 'first 64 of the embedding values (c = timestep + class)' }),
+      visual: () => ({ kind: 'vectors', rows: cond(250, 'tabby cat', 21).rows, caption: 'first 64 of the embedding values (c = timestep + class)' }),
     },
     {
       layerId: 'blocks',
@@ -85,7 +85,7 @@ const ditSExample: WorkedExample = {
     },
   ],
   output:
-    'A predicted noise ε̂ of 4×32×32 (plus a variance). The sampler subtracts a fraction of ε̂ from x_t to get a slightly cleaner latent, then repeats from t = 399, 398… down to 0. A VAE decoder finally turns the latent into the 256×256 picture.',
+    'A predicted noise ε̂ of 4×32×32 (plus a variance). The sampler subtracts a fraction of ε̂ from x_t to get a slightly cleaner latent, then repeats from t = 249, 248… down to 0. A VAE decoder finally turns the latent into the 256×256 picture.',
 }
 
 // ---------------------------------------------------------------- DiT-XL/2
@@ -150,7 +150,7 @@ const ditXlExample: WorkedExample = {
 // ---------------------------------------------------------------- Stable Diffusion U-Net
 
 const sd = lazy(() => {
-  const t = 500
+  const t = 300
   const ab = alphaBar(t)
   const x0 = catLatent(64)
   const eps = gaussGrids(64, 64, 41, 4)
@@ -163,8 +163,8 @@ const sdExample: WorkedExample = {
   input: {
     kind: 'latent',
     description:
-      'The prompt becomes 77 tokens × 768 numbers (CLIP). The 512×512 picture lives as a 4×64×64 latent, noised to t = 500. The U-Net receives the latent, t and the 77×768 prompt.',
-    visual: () => ({ kind: 'image', channels: showRgb(sd().xt), caption: 'noisy latent x_500, 4 × 64 × 64 (3 channels shown as RGB)' }),
+      'The prompt becomes 77 tokens × 768 numbers (CLIP). The 512×512 picture lives as a 4×64×64 latent, noised to t = 300. The U-Net receives the latent, t and the 77×768 prompt.',
+    visual: () => ({ kind: 'image', channels: showRgb(sd().xt, 0.4), caption: 'noisy latent x_300, 4 × 64 × 64 (3 channels shown as RGB)' }),
   },
   steps: [
     {
