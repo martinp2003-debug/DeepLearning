@@ -36,7 +36,7 @@ const linear: LayerDef = {
   type: 'Linear',
   label: 'Linear',
   category: 'classic',
-  description: 'Fully connected layer, applied on the last dimension: (N, …, F) → (N, …, out).',
+  description: 'Fully connected layer: every output is a weighted sum of all the input features. It acts on the last dimension only, (N, …, F) → (N, …, out_features).',
   params: [
     { key: 'out_features', label: 'out_features', kind: 'int', default: 128, min: 1 },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
@@ -100,7 +100,7 @@ const flatten: LayerDef = {
   type: 'Flatten',
   label: 'Flatten',
   category: 'classic',
-  description: 'Flattens dimensions from start_dim to end_dim: (N, C, H, W) → (N, C·H·W).',
+  description: 'Lines up all the values of each sample in one vector, so that a Linear layer can read a feature map: (N, C, H, W) → (N, C·H·W). Nothing is computed or lost.',
   params: [
     { key: 'start_dim', label: 'start_dim', kind: 'int', default: 1 },
     { key: 'end_dim', label: 'end_dim', kind: 'int', default: -1 },
@@ -109,11 +109,11 @@ const flatten: LayerDef = {
     const r = input.length
     const sd = p.start_dim as number
     const ed = p.end_dim as number
-    if (sd < -r || sd >= r) throw new DimensionError(`start_dim (${sd}) out of range for a rank-${r} tensor: expected in [${-r}, ${r - 1}]`)
-    if (ed < -r || ed >= r) throw new DimensionError(`end_dim (${ed}) out of range for a rank-${r} tensor: expected in [${-r}, ${r - 1}]`)
+    if (sd < -r || sd >= r) throw new DimensionError(`start_dim = ${sd} does not exist: this tensor has ${r} dimensions, so use a value from ${-r} to ${r - 1}. The usual choice is 1, which keeps the batch apart.`)
+    if (ed < -r || ed >= r) throw new DimensionError(`end_dim = ${ed} does not exist: this tensor has ${r} dimensions, so use a value from ${-r} to ${r - 1}. The usual choice is −1, the last dimension.`)
     const s = normDim(sd, r)
     const e = normDim(ed, r)
-    if (s > e) throw new DimensionError(`start_dim (${s}) must be ≤ end_dim (${e})`)
+    if (s > e) throw new DimensionError(`start_dim (${s}) comes after end_dim (${e}), so there is nothing to flatten. Choose a start_dim that is not larger than end_dim.`)
     const merged = input.slice(s, e + 1)
     const output = [...input.slice(0, s), product(merged), ...input.slice(e + 1)]
     const explain: ExplainSection[] = [
@@ -121,7 +121,7 @@ const flatten: LayerDef = {
         title: 'Dimensions',
         steps: [
           {
-            label: 'Flattened product',
+            label: 'Size of the merged dimension: the product of the sizes it replaces',
             formula: `\\prod_{i=${s}}^{${e}} S_i`,
             substitution: prodTex(merged),
             result: n(product(merged)),
@@ -131,7 +131,7 @@ const flatten: LayerDef = {
       },
       noParams,
     ]
-    const warnings = s === 0 && e > 0 ? ['start_dim = 0 also merges the batch dimension.'] : []
+    const warnings = s === 0 && e > 0 ? ['start_dim = 0 also merges the batch dimension, so the samples are mixed into one vector. Use start_dim = 1 to keep them apart.'] : []
     return { output, params: [], explain, warnings }
   },
 }
@@ -142,26 +142,26 @@ const reshape: LayerDef = {
   type: 'Reshape',
   label: 'Reshape',
   category: 'classic',
-  description: 'Reshapes (batch excluded). A single −1 is allowed, inferred from the element count.',
+  description: 'Rearranges the values of each sample into another shape, without changing them. Write −1 for one dimension to have it computed for you. The batch dimension is kept.',
   params: [{ key: 'shape', label: 'shape', kind: 'ints', default: -1, min: -1, help: 'Target shape without batch, e.g. 64,7,7 or -1' }],
   compute(input, p): ComputeResult {
     if (input.length < 1) throw new DimensionError('Reshape expects at least the batch dimension')
     const raw = Array.isArray(p.shape) ? (p.shape as number[]) : [p.shape as number]
     const bad = raw.find((v) => v === 0 || v < -1)
-    if (bad !== undefined) throw new DimensionError(`shape contains ${bad}: only integers ≥ 1 and a single −1 are allowed`)
+    if (bad !== undefined) throw new DimensionError(`shape contains ${bad}, which is not a valid size. Use whole numbers from 1 up, and at most one −1 for the dimension to compute.`)
     const nInfer = raw.filter((v) => v === -1).length
-    if (nInfer > 1) throw new DimensionError('shape contains several −1: only one is allowed')
+    if (nInfer > 1) throw new DimensionError('shape contains several −1, so their sizes cannot be worked out. Keep one −1 and give the other sizes.')
     const [N, ...rest] = input
     const total = product(rest)
     const known = product(raw.filter((v) => v !== -1))
     let target = raw
     if (nInfer === 1) {
       if (total % known !== 0) {
-        throw new DimensionError(`Cannot infer −1: ${n(total)} elements are not divisible by ${n(known)}`)
+        throw new DimensionError(`The −1 cannot be computed: each sample has ${total} values, which is not a multiple of ${known}, the product of the other sizes. Change one of them.`)
       }
       target = raw.map((v) => (v === -1 ? total / known : v))
     } else if (known !== total) {
-      throw new DimensionError(`Element count mismatch: input ${n(total)} (${rest.join('×') || '1'}) ≠ target ${n(known)} (${raw.join('×')})`)
+      throw new DimensionError(`A reshape cannot add or remove values: each sample has ${total} (${rest.join('×') || '1'}), but the target shape needs ${known} (${raw.join('×')}). Change shape, or use −1 for one dimension.`)
     }
     const output = [N, ...target]
     const steps: ExplainStep[] = [
@@ -211,38 +211,38 @@ function identityLayer(
 
 const dropout = identityLayer(
   'Dropout',
-  'Zeroes each activation with probability p (training). Shape unchanged.',
+  'Randomly sets a fraction p of the values to 0 during training, so the network cannot rely on any single one. This reduces overfitting. It does nothing at inference.',
   [{ key: 'p', label: 'p', kind: 'float', default: 0.5, min: 0, max: 1 }],
   'y = \\frac{m \\odot x}{1 - p}, \\quad m_i \\sim \\mathrm{Bernoulli}(1 - p)',
   (_i, p) => {
     const v = p.p as number
-    if (v >= 1) throw new DimensionError(`p (${v}) must be in [0, 1)`)
+    if (v >= 1) throw new DimensionError(`p = ${v} would remove every value. Choose a probability from 0 up to, but not including, 1; common values are 0.1 to 0.5.`)
   },
 )
 
-const relu = identityLayer('ReLU', 'max(0, x). Shape unchanged.', [], '\\mathrm{ReLU}(x) = \\max(0, x)')
-const relu6 = identityLayer('ReLU6', 'Clips activations to [0, 6]. Shape unchanged.', [], '\\mathrm{ReLU6}(x)=\\min(6,\\max(0,x))')
-const sigmoid = identityLayer('Sigmoid', 'Sigmoid. Shape unchanged.', [], '\\sigma(x) = \\frac{1}{1 + e^{-x}}')
-const tanh = identityLayer('Tanh', 'Hyperbolic tangent. Shape unchanged.', [], '\\tanh(x) = \\frac{e^{x} - e^{-x}}{e^{x} + e^{-x}}')
-const gelu = identityLayer('GELU', 'Gaussian Error Linear Unit. Shape unchanged.', [], '\\mathrm{GELU}(x) = x\\,\\Phi(x)')
-const silu = identityLayer('SiLU', 'Sigmoid Linear Unit (Swish), the usual activation of diffusion models. Shape unchanged.', [], '\\mathrm{SiLU}(x) = x\\,\\sigma(x) = \\frac{x}{1 + e^{-x}}')
-const identity = identityLayer('Identity', 'Returns its input unchanged. Useful as a placeholder for an optional layer.', [], 'y = x')
+const relu = identityLayer('ReLU', 'Keeps positive values and replaces negative ones by 0. This simple non-linearity lets stacked layers learn more than a single linear one could.', [], '\\mathrm{ReLU}(x) = \\max(0, x)')
+const relu6 = identityLayer('ReLU6', 'A ReLU that also cuts values above 6. The bounded range survives low-precision arithmetic, which is why mobile networks use it.', [], '\\mathrm{ReLU6}(x)=\\min(6,\\max(0,x))')
+const sigmoid = identityLayer('Sigmoid', 'Squeezes each value between 0 and 1, so it can be read as a probability or used as a gate. Typical for the output of a yes/no classifier.', [], '\\sigma(x) = \\frac{1}{1 + e^{-x}}')
+const tanh = identityLayer('Tanh', 'Squeezes each value between −1 and 1, centred on 0. Used in recurrent cells and at the output of image generators.', [], '\\tanh(x) = \\frac{e^{x} - e^{-x}}{e^{x} + e^{-x}}')
+const gelu = identityLayer('GELU', 'A smooth version of ReLU used in most Transformers. It multiplies x by Φ(x), the probability that a standard Gaussian variable is below x, so small negative values are reduced rather than cut.', [], '\\mathrm{GELU}(x) = x\\,\\Phi(x)')
+const silu = identityLayer('SiLU', 'A smooth version of ReLU, also called Swish: it multiplies x by its own sigmoid. Common in diffusion models and EfficientNet.', [], '\\mathrm{SiLU}(x) = x\\,\\sigma(x) = \\frac{x}{1 + e^{-x}}')
+const identity = identityLayer('Identity', 'Returns its input unchanged. It is useful to switch a layer off without renumbering the others.', [], 'y = x')
 const leaky = identityLayer(
   'LeakyReLU',
-  'ReLU with a negative slope. Shape unchanged.',
+  'A ReLU that multiplies negative values by a small slope instead of cutting them to 0. Gradients keep flowing, which helps GAN discriminators.',
   [{ key: 'negative_slope', label: 'negative_slope', kind: 'float', default: 0.01, min: 0 }],
   '\\mathrm{LeakyReLU}(x) = \\max(0, x) + \\alpha \\min(0, x)',
 )
 const softmax = identityLayer(
   'Softmax',
-  'Normalizes along dimension dim (sums to 1). Shape unchanged.',
+  'Turns scores into probabilities: all values become positive and sum to 1 along the chosen dimension. The largest score gets the largest share.',
   [{ key: 'dim', label: 'dim', kind: 'int', default: -1, help: 'Dimension (batch included), negative allowed' }],
   '\\mathrm{softmax}(x_i) = \\frac{e^{x_i}}{\\sum_j e^{x_j}}',
   (input, p) => {
     const d = p.dim as number
     const r = input.length
-    if (d < -r || d >= r) throw new DimensionError(`dim (${d}) out of range for a rank-${r} tensor: expected in [${-r}, ${r - 1}]`)
-    if (normDim(d, r) === 0) return ['Softmax over the batch dimension: probably unintended.']
+    if (d < -r || d >= r) throw new DimensionError(`dim = ${d} does not exist: this tensor has ${r} dimensions, so use a value from ${-r} to ${r - 1}. For class scores, use −1.`)
+    if (normDim(d, r) === 0) return ['dim = 0 is the batch dimension, so the probabilities would be shared between different samples. Use −1 to normalize the scores of each sample.']
   },
 )
 
@@ -261,7 +261,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
     type,
     label: `BatchNorm${dims}D`,
     category: 'classic',
-    description: `Batch normalization over the channel axis. Input ${expected}.`,
+    description: `Rescales each channel to mean 0 and variance 1, measured over the whole batch, then applies a learned scale and shift. It makes training faster and more stable. Input ${expected}.`,
     params: [
       { key: 'eps', label: 'eps', kind: 'float', default: 1e-5, min: 0 },
       { key: 'momentum', label: 'momentum', kind: 'float', default: 0.1, min: 0, max: 1 },
@@ -345,7 +345,7 @@ const layerNorm: LayerDef = {
   type: 'LayerNorm',
   label: 'LayerNorm',
   category: 'classic',
-  description: 'Normalizes over the last normalized_dims dimensions.',
+  description: 'Rescales the features of each sample to mean 0 and variance 1, without looking at the rest of the batch. It is the standard normalization of Transformers.',
   params: [
     { key: 'normalized_dims', label: 'normalized_dims', kind: 'int', default: 1, min: 1, help: 'Number of trailing dimensions normalized' },
     { key: 'elementwise_affine', label: 'elementwise_affine', kind: 'bool', default: true },
@@ -354,7 +354,7 @@ const layerNorm: LayerDef = {
   compute(input, p): ComputeResult {
     const nd = p.normalized_dims as number
     if (nd > input.length - 1) {
-      throw new DimensionError(`normalized_dims (${nd}) must be ≤ ${input.length - 1} (rank ${input.length} without the batch dimension)`)
+      throw new DimensionError(`normalized_dims = ${nd} is too large: this tensor has ${input.length - 1} dimension(s) after the batch. Use 1 to normalize the features only.`)
     }
     const shape = input.slice(input.length - nd)
     const affine = p.elementwise_affine as boolean
@@ -410,9 +410,9 @@ const groupNorm: LayerDef = {
   type: 'GroupNorm',
   label: 'GroupNorm',
   category: 'classic',
-  description: 'Normalizes each sample over groups of channels, independently of the batch. Input (N, C, …).',
+  description: 'Splits the channels into groups and rescales each group to mean 0 and variance 1, one sample at a time. It replaces batch normalization when batches are small, as in diffusion models.',
   params: [
-    { key: 'num_groups', label: 'num_groups', kind: 'int', default: 32, min: 1, help: 'Number of channel groups G. Must divide C. G = 1 normalizes all channels together, G = C is instance normalization.' },
+    { key: 'num_groups', label: 'num_groups', kind: 'int', default: 32, min: 1, help: 'Number of groups G the channels are split into; it must divide C. G = 1 normalizes all channels together, and G = C treats each channel alone.' },
     { key: 'eps', label: 'eps', kind: 'float', default: 1e-5, min: 0 },
     { key: 'affine', label: 'affine', kind: 'bool', default: true },
   ],
@@ -440,7 +440,7 @@ const instanceNorm2d: LayerDef = {
   type: 'InstanceNorm2d',
   label: 'InstanceNorm2D',
   category: 'classic',
-  description: 'Normalizes each channel of each sample over its H × W positions. Input (N, C, H, W).',
+  description: 'Rescales every channel of every image on its own to mean 0 and variance 1. It removes contrast differences between images, which helps style transfer and some GAN critics.',
   params: [
     { key: 'eps', label: 'eps', kind: 'float', default: 1e-5, min: 0 },
     { key: 'momentum', label: 'momentum', kind: 'float', default: 0.1, min: 0, max: 1 },
@@ -465,7 +465,7 @@ const instanceNorm2d: LayerDef = {
         }),
         { title: 'Parameters', steps },
       ],
-      warnings: input[2] * input[3] === 1 ? ['A single spatial position has zero variance: PyTorch refuses this in training mode.'] : undefined,
+      warnings: input[2] * input[3] === 1 ? ['Each channel has a single position, so its variance is 0 and there is nothing to normalize. PyTorch raises an error for this in training mode.'] : undefined,
     }
   },
 }
@@ -477,10 +477,10 @@ const upsample: LayerDef = {
   type: 'Upsample',
   label: 'Upsample',
   category: 'conv',
-  description: 'Enlarges the feature map by an integer factor without learned weights. Input (N, C, H, W).',
+  description: 'Enlarges a feature map by copying or blending neighbouring values, with nothing to learn. A convolution often follows to add detail. The number of channels does not change.',
   params: [
-    { key: 'scale_factor', label: 'scale_factor', kind: 'ints', default: 2, min: 1, help: 'Factor applied to H and W, or one value per dimension: 2,1.' },
-    { key: 'mode', label: 'mode', kind: 'enum', default: 'nearest', options: ['nearest', 'bilinear'], help: 'nearest copies the closest value, bilinear averages the 4 closest. Same output shape.' },
+    { key: 'scale_factor', label: 'scale_factor', kind: 'ints', default: 2, min: 1, help: 'How many times larger the output is. One number for both H and W, or one per dimension: 2,1 doubles the height only.' },
+    { key: 'mode', label: 'mode', kind: 'enum', default: 'nearest', options: ['nearest', 'bilinear'], help: 'nearest copies the closest value and gives visible squares; bilinear blends the 4 closest and gives a smooth result. Both have the same output shape.' },
   ],
   compute(input, p): ComputeResult {
     if (input.length !== 4) throw new DimensionError(rankMismatch('Upsample', '4', '(N, C, H, W)', input))

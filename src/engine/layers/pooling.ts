@@ -61,7 +61,7 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
     type,
     label: `${kind}Pool${dims}D`,
     category: 'conv',
-    description: `${isMax ? 'Max' : 'Average'} pooling ${dims}D. Input (N, C, ${spatialNames(dims).join(', ')}).`,
+    description: `${isMax ? 'Shrinks a feature map by keeping the strongest value of each window. Small shifts of a pattern then matter less.' : 'Shrinks a feature map by averaging each window, which smooths it.'} There is nothing to learn, and the number of channels does not change.`,
     params,
     compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
       if (input.length !== dims + 2) throw rankError(type, dims, input)
@@ -76,7 +76,7 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
       pad.forEach((pp, i) => {
         if (pp > Math.floor(k[i] / 2)) {
           throw new DimensionError(
-            `padding (${pp}) must be at most half the kernel size: ⌊k/2⌋ = ${Math.floor(k[i] / 2)} (dimension ${names[i]})`,
+            `padding = ${pp} is too large along ${names[i]}: with kernel_size ${k[i]} it can be at most ${Math.floor(k[i] / 2)}, otherwise some windows would contain only padding. Reduce padding or increase kernel_size.`,
           )
         }
       })
@@ -122,8 +122,8 @@ function makePool(kind: 'Max' | 'Avg', dims: 1 | 2 | 3): LayerDef {
       if (!isMax && pad.some((x) => x > 0)) {
         warnings.push(
           p.count_include_pad
-            ? 'count_include_pad = True: padding zeros count in the average.'
-            : 'count_include_pad = False: only real elements count in the average.',
+            ? 'The zeros added by padding are included in the averages (count_include_pad = True), so values near the borders are lower.'
+            : 'The zeros added by padding are left out of the averages (count_include_pad = False), so values near the borders are not lowered.',
         )
       }
       return {
@@ -142,7 +142,7 @@ function makeAdaptive(dims: 1 | 2 | 3): LayerDef {
     type,
     label: `AdaptiveAvgPool${dims}D`,
     category: 'conv',
-    description: `Adaptive average pooling ${dims}D: the output size is fixed.`,
+    description: `Averages regions of the feature map to reach the output size you choose, whatever the input size. With output_size 1 it gives one number per channel (global average pooling), a common step before a classifier.`,
     params: [{ key: 'output_size', label: 'output_size', kind: 'ints', default: 1, min: 1, help: 'Spatial output size: o or o1,o2' }],
     compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
       if (input.length !== dims + 2) throw rankError(type, dims, input)
@@ -161,7 +161,7 @@ function makeAdaptive(dims: 1 | 2 | 3): LayerDef {
       })
       const warnings: string[] = []
       if (spatial.some((len, i) => o[i] > len)) {
-        warnings.push('output_size exceeds the input size: windows overlap / repeat.')
+        warnings.push('output_size is larger than the input, so the same values are used several times. This enlarges the map without adding information; Upsample is usually what you want.')
       }
       return { output: [N, C, ...o], params: [], explain: [{ title: 'Dimensions', steps }, noParamsSection], warnings }
     },

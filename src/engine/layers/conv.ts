@@ -74,7 +74,7 @@ function makeConv(dims: 1 | 2 | 3): LayerDef {
     type,
     label: `Conv${dims}D`,
     category: 'conv',
-    description: `${dims}D convolution. Input (N, C_in, ${spatialNames(dims).join(', ')}).`,
+    description: `Slides small learned filters along ${dims === 1 ? 'a sequence' : dims === 2 ? 'an image' : 'a volume or a video'} to detect local patterns wherever they appear. The same weights are reused at every position, so the parameter count does not depend on the input size.`,
     params: convParams(),
     compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
       if (input.length !== dims + 2) {
@@ -168,10 +168,10 @@ const convTranspose2d: LayerDef = {
   type: 'ConvTranspose2d',
   label: 'ConvTranspose2D',
   category: 'conv',
-  description: 'Transposed 2D convolution (learned upsampling). Input (N, C_in, H, W).',
+  description: 'Enlarges a feature map with learned filters: each input value paints a k × k patch of the output. A stride of 2 doubles H and W, as in generators and decoders.',
   params: [
     ...convParams().slice(0, 4),
-    { key: 'output_padding', label: 'output_padding', kind: 'ints', default: 0, min: 0, help: 'Resolves output-size ambiguity; must be < max(stride, dilation)' },
+    { key: 'output_padding', label: 'output_padding', kind: 'ints', default: 0, min: 0, help: 'Adds rows and columns on one side of the output. With a stride of 2 or more, several output sizes are possible, and this picks one. It must be smaller than stride or dilation.' },
     ...convParams().slice(4),
   ],
   compute(input: Shape, p: Record<string, ParamValue>): ComputeResult {
@@ -193,13 +193,13 @@ const convTranspose2d: LayerDef = {
     op.forEach((o, i) => {
       if (o >= Math.max(s[i], dil[i])) {
         throw new DimensionError(
-          `output_padding (${o}) must be strictly less than max(stride, dilation) = ${Math.max(s[i], dil[i])} (dimension ${names[i]})`,
+          `output_padding = ${o} is too large along ${names[i]}: it must be smaller than the larger of stride and dilation, here ${Math.max(s[i], dil[i])}. Lower output_padding or increase stride.`,
         )
       }
     })
     const out = spatial.map((len, i) => (len - 1) * s[i] - 2 * pad[i] + dil[i] * (k[i] - 1) + op[i] + 1)
     out.forEach((o, i) => {
-      if (o < 1) throw new DimensionError(`${names[i]} output = ${o} < 1: padding (${pad[i]}) is too large`)
+      if (o < 1) throw new DimensionError(`The output would have ${names[i]} = ${o}, but it needs at least 1. In a transposed convolution, padding removes ${pad[i]} rows or columns from each side: reduce padding, or increase kernel_size or stride.`)
     })
 
     const wShape = [Cin, Cout / g, ...k]
