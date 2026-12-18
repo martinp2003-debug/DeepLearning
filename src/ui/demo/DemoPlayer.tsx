@@ -109,7 +109,7 @@ export function DemoPlayer({ match, result, onStep, onClose, compact = false }: 
     <section className="sketch mx-3 mb-3 flex shrink-0 flex-col gap-2 bg-card p-3" data-testid="demo-player" aria-label={`Demo: ${example.title}`}>
       <header className="flex items-center gap-2">
         <h2 className="font-hand text-lg leading-none">{example.title}</h2>
-        <span className="text-[11px] text-muted-foreground" title="Activations are illustrative: plausible patterns, not computed with trained weights.">approximated</span>
+        <span className="cursor-help text-[11px] text-muted-foreground underline decoration-dotted" title="Activations are illustrative: plausible patterns, not computed with trained weights.">approximated</span>
         {modified && <span className="text-[11px] text-muted-foreground" data-testid="demo-modified">· written for the original preset values</span>}
         <div className="flex-1" />
         <button type="button" className="btn size-7 p-0" aria-label="Previous layer" onClick={() => { setPlaying(false); setI((v) => Math.max(0, v - 1)) }} disabled={i === 0}>
