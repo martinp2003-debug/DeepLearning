@@ -34,7 +34,7 @@ const sensor = lazy(() => {
   const h1 = runLstm(l1, h0)
   const last = h1[T - 1]
   const logits = [4.2, 1.6, -0.5, -0.2, 0.9, 1.9, 1.7, -1.4, 0.3, -1.1]
-  return { x, h1, last, probs: softmax(logits) }
+  return { x, h0, h1, last, probs: softmax(logits) }
 })
 
 // ---------- BiLSTM: a tricky movie review ----------
@@ -61,8 +61,16 @@ export const examples: WorkedExample[] = [
     steps: [
       {
         layerId: 'lstm',
-        text: 'Two stacked LSTMs read the 50 steps one by one, each step updating a 128-number memory. The second LSTM reads the first one\u2019s states. Only the last column (t = 50) leaves the layer.',
-        visual: () => gray(statesImage(sensor().h1, 5), 'top layer: 128 units × 50 steps, then the kept last state (right)'),
+        part: 'layer 0',
+        shape: [32, 50, 128],
+        text: 'Layer 0 reads the 16 sensor values step by step and updates a 128-number memory each time. It keeps all 50 states: they are the input of layer 1. Its W_ih is (512, 16).',
+        visual: () => gray(statesImage(sensor().h0), 'layer 0: 128 units × 50 steps, all passed up to layer 1'),
+      },
+      {
+        layerId: 'lstm',
+        part: 'layer 1',
+        text: 'Layer 1 reads layer 0\u2019s 50 states, not the raw sensors: its W_ih is (512, 128). Its states are smoother and more abstract. Only its last state (t = 50) leaves the layer.',
+        visual: () => gray(statesImage(sensor().h1, 5), 'layer 1: 128 units × 50 steps, then the kept last state (right)'),
       },
       {
         layerId: 'fc',

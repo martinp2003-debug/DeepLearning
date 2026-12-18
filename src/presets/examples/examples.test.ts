@@ -28,6 +28,9 @@ describe('worked examples', () => {
         const ids = preset!.architecture.layers.map((l) => l.id)
         const idx = ex.steps.map((s) => ids.indexOf(s.layerId))
         expect(idx.every((i) => i >= 0)).toBe(true)
+        const keys = ex.steps.map((s) => `${s.layerId}/${s.part ?? ''}`)
+        expect(new Set(keys).size).toBe(keys.length)
+        for (const s of ex.steps) if (s.shape) expect(s.part).toBeDefined()
         expect([...idx].sort((a, b) => a - b)).toEqual(idx)
       })
       it('has short texts', () => {

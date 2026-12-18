@@ -5,9 +5,22 @@ import type { Visual } from '@/presets/examples'
 import type { ExampleMatch } from './match'
 import { VisualView } from './VisualView'
 
+/** What the 3D view needs to show the input travelling through the network. */
+export interface DemoState {
+  /** Layer being traversed; null = the input. */
+  layerId: string | null
+  /** Position of this sub-step inside the layer's block (0-based), and how many sub-steps the layer has. */
+  partIndex: number
+  partCount: number
+  title: string
+  visual?: () => Visual
+}
+
 interface Frame {
   key: string
   layerId: string | null
+  partIndex: number
+  partCount: number
   title: string
   shape?: string
   text: string
@@ -17,24 +30,38 @@ interface Frame {
 interface Props {
   match: ExampleMatch
   result: RunResult | null
-  /** Called with the layer currently traversed, so the table and the 3D view highlight it. */
-  onStep: (layerId: string | null) => void
+  /** Called with the current stop, so the table and the 3D view highlight it; null when the player closes. */
+  onStep: (state: DemoState | null) => void
   onClose: () => void
+  /** The 3D view shows the output as a floating card: keep only the text here. */
+  compact?: boolean
 }
 
 const STEP_MS = 2200
 
 /** Plays a worked example through the network: the input travels layer by layer, each with its (approximated) output. */
-export function DemoPlayer({ match, result, onStep, onClose }: Props) {
+export function DemoPlayer({ match, result, onStep, onClose, compact = false }: Props) {
   const { example, modified } = match
   const frames = useMemo<Frame[]>(() => {
     const layers = new Map((result?.layers ?? []).map((l) => [l.id, l]))
     const input = result?.layers[0]?.input
     return [
-      { key: 'input', layerId: null, title: 'Input', shape: input ? shapeStr(input) : undefined, text: example.input.description, visual: example.input.visual },
+      { key: 'input', layerId: null, partIndex: 0, partCount: 1, title: 'Input', shape: input ? shapeStr(input) : undefined, text: example.input.description, visual: example.input.visual },
       ...example.steps.map((s) => {
         const l = layers.get(s.layerId)
-        return { key: s.layerId, layerId: s.layerId, title: l ? `${l.index + 1} · ${l.type}` : s.layerId, shape: l?.output ? shapeStr(l.output) : undefined, text: s.text, visual: s.visual }
+        const siblings = example.steps.filter((o) => o.layerId === s.layerId)
+        const base = l ? `${l.index + 1} · ${l.type}` : s.layerId
+        const shape = s.shape ?? l?.output
+        return {
+          key: `${s.layerId}/${s.part ?? ''}`,
+          layerId: s.layerId,
+          partIndex: siblings.indexOf(s),
+          partCount: siblings.length,
+          title: s.part ? `${base} · ${s.part}` : base,
+          shape: shape ? shapeStr(shape) : undefined,
+          text: s.text,
+          visual: s.visual,
+        }
       }),
     ]
   }, [example, result])
@@ -45,7 +72,10 @@ export function DemoPlayer({ match, result, onStep, onClose }: Props) {
   const frame = frames[i]
   const done = i === last && !playing
 
-  useEffect(() => onStep(frame.layerId), [frame.layerId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(
+    () => onStep({ layerId: frame.layerId, partIndex: frame.partIndex, partCount: frame.partCount, title: frame.title, visual: frame.visual }),
+    [frame], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   useEffect(() => () => onStep(null), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -115,7 +145,7 @@ export function DemoPlayer({ match, result, onStep, onClose }: Props) {
         <div className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/30 ring-2 ring-primary transition-[left] duration-700 ease-out" style={{ left: `${progress * 100}%` }} />
       </div>
 
-      <div key={frame.key} className="grid animate-in fade-in-0 slide-in-from-right-4 grid-cols-[minmax(12rem,18rem)_1fr] gap-4 duration-500" data-testid="demo-frame">
+      <div key={frame.key} className={`grid animate-in fade-in-0 slide-in-from-right-4 gap-4 duration-500 ${compact ? 'grid-cols-1' : 'grid-cols-[minmax(12rem,18rem)_1fr]'}`} data-testid="demo-frame">
         <div className="flex flex-col gap-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-medium">{frame.title}</span>
@@ -124,7 +154,7 @@ export function DemoPlayer({ match, result, onStep, onClose }: Props) {
           <p className="text-[13px] leading-snug">{frame.text}</p>
           {i === last && <p className="mt-1 border-t-[1.5px] border-dashed border-border pt-1 text-[13px]" data-testid="demo-output">{example.output}</p>}
         </div>
-        <div className="flex min-h-[9rem] min-w-0 items-center justify-center">{visual ? <VisualView visual={visual} /> : null}</div>
+        {!compact && <div className="flex min-h-[9rem] min-w-0 items-center justify-center">{visual ? <VisualView visual={visual} /> : null}</div>}
       </div>
     </section>
   )

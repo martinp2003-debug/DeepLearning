@@ -43,6 +43,13 @@ export interface ExampleInput {
 export interface ExampleStep {
   /** Layer id in the preset architecture. */
   layerId: string
+  /**
+   * Optional sub-step inside one layer (e.g. "layer 0" / "layer 1" of a stacked LSTM, "encoder" / "decoder").
+   * Several steps may share a layerId if their parts differ; the 3D packet moves through the block part by part.
+   */
+  part?: string
+  /** Output shape of this sub-step (with batch), when it differs from the layer's output (only with `part`). */
+  shape?: number[]
   /** 1–2 short sentences: what happened to *this* input here. The live output shape is shown next to it. */
   text: string
   /** Approximated output of this layer for this input (built lazily, deterministic). */
