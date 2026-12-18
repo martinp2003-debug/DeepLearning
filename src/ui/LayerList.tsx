@@ -296,7 +296,8 @@ function LayerPicker({ onAdd, rank }: Pick<AddProps, 'onAdd' | 'rank'>) {
       e.preventDefault()
       const next = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % (matches.length || 1)
       setActive(next)
-      list.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' })
+      // After the render: the active row grows to show its full description.
+      requestAnimationFrame(() => list.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' }))
     } else if (e.key === 'Enter' && current) {
       e.preventDefault()
       e.stopPropagation()
@@ -347,8 +348,8 @@ function LayerPicker({ onAdd, rank }: Pick<AddProps, 'onAdd' | 'rank'>) {
                 className={`flex w-full items-baseline gap-2 rounded px-1.5 py-1 text-left ${d === current ? 'bg-accent' : ''}`}
               >
                 <span className="size-2.5 shrink-0 rounded-sm border border-black/30" style={{ background: cat.color }} />
-                <span className="font-mono text-[12px] font-medium">{d.type}</span>
-                <span className="truncate text-[11px] text-muted-foreground">{d.description}</span>
+                <span className="shrink-0 font-mono text-[12px] font-medium">{d.type}</span>
+                <span className={`min-w-0 leading-snug ${d === current ? '' : 'line-clamp-2'} text-[11px] text-muted-foreground`}>{d.description}</span>
                 {d === current && <kbd className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">↵</kbd>}
               </button>
             </Fragment>

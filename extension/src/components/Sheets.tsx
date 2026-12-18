@@ -89,10 +89,10 @@ export function PresetsSheet({
                       onSelect(p.id)
                       onClose()
                     }}
-                    className="flex w-full cursor-pointer flex-col rounded-[6px_8px_7px_9px] border border-transparent px-2 py-1.5 text-left hover:border-border hover:bg-accent"
+                    className="group flex w-full cursor-pointer flex-col rounded-[6px_8px_7px_9px] border border-transparent px-2 py-1.5 text-left hover:border-border hover:bg-accent"
                   >
                     <span className="text-[12.5px] font-medium">{p.name}</span>
-                    <span className="text-[11px] leading-snug text-muted-foreground">{p.description}</span>
+                    <span className="line-clamp-2 text-[11px] leading-snug text-muted-foreground group-hover:line-clamp-none group-focus-visible:line-clamp-none">{p.description}</span>
                   </button>
                 ))}
               </div>
@@ -257,7 +257,8 @@ export function AddLayerSheet({
       e.preventDefault()
       const next = (active + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % (matches.length || 1)
       setActive(next)
-      listRef.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' })
+      // After the render: the active row grows to show its full description.
+      requestAnimationFrame(() => listRef.current?.querySelectorAll('[role="option"]')[next]?.scrollIntoView({ block: 'nearest' }))
     } else if (e.key === 'Enter' && current) {
       e.preventDefault()
       onAdd(current.type)
@@ -323,8 +324,8 @@ export function AddLayerSheet({
                   className="size-2.5 shrink-0 rounded-sm border border-black/30"
                   style={{ background: cat.color }}
                 />
-                <span className="font-mono text-[11.5px] font-medium">{d.type}</span>
-                <span className="truncate text-[10.5px] text-muted-foreground">{d.description}</span>
+                <span className="shrink-0 font-mono text-[11.5px] font-medium">{d.type}</span>
+                <span className={`min-w-0 text-[10.5px] leading-snug text-muted-foreground ${d === current ? '' : 'line-clamp-2'}`}>{d.description}</span>
               </button>
             </Fragment>
           )

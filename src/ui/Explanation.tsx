@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { fmt, shapeStr, type ExplainSection, type ExplainStep, type Framework, type LayerResult } from '@/engine'
+import { fmt, getLayerDef, shapeStr, type ExplainSection, type ExplainStep, type Framework, type LayerResult } from '@/engine'
 import type { LayerFigures } from './draft'
 import { changeNote, frameworkNote, symbolsFor } from './explain'
 import { Tex } from './Tex'
@@ -75,6 +75,7 @@ function SectionSteps({ steps }: Pick<ExplainSection, 'steps'>) {
 export const Explanation = memo(function Explanation({ res, notes, previous, other, framework, onOpenInside }: Props) {
   const change = changeNote(res, previous)
   const versus = frameworkNote(res, other, framework)
+  const description = getLayerDef(res.type)?.description
   const symbols = res.explain.length > 0 ? symbolsFor(res.type) : []
   if (!res.error && res.input === null)
     return (
@@ -84,6 +85,7 @@ export const Explanation = memo(function Explanation({ res, notes, previous, oth
     )
   return (
     <div className="sticky left-0 w-[min(60rem,100cqw)] space-y-3 px-4 py-3" data-testid={`explain-${res.id}`}>
+      {description && <p className="max-w-[46rem] leading-snug" data-testid={`explain-description-${res.id}`}>{description}</p>}
       {res.internals && onOpenInside && (
         <button type="button" className="btn h-6" data-testid={`explain-inside-${res.id}`} onClick={() => onOpenInside(res.id)}>
           Look inside this layer ↗
@@ -102,12 +104,21 @@ export const Explanation = memo(function Explanation({ res, notes, previous, oth
       )}
       {res.error && <p className="text-destructive">{res.error}</p>}
       {notes.length > 0 && (
-        <details>
-          <summary className="cursor-pointer">Layer notes</summary>
-          <ul className="mt-1 list-disc pl-4" data-testid={`result-warning-${res.id}`}>
+        <section>
+          <h4 className="font-medium">Layer notes</h4>
+          <ul className="mt-1 max-w-[46rem] list-disc pl-4" data-testid={`result-warning-${res.id}`}>
             {notes.map((note) => <li key={note}>{note}</li>)}
           </ul>
-        </details>
+        </section>
+      )}
+      {symbols.length > 0 && (
+        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground" data-testid={`explain-symbols-${res.id}`}>
+          {symbols.map(([tex, meaning]) => (
+            <span key={tex}>
+              <Tex tex={tex} /> = {meaning}
+            </span>
+          ))}
+        </p>
       )}
       {res.explain.map(({ title, steps }) =>
         title === 'Dimensions' || title === 'Parameters' ? (
@@ -121,15 +132,6 @@ export const Explanation = memo(function Explanation({ res, notes, previous, oth
             <SectionSteps steps={steps} />
           </details>
         ),
-      )}
-      {symbols.length > 0 && (
-        <p className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground" data-testid={`explain-symbols-${res.id}`}>
-          {symbols.map(([tex, meaning]) => (
-            <span key={tex}>
-              <Tex tex={tex} /> = {meaning}
-            </span>
-          ))}
-        </p>
       )}
       {res.params.length > 0 && (
         <details>

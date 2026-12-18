@@ -149,13 +149,13 @@ test('journey 6: dimension errors say where and how to recover', async ({ page }
   await page.getByTestId('calc-button').click()
   await expect(page.getByTestId('result-error-a')).toContainText('Values that work here: groups = 1')
 
-  // Linear without Flatten is valid. Its advisory is available in the explanation.
+  // Linear without Flatten is valid. Its advisory shows as soon as the explanation opens.
   await page.getByTestId('param-a-groups').fill('1')
   await page.getByTestId('calc-button').click()
   await expect(page.getByTestId('result-warning-b')).toHaveCount(0)
   await page.getByTestId('result-row-b').click()
-  await expect(page.getByTestId('result-warning-b')).toBeHidden()
-  await page.getByText('Layer notes', { exact: true }).click()
+  await expect(page.getByTestId('explain-description-b')).toContainText('Fully connected layer')
+  await expect(page.getByTestId('result-warning-b')).toBeVisible()
   await expect(page.getByTestId('result-warning-b')).toContainText('add a Flatten layer')
 })
 
