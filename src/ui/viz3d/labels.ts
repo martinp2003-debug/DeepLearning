@@ -34,7 +34,7 @@ const GAP = 6
 const PAD = 3
 const MAX_ROWS = 4
 
-interface Rect {
+export interface Rect {
   l: number
   r: number
   t: number
@@ -43,7 +43,8 @@ interface Rect {
 
 const overlaps = (a: Rect, b: Rect) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t
 
-export function placeLabels(items: LabelInput[]): LabelPlacement[] {
+/** `avoid`: areas (blocks) to keep clear when a free slot exists; labels never overlap each other for them. */
+export function placeLabels(items: LabelInput[], avoid: Rect[] = []): LabelPlacement[] {
   const out: LabelPlacement[] = new Array(items.length)
   const placed: Rect[] = []
   // Stable order: priority first, then the network order (left to right).
@@ -60,7 +61,8 @@ export function placeLabels(items: LabelInput[]): LabelPlacement[] {
       const x = (c.side === 'below' ? it.below.x : it.above.x) - it.w / 2
       return { l: x - PAD, r: x + it.w + PAD, t: c.top, b: c.top + it.h }
     }
-    const chosen = candidates.find((c) => !placed.some((q) => overlaps(rectAt(c), q))) ?? candidates[0]
+    const free = candidates.filter((c) => !placed.some((q) => overlaps(rectAt(c), q)))
+    const chosen = free.find((c) => !avoid.some((q) => overlaps(rectAt(c), q))) ?? free[0] ?? candidates[0]
     const rect = rectAt(chosen)
     placed.push(rect)
 
