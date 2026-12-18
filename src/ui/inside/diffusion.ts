@@ -35,9 +35,12 @@ function unetOverview(graph: InternalGraph): InternalGraph {
     const level = LEVEL.exec(n.id)
     if (!level) return n.id === 'mid' ? { ...n, label: 'Mid block' } : n
     const [, , h, w] = n.detail!.nodes[0].shapes[0]
+    // The stage's first tensor has resolution h×w; its output (shown under the label) may be resampled.
+    const out = n.shapes[0]
+    const resampled = out.length >= 4 && (out[out.length - 2] !== h || out[out.length - 1] !== w)
     return {
       ...n,
-      label: `${level[1] === 'down' ? 'Down' : 'Up'} ${Number(level[2]) + 1} · ${h}×${w}`,
+      label: `${level[1] === 'down' ? 'Down' : 'Up'} ${Number(level[2]) + 1} · ${h}×${w}${resampled ? ` → ${out[out.length - 2]}×${out[out.length - 1]}` : ''}`,
       note: level[1] === 'down'
         ? `${n.note} The arc includes the incoming skip from the previous downsampling or input convolution.`
         : n.note,

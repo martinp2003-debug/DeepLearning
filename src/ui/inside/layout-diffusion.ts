@@ -1,19 +1,30 @@
 import type { InternalGraph } from '@/engine'
 import { measureNode, type EdgeRoute, type GraphLayout, type NodeBox, type Pt } from './layout'
 
+/** Conditioning inputs of the U-Net: they get their own column, left of the stages. */
+const CONDITIONING = new Set(['t', 'time', 'text'])
+/** Width of that column; also the left routing lane that keeps the first arcs inside the viewBox. */
+const COND_COLUMN = 170
+
 function unetCells(graph: InternalGraph) {
   const depths = graph.nodes.filter((n) => /^down\d+$/.test(n.id)).length
+  const shift = graph.nodes.some((n) => CONDITIONING.has(n.id)) ? COND_COLUMN : 0
   const cells: Record<string, Pt> = {
-    x: { x: 90, y: 48 }, conv_in: { x: 255, y: 48 },
-    norm_out: { x: 604, y: 48 }, conv_out: { x: 765, y: 48 }, y: { x: 929, y: 48 },
-    mid: { x: 430, y: 128 + depths * 87 },
+    x: { x: 90 + shift, y: 48 }, conv_in: { x: 255 + shift, y: 48 },
+    norm_out: { x: 604 + shift, y: 48 }, conv_out: { x: 765 + shift, y: 48 }, y: { x: 929 + shift, y: 48 },
+    mid: { x: 430 + shift, y: 128 + depths * 87 },
   }
   for (let i = 0; i < depths; i++) {
     const y = 128 + i * 87
-    cells[`down${i}`] = { x: 255, y }
-    cells[`up${depths - i - 1}`] = { x: 604, y }
+    cells[`down${i}`] = { x: 255 + shift, y }
+    cells[`up${depths - i - 1}`] = { x: 604 + shift, y }
   }
-  return { cells, width: 1020, height: cells.mid.y + 52 }
+  if (shift) {
+    cells.t = { x: 80, y: 128 }
+    cells.time = { x: 80, y: 128 + 87 }
+    cells.text = { x: 80, y: 128 + 2 * 87 }
+  }
+  return { cells, width: 1020 + shift, height: cells.mid.y + 52 }
 }
 
 function controlCells() {
@@ -47,6 +58,10 @@ export function layoutDiffusion2D(graph: InternalGraph): GraphLayout | undefined
     const ca = cells[e.from]
     const cb = cells[e.to]
     const kind = e.kind ?? 'data'
+    if (CONDITIONING.has(e.from) && ca.y !== cb.y) {
+      // Conditioning reaches every stage: a straight line from the side of its node.
+      return { ...e, kind, points: [{ x: a.x + a.w + 3, y: ca.y }, { x: b.x - 3, y: cb.y }] }
+    }
     if (ca.y === cb.y) {
       const start = { x: a.x + a.w + 3, y: ca.y }
       const end = { x: b.x - 3, y: cb.y }
@@ -70,4 +85,48 @@ export function layoutDiffusion2D(graph: InternalGraph): GraphLayout | undefined
     return { ...e, kind, points: [from, to], vertical: true }
   })
   return { dir: 'LR', nodes, edges, width, height, compact: true }
+}
+
+const MARGIN = 18
+
+/**
+ * Generic layouts route loops (skip arcs, conditioning lines) outside the node boxes, so they can leave the
+ * viewBox. Shift the layout so everything has a margin, and anchor each "N skips" label to the top of its
+ * own arc (labels of arcs that overlap are stacked instead of printed on top of each other).
+ */
+export function padLayout(layout: GraphLayout, graph: InternalGraph): GraphLayout {
+  const xs = [...layout.nodes.flatMap((n) => [n.x, n.x + n.w]), ...layout.edges.flatMap((e) => e.points.map((p) => p.x))]
+  const ys = [...layout.nodes.flatMap((n) => [n.y, n.y + n.h]), ...layout.edges.flatMap((e) => e.points.map((p) => p.y))]
+  const dx = Math.max(0, MARGIN - Math.min(...xs))
+  const dy = Math.max(0, MARGIN + 14 - Math.min(...ys)) // room for a label above the top arc
+  const move = (p: Pt): Pt => ({ x: p.x + dx, y: p.y + dy })
+  const labelled = new Set(graph.edges.filter((e) => e.label && /^(?:\d+ )?skips?$/.test(e.label)).map((e) => `${e.from}>${e.to}`))
+  const used: Pt[] = []
+  const edges = layout.edges.map((e): EdgeRoute => {
+    const points = e.points.map(move)
+    if (!labelled.has(`${e.from}>${e.to}`)) return { ...e, points, labelAt: e.labelAt && move(e.labelAt) }
+    // Middle of the arc's longest segment, which is clear of the node boxes at its ends.
+    let mid = { x: (points[0].x + points.at(-1)!.x) / 2, y: (points[0].y + points.at(-1)!.y) / 2 }
+    let longest = 0
+    for (let i = 1; i < points.length; i++) {
+      const len = Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
+      if (len > longest) {
+        longest = len
+        mid = { x: (points[i].x + points[i - 1].x) / 2, y: (points[i].y + points[i - 1].y) / 2 }
+      }
+    }
+    const at = { x: mid.x, y: mid.y - 6 }
+    while (used.some((u) => Math.abs(u.x - at.x) < 60 && Math.abs(u.y - at.y) < 14)) at.y -= 15
+    used.push({ ...at })
+    return { ...e, points, labelAt: at }
+  })
+  const top = Math.min(...used.map((u) => u.y), Infinity)
+  const lift = top < 12 ? 12 - top : 0
+  return {
+    ...layout,
+    nodes: layout.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy + lift })),
+    edges: edges.map((e) => ({ ...e, points: e.points.map((p) => ({ x: p.x, y: p.y + lift })), labelAt: e.labelAt && { x: e.labelAt.x, y: e.labelAt.y + lift } })),
+    width: Math.max(layout.width + dx, Math.max(...xs) + dx + MARGIN),
+    height: Math.max(layout.height + dy + lift, Math.max(...ys) + dy + lift + MARGIN),
+  }
 }
