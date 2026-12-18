@@ -144,3 +144,8 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
   bidirectional layers, and the output (every step, or `[→h_L ; ←h_1]`).
 - **Diagram details:** legend, graph notes, repeat totals and attention facts. For attention, this includes
   `d_k = E / h`, the score matrix `(N, h, L, S)`, its element count and bytes in the selected precision.
+
+## Worked examples
+- Data: `src/presets/examples/<family>.example.ts`, each exporting `examples: WorkedExample[]` (types in `types.ts`), collected by `import.meta.glob`. One example per preset id; steps reference layer ids in order; illustrations (self-made SVG) in `public/examples/<preset-id>/`.
+- UI: `src/ui/ExampleView.tsx`. An "Example" button appears above the results only when the committed network matches a preset (same layer ids and types) that has an example; the dialog shows each step with the live output shape, and a one-line note if hyperparameters were changed.
+- Tests: `src/presets/examples/examples.test.ts` checks ids, order, lengths and asset paths for every example.
