@@ -1,9 +1,18 @@
-/// <reference types="node" />
 import { describe, expect, it } from 'vitest'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { presets } from '@/presets'
-import { workedExamples } from './index'
+import { workedExamples, type Visual } from './index'
+
+function numbers(v: Visual): number[] {
+  switch (v.kind) {
+    case 'image': return v.channels.flatMap((g) => [...g.data])
+    case 'maps': return v.maps.flatMap((g) => [...g.data])
+    case 'vector': return [...v.values]
+    case 'vectors': return v.rows.flatMap((r) => [...r.values])
+    case 'probs': return v.items.map((i) => i.p)
+    case 'tokens': return v.weights ?? []
+    case 'attention': return [...v.weights.data]
+  }
+}
 
 describe('worked examples', () => {
   it('have unique preset ids', () => {
@@ -21,12 +30,16 @@ describe('worked examples', () => {
         expect(idx.every((i) => i >= 0)).toBe(true)
         expect([...idx].sort((a, b) => a - b)).toEqual(idx)
       })
-      it('has short texts and existing assets', () => {
+      it('has short texts', () => {
         expect(ex.title.length).toBeLessThanOrEqual(60)
         for (const s of ex.steps) expect(s.text.length).toBeLessThanOrEqual(320)
-        for (const a of [ex.input.asset, ...ex.steps.map((s) => s.asset)].filter(Boolean) as string[]) {
-          expect(a.startsWith('/examples/')).toBe(true)
-          expect(existsSync(join(process.cwd(), 'public', a))).toBe(true)
+      })
+      it('builds every visual, deterministically, with finite numbers', () => {
+        const builders = [ex.input.visual, ...ex.steps.map((s) => s.visual)].filter(Boolean) as (() => Visual)[]
+        for (const b of builders) {
+          const v = b()
+          expect(JSON.stringify(numbers(v))).toBe(JSON.stringify(numbers(b())))
+          expect(numbers(v).every(Number.isFinite)).toBe(true)
         }
       })
     })

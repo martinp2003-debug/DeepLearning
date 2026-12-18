@@ -145,7 +145,8 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
 - **Diagram details:** legend, graph notes, repeat totals and attention facts. For attention, this includes
   `d_k = E / h`, the score matrix `(N, h, L, S)`, its element count and bytes in the selected precision.
 
-## Worked examples
-- Data: `src/presets/examples/<family>.example.ts`, each exporting `examples: WorkedExample[]` (types in `types.ts`), collected by `import.meta.glob`. One example per preset id; steps reference layer ids in order; illustrations (self-made SVG) in `public/examples/<preset-id>/`.
-- UI: `src/ui/ExampleView.tsx`. An "Example" button appears above the results only when the committed network matches a preset (same layer ids and types) that has an example; the dialog shows each step with the live output shape, and a one-line note if hyperparameters were changed.
-- Tests: `src/presets/examples/examples.test.ts` checks ids, order, lengths and asset paths for every example.
+## Worked demos (▶ Demo)
+- Data: `src/presets/examples/<family>.example.ts`, each exporting `examples: WorkedExample[]` (types in `types.ts`), collected by `import.meta.glob`. One demo per preset id; steps reference layer ids in order.
+- Each step has a lazy, deterministic `visual()` returning a `Visual` (`image`, `maps`, `vector`, `vectors`, `probs`, `tokens`, `attention`). Activations are **approximated** (hand-made filters, seeded noise, plausible attention), built with the pure helpers in `synth.ts` (conv, pool, mix, softmax, catImage, digitImage, noiseImage, blend, attentionPattern…). Model to copy: `classification.example.ts`.
+- UI: `src/ui/demo/` — `DemoPlayer` (docked under the results: play/pause/step, rail with a travelling packet, arrow keys, Esc) highlights the current layer in the table and the 3D view via `selectedId`; `VisualView` renders visuals on canvases. The "▶ Demo" button appears only when the committed network matches a preset (same layer ids and types) that has a demo.
+- Tests: `src/presets/examples/examples.test.ts` (ids, order, lengths, every visual builds deterministically with finite numbers); `tests/e2e/example.spec.ts`.

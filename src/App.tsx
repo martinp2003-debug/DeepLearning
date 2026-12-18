@@ -13,7 +13,8 @@ import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErro
 import { useTheme } from '@/ui/theme'
 import { Intro } from '@/ui/Intro'
 import { InsideView } from '@/ui/inside/InsideView'
-import { ExampleView, findExample } from '@/ui/ExampleView'
+import { DemoPlayer } from '@/ui/demo/DemoPlayer'
+import { findExample } from '@/ui/demo/match'
 
 const Network3D = lazy(() => import('@/ui/viz3d/Network3D'))
 
@@ -197,8 +198,8 @@ export default function App() {
                 </TabsList>
                 <div className="flex-1" />
                 {example && (
-                  <button type="button" className="btn" onClick={() => setExampleOpen(true)} data-testid="example-button" title="Follow a concrete input through this network">
-                    Example
+                  <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => setExampleOpen((v) => !v)} data-testid="example-button" title="Play a concrete input through this network">
+                    ▶ Demo
                   </button>
                 )}
                 {tab === 'table' && !!result?.layers.length && (
@@ -224,6 +225,9 @@ export default function App() {
                 )}
               </TabsContent>
             </Tabs>
+            {example && exampleOpen && result && (
+              <DemoPlayer key={example.example.presetId} match={example} result={result} onStep={setSelectedId} onClose={() => setExampleOpen(false)} />
+            )}
           </main>
         </div>
         {notice && (
@@ -231,7 +235,6 @@ export default function App() {
             {notice}
           </div>
         )}
-        <ExampleView match={example} result={result} open={exampleOpen} onOpenChange={setExampleOpen} />
         <InsideView layer={insideLayer} dtype={state.dtype} theme={theme} onClose={() => setInsideId(null)} />
         <ImportJsonDialog open={dialog === 'json'} onOpenChange={(o) => setDialog(o ? 'json' : null)} onApply={(d) => { setSkipped([]); dispatch({ type: 'load', draft: d, calculate: true }); flash('Architecture imported') }} />
         <ImportPyTorchDialog

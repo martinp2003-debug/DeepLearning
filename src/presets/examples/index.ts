@@ -1,6 +1,6 @@
 import type { WorkedExample } from './types'
 
-export type { WorkedExample, ExampleStep, ExampleInput, ExampleInputKind } from './types'
+export type { WorkedExample, ExampleStep, ExampleInput, ExampleInputKind, Visual, Grid } from './types'
 
 // Every `*.example.ts` file in this folder exports `examples: WorkedExample[]`.
 const modules = import.meta.glob<{ examples: WorkedExample[] }>('./*.example.ts', { eager: true })
