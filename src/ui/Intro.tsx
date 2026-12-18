@@ -27,7 +27,9 @@ export function Intro() {
   }
   return (
     <section aria-label="Getting started" data-testid="intro" className="mx-3 mb-2 flex items-center justify-between gap-3 rounded-md bg-accent px-3 py-1 text-[12px]">
-      <p>Edit the example, then press <strong className="font-medium">Calculate</strong>. Open a row to see its math.</p>
+      <p>
+        Edit layers and press <strong className="font-medium">Calculate</strong> · click a row for the math · open <strong className="font-medium">Inside ↗</strong> for block diagrams, or press <strong className="font-medium">▶ Demo</strong> for a step-by-step walkthrough.
+      </p>
       <button type="button" aria-label="Hide this hint" title="Hide this hint" data-testid="intro-dismiss" className="btn-ghost size-6 shrink-0" onClick={dismiss}>
         <X className="size-3.5" />
       </button>
