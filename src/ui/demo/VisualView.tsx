@@ -91,12 +91,16 @@ export function VisualView({ visual }: { visual: Visual }) {
     case 'maps':
       return (
         <div>
-          <div className="flex flex-wrap items-end justify-center gap-1.5">
+          {/* More than 4 maps: a 4-column grid (8 maps = 4 x 2, never 7 + 1). */}
+          <div className={visual.maps.length > 4 ? 'mx-auto grid w-fit grid-cols-4 items-end justify-items-center gap-1.5' : 'flex flex-wrap items-end justify-center gap-1.5'}>
             {visual.maps.map((m, i) => (
               <GridCanvas key={i} channels={[m]} size={visual.maps.length > 4 ? 68 : 96} />
             ))}
-            {visual.total > visual.maps.length && <span className="self-center font-mono text-[11px] text-muted-foreground">+{visual.total - visual.maps.length}</span>}
+            {visual.maps.length <= 4 && visual.total > visual.maps.length && <span className="self-center font-mono text-[11px] text-muted-foreground">+{visual.total - visual.maps.length}</span>}
           </div>
+          {visual.maps.length > 4 && visual.total > visual.maps.length && (
+            <p className="mt-1 text-center font-mono text-[11px] text-muted-foreground">+{visual.total - visual.maps.length} more maps</p>
+          )}
           {caption}
         </div>
       )
@@ -155,11 +159,11 @@ export function VisualView({ visual }: { visual: Visual }) {
     case 'attention': {
       const cell = Math.max(12, Math.min(26, Math.floor(220 / Math.max(visual.rows.length, visual.cols.length))))
       return (
-        <div className="flex flex-col items-center">
-          <div className="grid gap-px" style={{ gridTemplateColumns: `auto repeat(${visual.cols.length}, ${cell}px)` }}>
+        <div className="flex flex-col items-center overflow-visible pt-4">
+          <div className="grid gap-px overflow-visible" style={{ gridTemplateColumns: `auto repeat(${visual.cols.length}, ${cell}px)` }}>
             <span />
             {visual.cols.map((c, i) => (
-              <span key={i} className="h-12 origin-bottom-left translate-x-1/2 -rotate-45 self-end truncate font-mono text-[10px]">{c}</span>
+              <span key={i} className="h-12 origin-bottom-left translate-x-1/2 -rotate-45 self-end overflow-visible whitespace-nowrap font-mono text-[10px]">{c}</span>
             ))}
             {visual.rows.map((r, y) => [
               <span key={`r${y}`} className="pr-1 text-right font-mono text-[10px] leading-none" style={{ lineHeight: `${cell}px` }}>{r}</span>,

@@ -41,6 +41,8 @@ export interface StageItem {
   max: V3
   /** Extra distance (px) between the box and its label. */
   labelOffset?: number
+  /** Boilerplate label (activation, norm, dropout): hidden on dense networks unless hovered or selected. */
+  quiet?: boolean
   /** Persistent accent outline and bold label (e.g. a block that changed between stacked layers). */
   accent?: boolean
 }
@@ -131,6 +133,8 @@ export class Stage {
   /** Points fit() keeps in view besides the items (curves between the blocks). */
   private framePoints: V3[] = []
   private labelObstacles: [V3, V3][] = []
+  /** Screen rectangles (px, relative to the host) that labels must not cover: floating demo card, buttons. */
+  screenObstacles: () => Rect[] = () => []
   private viewDir: V3 = [0.35, 0.5, 1]
   private raf = 0
   private fitPending = false
@@ -205,6 +209,8 @@ export class Stage {
     this.scene.add(group)
     this.content = group
     this.items = items
+    // A hovered block that no longer exists (the pointer is over a button now) is not hovered.
+    if (this.hoverKey && !items.some((it) => it.key === this.hoverKey)) this.hoverKey = null
     for (const it of items) {
       if (it.label) this.overlay.appendChild(it.label)
       for (const s of it.solids) {
@@ -306,7 +312,8 @@ export class Stage {
 
   /** Largest view in which every block fits, with room around them for the labels. */
   private fitDiagram(center: THREE.Vector3, dir: THREE.Vector3): void {
-    const room = { l: 56, r: 56, t: 44, b: 60 }
+    // Bottom: the label of the lowest block (name, shape, count, "open") hangs under it.
+    const room = { l: 56, r: 56, t: 44, b: 88 }
     const w = Math.max(80, this.width - room.l - room.r)
     const h = Math.max(80, this.height - room.t - room.b)
     const pts = this.items.flatMap((it) => cornersOf(it.min, it.max)).concat(this.framePoints.map((q) => new THREE.Vector3(...q)))
@@ -404,15 +411,17 @@ export class Stage {
       // Topmost on-screen point of the box (its back top edge, seen from above).
       const top = Math.min(project(cx, max[1], max[2]).y, project(cx, max[1], min[2]).y)
       const size = { w: label.offsetWidth, h: label.offsetHeight, prio: Number(label.dataset.priority ?? 0) }
+      // Quiet labels show only for the hovered or selected block.
+      const hidden = !label.textContent || (!!it.quiet && it.key !== this.hoverKey && it.key !== this.selectedKey)
       if (diagram) {
         // Hang from the outline on screen, so that a label never counts as covering its own block.
         const r = screenBox(it)
         const x = (r.l + r.r) / 2
         // Free-standing texts (no block) are centred on their point.
         const y = it.solids.length ? 0 : size.h / 2 + 6
-        return { visible: below.inFront, below: { x, y: r.b - y }, above: { x, y: r.t + y }, ...size }
+        return { visible: below.inFront && !hidden, below: { x, y: r.b - y }, above: { x, y: r.t + y }, ...size }
       }
-      return { visible: below.inFront, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
+      return { visible: below.inFront && !hidden, below: { x: below.x, y: below.y + labelOffset }, above: { x: below.x, y: top }, ...size }
     })
     const room = diagram && {
       avoid: [
@@ -425,7 +434,8 @@ export class Stage {
       ],
       area: { l: 0, t: 0, r: this.width, b: this.height },
     }
-    const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined)
+    const limits = { area: { l: 0, t: 0, r: this.width, b: this.height }, obstacles: this.screenObstacles() }
+    const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined, limits)
     const leaders: string[] = []
     let k = 0
     placedItems.forEach((it, i) => {

@@ -5,8 +5,6 @@ import {
   bytesFor,
   fmt,
   formatBytes,
-  graphParamTotal,
-  nodeParamTotal,
   shapeStr,
   type DType,
   type InternalGraph,
@@ -20,8 +18,9 @@ import { GraphDiagram } from './GraphDiagram'
 import { diffusionGraph, hasConditioning } from './diffusion'
 import { KIND_STYLE, fillFor } from './kinds'
 import { bestLayout, fitScale, layoutUnrolled, shapesText } from './layout'
-import { layoutDiffusion2D } from './layout-diffusion'
+import { layoutDiffusion2D, padLayout } from './layout-diffusion'
 import { layoutVision2D } from './layout-vision'
+import { graphSplit, isBufferName, nodeSplit, splitText } from './paramSplit'
 import { subscriptRuns } from './text'
 import { UnrolledDiagram } from './UnrolledDiagram'
 import type { Theme } from '../theme'
@@ -34,6 +33,14 @@ interface Props {
   dtype: DType
   theme: Theme
   onClose: () => void
+}
+
+/** What the non-trainable count of a layer is made of: buffers (BatchNorm statistics), frozen weights, or both. */
+function nonTrainableLabel(layer: LayerResult): string {
+  const s = layer.internals ? layer.internals.graphs.reduce((a, g) => ({ buffers: a.buffers + graphSplit(g).buffers, frozen: a.frozen + graphSplit(g).frozen }), { buffers: 0, frozen: 0 }) : { buffers: 0, frozen: 0 }
+  if (s.frozen > 0 && s.buffers === 0) return 'non-trainable (frozen weights)'
+  if (s.buffers > 0 && s.frozen === 0) return 'non-trainable (buffers)'
+  return 'non-trainable'
 }
 
 /** Large dialog showing what happens inside a composite layer. Esc closes (Base UI dialog). */
@@ -133,7 +140,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
       const l = layoutUnrolled(unrolled)
       return { w: l.width, h: l.height, layout: undefined }
     }
-    const l = layoutVision2D(graph) ?? layoutDiffusion2D(graph) ?? bestLayout(graph, box.w - 24, box.h - 24)
+    const l = layoutVision2D(graph) ?? layoutDiffusion2D(graph) ?? padLayout(bestLayout(graph, box.w - 24, box.h - 24), graph)
     return { w: l.width, h: l.height, layout: l }
   }, [graph, unrolled, box])
   const scale = fitScale({ width: size.w, height: size.h }, box.w - 24, box.h - 24)
@@ -151,7 +158,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
           Inside {def} <span className="text-muted-foreground">· row #{layer.index + 1}</span>
         </DialogTitle>
         <DialogDescription className="font-mono text-[12px] tabular-nums text-muted-foreground">
-          in {shapeStr(layer.input)} → out <strong className="text-foreground">{shapeStr(layer.output)}</strong> · {fmt(layer.trainable + layer.nonTrainable)} params
+          in {shapeStr(layer.input)} → out <strong className="text-foreground">{shapeStr(layer.output)}</strong> · <span data-testid="inside-header-params">{fmt(layer.trainable)} trainable{layer.nonTrainable > 0 && <> + {fmt(layer.nonTrainable)} {nonTrainableLabel(layer)}</>}</span>
         </DialogDescription>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {internals.unrolled && (
@@ -178,6 +185,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                     onClick={() => {
                       setGraphIdx(i)
                       setSelected(null)
+                      setHovered(null)
                     }}
                   >
                     Layer {i}
@@ -260,12 +268,15 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
           ) : !unrolled && focus ? (
             <NodePanel node={focus} onOpen={open} />
           ) : (
-            <details key={unrolled ? 'unrolled' : graph.id}>
+            <details key={unrolled ? 'unrolled' : graph.id} open>
               <summary className="cursor-pointer text-[13px] font-medium" data-testid="inside-diagram-details">Diagram details</summary>
               <div className="mt-3 space-y-3">
+                <p className="text-[12.5px] text-muted-foreground" data-testid="inside-select-hint">
+                  {unrolled ? 'Select a layer to inspect its parameters.' : 'Select a block to inspect its formula and tensors.'}
+                </p>
                 {unrolled ? <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} /> : (
                   <>
-                  <GraphPanel graph={fullGraph} layerTotal={layer.trainable + layer.nonTrainable} nested={path.length > 0} mode3d={mode === '3d'} />
+                  <GraphPanel graph={fullGraph} layer={layer} nested={path.length > 0} mode3d={mode === '3d'} />
                   <Facts graph={graph} dtype={dtype} />
                   <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground" aria-label="Legend">
                     {kinds.map(([name, kind]) => (
@@ -338,6 +349,7 @@ function ParamTable({ params }: { params: InternalNode['params'] }) {
           <tr key={i} className="align-top">
             <td className="pr-2 break-all">
               {p.name}
+              {isBufferName(p.name) && <span className="text-muted-foreground"> (buffer)</span>}
               {p.slice && <span className="text-muted-foreground">{p.slice}</span>}
             </td>
             <td className="pr-2 whitespace-nowrap">{shapeStr(p.shape)}</td>
@@ -350,7 +362,8 @@ function ParamTable({ params }: { params: InternalNode['params'] }) {
 }
 
 function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalNode) => void }) {
-  const total = nodeParamTotal(node)
+  const split = nodeSplit(node)
+  const total = split.trainable + split.frozen + split.buffers
   return (
     <div className="space-y-3" data-testid="inside-node-details">
       <div>
@@ -377,7 +390,7 @@ function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalN
       )}
       {total > 0 && (
         <p className="font-mono text-[12px] tabular-nums">
-          Parameters θ = <strong>{fmt(total)}</strong>
+          Parameters θ = <strong>{splitText(split, 'trainable')}</strong>
           {node.detail && <span className="text-muted-foreground"> (inside the block)</span>}
         </p>
       )}
@@ -391,21 +404,25 @@ function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalN
   )
 }
 
-function GraphPanel({ graph, nested, layerTotal, mode3d }: { graph: InternalGraph; nested: boolean; layerTotal: number; mode3d: boolean }) {
-  const one = graphParamTotal({ ...graph, repeat: 1 })
+function GraphPanel({ graph, nested, layer, mode3d }: { graph: InternalGraph; nested: boolean; layer: LayerResult; mode3d: boolean }) {
+  const one = graphSplit({ ...graph, repeat: 1 })
   return (
     <div className="space-y-3 text-[12.5px]">
       {graph.subtitle && <p><RichLabel label={graph.subtitle} /></p>}
       <div className="font-mono text-[12px] tabular-nums" data-testid="inside-param-sum">
         <p>
-          Parameters (θ) in this diagram: <strong>{fmt(one)}</strong>
+          Parameters (θ) in this diagram: <strong>{splitText(one, 'trainable') ?? '0'}</strong>
         </p>
         {graph.repeat > 1 && (
           <p>
-            × {graph.repeat} copies = <strong>{fmt(one * graph.repeat)}</strong>
+            × {graph.repeat} copies = <strong>{splitText(graphSplit(graph), 'trainable')}</strong>
           </p>
         )}
-        {!nested && <p className="text-muted-foreground">whole layer: {fmt(layerTotal)}</p>}
+        {!nested && (
+          <p className="text-muted-foreground">
+            whole layer: {fmt(layer.trainable)} trainable{layer.nonTrainable > 0 && <> + {fmt(layer.nonTrainable)} {nonTrainableLabel(layer)}</>}
+          </p>
+        )}
       </div>
       <p className="text-muted-foreground">Open a block with double-click or Enter.{mode3d && ' Drag to orbit, scroll to zoom, right-drag to pan.'}</p>
     </div>

@@ -15,10 +15,11 @@
  */
 import type { InternalGraph, InternalKind, InternalNode, UnrolledRecurrent } from '@/engine'
 import { scaleDim } from '../viz3d/layout'
-import { layoutGraph, paramText, shapesText, stepColumns } from './layout'
+import { layoutGraph, shapesText, stepColumns } from './layout'
+import { nodeSplit, splitText, splitTextCompact } from './paramSplit'
 import { cellPlan, generativeParts, type CellPlan } from './layout3d-generative'
 import { visibleLength } from './text'
-import { spatialBoxes, visionCells } from './layout-vision'
+import { inceptionCells, spatialBoxes, visionCells } from './layout-vision'
 
 export type V3 = [number, number, number]
 
@@ -238,7 +239,12 @@ const scaled = (p: Part3D, k: number): Part3D => ({ ...p, x: p.x * k, y: p.y * k
 
 function labelLines(n: InternalNode, g: InternalGraph, terse = false): string[] {
   const out = [shapesText(n.shapes)]
-  if (terse) return out
+  if (terse) {
+    // Terse diagrams still say where the weights are: composite blocks carry a compact count.
+    const compactCount = n.detail ? splitTextCompact(nodeSplit(n)) : null
+    if (compactCount) out.push(compactCount)
+    return out
+  }
   const fromLayer = n.id === 'x' ? /^h_t\^\((\d+)\)$/.exec(n.label)?.[1] : undefined
   if (fromLayer !== undefined) out.push(`from layer ${fromLayer}`)
   if (n.heads && n.heads > 1) {
@@ -246,8 +252,9 @@ function labelLines(n: InternalNode, g: InternalGraph, terse = false): string[] 
     out.push(a && n.kind === 'split' ? `${n.heads} heads, d_k = ${a.dk}` : `${n.heads} heads`)
   }
   if (n.channelGroups) out.push(`${n.channelGroups} groups`)
-  const p = paramText(n)
-  if (p) out.push(`${p.replace('θ ', '')} params`)
+  const split = nodeSplit(n)
+  const p = splitText(split)
+  if (p) out.push(p)
   return out
 }
 
@@ -262,8 +269,9 @@ function gateIndex(gates: string[] | undefined, other: string, label?: string): 
 
 /** Layered 3D layout of one graph: ranks along X, branches along Y. */
 export function layoutGraph3D(g: InternalGraph): Layout3D {
-  const vision = visionCells(g)
-  const planned = vision ? { cells: vision, quiet: new Set<string>(), terse: true, scale: { spatial: 0.68, other: 0.68 } } : cellPlan(g)
+  const vision = visionCells(g) ?? inceptionCells(g)
+  // Stacked branches / pyramid levels need a taller pitch than the default so each label stays under its own block.
+  const planned = vision ? { cells: vision, quiet: new Set<string>(), terse: true, scale: { spatial: 0.68, other: 0.68 }, ...(g.id === 'inception' ? { step: { x: 3.4, y: 3.2 } } : g.id === 'fpn' ? { step: { x: 3.4, y: 3.5 } } : {}) } : cellPlan(g)
   const shrink = (n: InternalNode) => (n.detail && planned?.scale ? planned.scale[n.shapes[0].length === 4 ? 'spatial' : 'other'] : 1)
   const parts = new Map(g.nodes.map((n) => [n.id, nodeParts(n, g).map((p) => scaled(p, shrink(n)))]))
   const size = new Map([...parts].map(([id, p]) => [id, boxOf(extent(p))]))

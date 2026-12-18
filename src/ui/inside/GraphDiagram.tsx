@@ -59,9 +59,10 @@ interface Props {
 export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, accentId, onSelect, onHover, onOpen, layout: given }: Props) {
   const layout = useMemo(() => given ?? layoutGraph(graph), [graph, given])
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
-  const skipLabels = useMemo(() => new Map(
-    graph.edges.filter((e) => e.label && /^(?:\d+ )?skips?$/.test(e.label)).map((e) => [`${e.from}>${e.to}`, e.label]),
-  ), [graph])
+  // Skip counts everywhere; the hand-placed vision layouts also name their other edges ("crop + concat").
+  const edgeLabels = useMemo(() => new Map(
+    graph.edges.filter((e) => e.label && (layout.compact || /^(?:\d+ )?skips?$/.test(e.label))).map((e) => [`${e.from}>${e.to}`, e.label]),
+  ), [graph, layout.compact])
   const onKey = (e: KeyboardEvent, n: InternalNode) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -84,7 +85,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
           const { d, head } = roughEdge(e.points, `${graph.id}:${e.from}>${e.to}:${i}`, e.vertical ?? layout.dir === 'TB')
           const active = selectedId !== null && (e.from === selectedId || e.to === selectedId)
           const color = e.kind === 'residual' ? 'var(--inside-residual)' : active ? 'var(--primary)' : 'var(--muted-foreground)'
-          const label = skipLabels.get(`${e.from}>${e.to}`)
+          const label = edgeLabels.get(`${e.from}>${e.to}`)
           const a = e.points[0]
           const b = e.points.at(-1)!
           const labelAt = e.labelAt ?? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - 5 }

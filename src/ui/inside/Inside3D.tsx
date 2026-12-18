@@ -308,8 +308,12 @@ export default function Inside3D({ graph, unrolled, theme, selectedId, accentId,
         mat.opacity = edge.quiet && !active ? QUIET : 1
       }
     }
+    // Re-sync the selection with React's before the new content is drawn: a key that exists in both
+    // diagrams (stacked LSTM "ih") must not stay highlighted after the inspector was cleared.
+    stage.setSelected(selectedKey)
     stage.setContent(group, items, { min: layout.min, max: layout.max, points: layout.edges.flatMap((e) => e.points), labelObstacles }, theme, shown.current !== layout, unrolled ? [0.36, 0.42, 1] : [0.32, 0.3, 1])
     shown.current = layout
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedKey is pushed by the effect below as well
   }, [graph.id, layout, theme, unrolled, accentId, fontReady])
 
   useEffect(() => {

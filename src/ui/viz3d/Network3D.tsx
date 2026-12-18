@@ -5,6 +5,7 @@ import type { Visual } from '@/presets/examples'
 import { drawVisualCard } from '@/ui/demo/draw'
 import { INPUT_ID, computeLayout, shapeLabel, type Block, type BlockKind, type Layout } from './layout'
 import { sketchArrow } from './sketch'
+import type { Rect } from './labels'
 import { HAND_FONT, MONO_FONT, Stage, THEMES, addSolid, labelStyle, lineGeometry, type StageItem, type V3 } from './stage'
 
 export interface Network3DProps {
@@ -34,6 +35,8 @@ function demoCardWidth(layout: Layout): number {
   return Math.max(3, Math.min(30, Math.max((layout.max[0] - layout.min[0]) * 0.34, layout.max[1] * 1.4)))
 }
 const PACKET_MS = 650
+/** Above this many blocks, activation / norm / dropout labels appear only on hover or selection. */
+const DENSE_BLOCKS = 14
 
 const FILL: Record<BlockKind, string> = {
   conv: '#a5d8ff',
@@ -45,12 +48,13 @@ const FILL: Record<BlockKind, string> = {
 }
 
 /** Name, shape and parameter count of a block, as an overlay label. */
-function makeLabel(block: Block, theme: 'light' | 'dark'): HTMLDivElement {
+function makeLabel(block: Block, index: number, theme: 'light' | 'dark', dense: boolean): HTMLDivElement {
   const el = document.createElement('div')
   el.dataset.testid = `label3d-${block.id}`
   Object.assign(el.style, labelStyle(theme))
   const type = document.createElement('div')
-  type.textContent = block.type
+  // "#5 Bottleneck": the number is the row of the layer in the table.
+  type.textContent = block.id === INPUT_ID ? block.type : `#${index} ${block.type}`
   Object.assign(type.style, { fontFamily: HAND_FONT, fontSize: block.marker ? '11px' : '14px' })
   el.appendChild(type)
   if (!block.marker) {
@@ -58,7 +62,8 @@ function makeLabel(block: Block, theme: 'light' | 'dark'): HTMLDivElement {
     shape.textContent = shapeLabel(block.shape)
     Object.assign(shape.style, { fontFamily: MONO_FONT, fontSize: '11px' })
     el.appendChild(shape)
-    if (block.params > 0) {
+    // Dense networks: two lines per label, the parameter count lives in the table.
+    if (block.params > 0 && !dense) {
       const params = document.createElement('div')
       params.textContent = `${fmt(block.params)} params`
       Object.assign(params.style, { fontFamily: MONO_FONT, fontSize: '10px', opacity: '0.7' })
@@ -72,12 +77,14 @@ function makeLabel(block: Block, theme: 'light' | 'dark'): HTMLDivElement {
 function buildNetwork(layout: Layout, theme: 'light' | 'dark'): { group: THREE.Group; items: StageItem[] } {
   const t = THEMES[theme]
   const group = new THREE.Group()
-  const items = layout.blocks.map((block): StageItem => {
+  const dense = layout.blocks.length > DENSE_BLOCKS
+  const items = layout.blocks.map((block, index): StageItem => {
     const { x, y, z, w, h, d } = block
     return {
       key: block.id,
       solids: [addSolid(group, [x, y, z], [w, h, d], FILL[block.kind], t.stroke, block.id)],
-      label: makeLabel(block, theme),
+      label: makeLabel(block, index, theme, dense),
+      quiet: dense && block.marker,
       min: [x - w / 2, 0, z - d / 2],
       max: [x + w / 2, y + h / 2, z + d / 2],
       labelOffset: block.marker ? 24 : 0,
@@ -96,6 +103,8 @@ function buildNetwork(layout: Layout, theme: 'light' | 'dark'): { group: THREE.G
 
 export default function Network3D({ result, theme, selectedId, onSelect, onOpenInside, demo }: Network3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
+  const insideBtnRef = useRef<HTMLButtonElement>(null)
+  const resetBtnRef = useRef<HTMLButtonElement>(null)
   const sceneRef = useRef<Stage | null>(null)
   const lastLayout = useRef<Layout | null>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -121,6 +130,44 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     }
   }, [])
 
+  // Labels never cover the floating demo card or the buttons: hand their screen rectangles to the stage.
+  useEffect(() => {
+    const s = sceneRef.current
+    if (!s) return
+    s.screenObstacles = () => {
+      const host = hostRef.current
+      if (!host) return []
+      const hr = host.getBoundingClientRect()
+      const out: Rect[] = []
+      for (const b of [insideBtnRef.current, resetBtnRef.current]) {
+        if (!b) continue
+        const r = b.getBoundingClientRect()
+        out.push({ l: r.left - hr.left - 4, r: r.right - hr.left + 4, t: r.top - hr.top - 4, b: r.bottom - hr.top + 4 })
+      }
+      const card = demoObjects.current?.card
+      if (card) {
+        const cam = s.camera
+        cam.updateMatrixWorld()
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
+        const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
+        const pts = [-1, 1].flatMap((sx) =>
+          [-1, 1].map((sy) => {
+            const p = card.position.clone().addScaledVector(right, (sx * card.scale.x) / 2).addScaledVector(up, (sy * card.scale.y) / 2).project(cam)
+            return { x: (p.x * 0.5 + 0.5) * host.clientWidth, y: (-p.y * 0.5 + 0.5) * host.clientHeight }
+          }),
+        )
+        out.push({
+          l: Math.min(...pts.map((p) => p.x)) - 4,
+          r: Math.max(...pts.map((p) => p.x)) + 4,
+          t: Math.min(...pts.map((p) => p.y)) - 4,
+          b: Math.max(...pts.map((p) => p.y)) + 4,
+        })
+      }
+      return out
+    }
+    s.requestRender()
+  }, [])
+
   useEffect(() => {
     if (sceneRef.current) sceneRef.current.onSelect = (id) => !id.startsWith('__') && onSelect(id)
   }, [onSelect])
@@ -130,6 +177,8 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     if (sceneRef.current) sceneRef.current.onOpen = (id) => hasInside.has(id) && onOpenInside?.(id)
   }, [onOpenInside, hasInside])
   const insideTarget = selectedId && hasInside.has(selectedId) && onOpenInside ? result.layers.find((l) => l.id === selectedId) : undefined
+  const insideTargetId = insideTarget?.id
+  useEffect(() => sceneRef.current?.requestRender(), [insideTargetId])
 
   // Rebuild blocks when the result or theme changes; re-fit the camera only for a new result.
   useEffect(() => {
@@ -140,7 +189,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     // Extend below the ground: room for the (possibly staggered) labels.
     // During a demo, keep room above the blocks for the floating output card.
     const top = layout.max[1] + (demoOn ? demoCardWidth(layout) * 0.8 : 0)
-    const bounds = { min: [layout.min[0], -2.2, layout.min[2]] as V3, max: [layout.max[0], top, layout.max[2]] as V3 }
+    const bounds = { min: [layout.min[0], layout.blocks.length > DENSE_BLOCKS ? -4 : -2.2, layout.min[2]] as V3, max: [layout.max[0], top, layout.max[2]] as V3 }
     s.setContent(group, items, bounds, theme, lastLayout.current !== layout || lastDemoOn.current !== demoOn)
     lastLayout.current = layout
     lastDemoOn.current = demoOn
@@ -201,7 +250,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
 
     // The output card, as a sprite that always faces the camera, above the block.
     if (o.card) disposeDemoObject(s.scene, o.card)
-    const canvas = drawVisualCard(demo.visual?.(), demo.title)
+    const canvas = drawVisualCard(demo.visual?.(), demo.title, theme)
     const tex = new THREE.CanvasTexture(canvas)
     tex.colorSpace = THREE.SRGBColorSpace
     tex.anisotropy = 4
@@ -249,6 +298,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     >
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
       <button
+        ref={resetBtnRef}
         type="button"
         title="Drag to orbit · scroll to zoom · right-drag to pan"
         onClick={() => sceneRef.current?.fit()}
@@ -270,6 +320,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
       </button>
       {insideTarget && (
         <button
+          ref={insideBtnRef}
           type="button"
           data-testid="open-inside-3d"
           onClick={() => onOpenInside!(insideTarget.id)}

@@ -11,8 +11,9 @@
  *
  * layoutUnrolled: a grid for RNNs, time steps as columns, layers × directions as rows.
  */
+import { nodeSplit } from './paramSplit'
 import { visibleLength } from './text'
-import { fmt, nodeParamTotal, type InternalGraph, type InternalNode, type UnrolledRecurrent } from '@/engine'
+import { fmt, type InternalGraph, type InternalNode, type UnrolledRecurrent } from '@/engine'
 
 export interface Pt {
   x: number
@@ -63,10 +64,12 @@ export function shapesText(shapes: number[][]): string {
   return strs.join(' ')
 }
 
-/** "θ 33 024" when the node owns parameters (detail graphs included). */
+/** "θ 33 024" when the node owns parameters (detail graphs included); buffers / frozen weights are named apart. */
 export function paramText(node: InternalNode): string | null {
-  const c = nodeParamTotal(node)
-  return c > 0 ? `θ ${fmt(c)}` : null
+  const s = nodeSplit(node)
+  if (s.trainable + s.frozen + s.buffers === 0) return null
+  const parts = [s.trainable > 0 ? `θ ${fmt(s.trainable)}` : null, s.frozen > 0 ? `${s.trainable > 0 ? '+ ' : 'θ '}${fmt(s.frozen)} frozen` : null, s.buffers > 0 ? `${s.trainable + s.frozen > 0 ? '+ ' : ''}${fmt(s.buffers)} buf` : null]
+  return parts.filter(Boolean).join(' ')
 }
 
 /** "from layer 0" caption on a stacked recurrent layer's input node. */
