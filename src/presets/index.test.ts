@@ -13,7 +13,7 @@ describe('presets', () => {
       'transformer-full', 'transformer-base-vaswani',
       'ae-mnist', 'vae-mnist', 'vqvae',
       'dcgan-generator', 'dcgan-discriminator', 'wgan-critic', 'wgan-gp-critic', 'stylegan-mapping', 'stylegan-synthesis-block',
-      'dit-s2', 'dit-xl2',
+      'dit-s2', 'dit-xl2', 'ldm-sd15-unet', 'controlnet-sd15',
     ])
   })
 
@@ -64,6 +64,8 @@ describe('presets', () => {
     ['stylegan-synthesis-block', 2_296_069, [4, 3, 128, 128]],
     ['dit-s2', 32_865_056, [2, 8, 32, 32]],
     ['dit-xl2', 674_834_720, [2, 8, 32, 32]],
+    ['ldm-sd15-unet', 859_520_964, [1, 4, 64, 64]],
+    ['controlnet-sd15', 361_279_120, [1, 4, 64, 64]],
   ] as const)('%s: %i params', (id, total, output) => {
     const r = runArchitecture(presets.find((p) => p.id === id)!.architecture)
     expect(r.totalTrainable).toBe(total)

@@ -93,6 +93,16 @@ const dit = (name: string, E: number, depth: number, heads: number) =>
 export const ditS2 = dit('DiT-S/2', 384, 12, 6)
 export const ditXl2 = dit('DiT-XL/2', 1152, 28, 16)
 
+/** Stable Diffusion v1.5: the defaults of UNet2D and ControlNet, written out so that students can edit them. */
+const sd15 = {
+  block_out_channels: [320, 640, 1280, 1280], layers_per_block: 2, attention_levels: [1, 1, 1, 0],
+  cross_attention_dim: 768, context_length: 77, num_heads: 8, norm_num_groups: 32,
+}
+export const ldmUnet = arch('Stable Diffusion v1.5 U-Net', [1, 4, 64, 64], [layer('unet', 'UNet2D', sd15)])
+export const controlnetSd15 = arch('ControlNet (Stable Diffusion v1.5)', [1, 4, 64, 64], [
+  layer('controlnet', 'ControlNet', { ...sd15, conditioning_channels: 3, hint_channels: [16, 32, 96, 256] }),
+])
+
 const GAN_LOSS = '\\min_G \\max_D\\ \\mathbb{E}[\\log D(x)] + \\mathbb{E}[\\log(1 - D(G(z)))]'
 const NOISE_LOSS = '\\min_\\theta\\ \\mathbb{E}\\,\\lVert \\varepsilon - \\varepsilon_\\theta(x_t, t, c) \\rVert^2'
 const AE = 'Generative · auto-encoders'
@@ -154,5 +164,15 @@ export const generativePresets: Preset[] = [
     id: 'dit-xl2', name: 'DiT-XL/2', group: DIFFUSION, architecture: ditXl2,
     description: '28 blocks, E = 1152: 674 834 720 trained parameters. The paper counts 675M (675 129 632) with the fixed position table, 256 × 1152. Flow matching (SiT) trains the same network to predict a velocity.',
     objective: NOISE_LOSS,
+  },
+  {
+    id: 'ldm-sd15-unet', name: 'Latent diffusion U-Net (Stable Diffusion v1.5)', group: DIFFUSION, architecture: ldmUnet,
+    description: 'Removes noise from a latent, not from pixels: a separate VAE compresses 3×512×512 to 4×64×64 (8 times smaller per side), and a CLIP text encoder turns the prompt into 77 tokens of size 768. U-Net alone: 859 520 964 parameters.',
+    objective: NOISE_LOSS,
+  },
+  {
+    id: 'controlnet-sd15', name: 'ControlNet (Stable Diffusion v1.5)', group: DIFFUSION, architecture: controlnetSd15,
+    description: 'Adds an image condition (edges, pose, depth) to a locked U-Net. Only a copy of its encoder is trained, connected by convolutions that start at zero: 361 279 120 trained and 859 520 964 frozen parameters.',
+    objective: 'y = F(x; \\Theta) + \\mathcal{Z}(F(x + \\mathcal{Z}(c_f); \\Theta_c))',
   },
 ]
