@@ -119,6 +119,6 @@ export const examples: WorkedExample[] = [
         visual: () => ({ kind: 'probs', items: [{ label: 'negative', p: review().probs[0] }, { label: 'positive', p: review().probs[1] }], caption: 'softmax of the 2 scores' }),
       },
     ],
-    output: 'For each review, 2 probabilities (negative, positive). This one is positive with ~94 %.',
+    output: 'For each review, 2 class scores (logits, negative / positive), turned into probabilities by softmax at inference. This one is positive with ~94 % once softmaxed.',
   },
 ]

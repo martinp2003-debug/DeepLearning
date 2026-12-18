@@ -27,7 +27,7 @@ const ParamField = memo(function ParamField({ layerId, layerType, def, value, er
   const set = (v: string | boolean) => dispatch({ type: 'setParam', id: layerId, key: def.key, value: v })
   const help = helpFor(layerType, def)
   const label = (
-    <label htmlFor={id} className={`mb-0.5 block w-fit text-[11px] leading-tight text-muted-foreground ${help ? 'cursor-help underline decoration-border decoration-dotted underline-offset-2' : ''}`}>
+    <label htmlFor={id} className={`mb-0.5 block w-fit text-[11px] leading-tight text-muted-foreground ${help ? 'cursor-help hover:text-foreground hover:underline hover:decoration-dotted hover:underline-offset-2' : ''}`}>
       {breakable(def.label)}
     </label>
   )
@@ -73,7 +73,8 @@ const ParamField = memo(function ParamField({ layerId, layerType, def, value, er
     )
   }
   const wrap = (
-    <div className="flex min-w-0 flex-col">
+    // Comma-separated lists (320, 640, 1280, 1280) span two columns; the control sits on the row's bottom edge.
+    <div className={`flex min-w-0 flex-col justify-end ${def.kind === 'ints' ? 'col-span-2' : ''}`}>
       {help ? (
         <Tooltip>
           <TooltipTrigger render={<span className="block" />}>{label}</TooltipTrigger>
