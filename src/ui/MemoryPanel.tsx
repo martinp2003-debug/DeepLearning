@@ -42,18 +42,18 @@ export function MemoryPanel({ result, dtype, onDtype }: Props) {
   const memory = estimateMemory(result, { dtype: workingDtype, optimizer, mixedPrecision })
   const trainable = result.totalTrainable
   const outputs = result.totalActivationElements
-  const weights = ['Weights and buffers', 'summary-model-memory', memory.weights,
+  const weights = ['Weights and buffers (W)', 'summary-model-memory', memory.weights,
     term('W', trainable + result.totalNonTrainable, memory.workingDtype)] as const
   const rows = training ? [
     weights,
-    ...(mixedPrecision ? [['Master weights', 'memory-master', memory.masterWeights, term('M', trainable, 'fp32')] as const] : []),
-    ['Gradients', 'memory-gradients', memory.gradients, term('G', trainable, memory.gradientDtype)] as const,
-    ['Optimizer state', 'memory-optimizer-state', memory.optimizerState, term('O', trainable, memory.stateDtype, memory.stateTensors)] as const,
-    ['Saved activations', 'summary-activation-memory', memory.savedActivations, term('A', outputs, memory.workingDtype)] as const,
+    ...(mixedPrecision ? [['Full-precision copy of the weights (M)', 'memory-master', memory.masterWeights, term('M', trainable, 'fp32')] as const] : []),
+    ['Gradients, one per trained weight (G)', 'memory-gradients', memory.gradients, term('G', trainable, memory.gradientDtype)] as const,
+    [`Optimizer memory (O): ${memory.stateTensors} value${memory.stateTensors === 1 ? '' : 's'} per weight`, 'memory-optimizer-state', memory.optimizerState, term('O', trainable, memory.stateDtype, memory.stateTensors)] as const,
+    ['Layer outputs kept for the backward pass (A)', 'summary-activation-memory', memory.savedActivations, term('A', outputs, memory.workingDtype)] as const,
     ['Training total', 'memory-total', memory.trainingTotal, mixedPrecision ? 'W+M+G+O+A' : 'W+G+O+A'] as const,
   ] : [
     weights,
-    ['Activations (including input)', 'summary-activation-memory', memory.inferenceActivations,
+    ['Input and layer outputs, called activations (A)', 'summary-activation-memory', memory.inferenceActivations,
       term('A', outputs + result.inputElements, memory.workingDtype)] as const,
     ['Inference total', 'memory-total', memory.inferenceTotal, 'W+A'] as const,
   ]
@@ -118,9 +118,9 @@ export function MemoryPanel({ result, dtype, onDtype }: Props) {
             </table>
             <p className="text-[11px] text-muted-foreground">
               {training
-                ? 'Saved activations use the sum of layer outputs as an approximation of what autograd saves. Optimizer states use FP32.'
-                : 'Activations sum the input and each layer output. Peak memory depends on when tensors are released.'}
-              {mixedPrecision && ' Mixed precision also keeps FP32 master weights and gradients.'}
+                ? 'Training needs more memory than inference because the output of every layer is kept until the backward pass has used it, and the optimizer remembers past gradients (Adam keeps 2 values per weight, always in FP32). This is an estimate: real libraries may save more or fewer tensors.'
+                : 'This is an upper estimate that adds up all layer outputs. A real run frees each output as soon as the next layer has used it, so its peak is usually lower.'}
+              {mixedPrecision && ' Mixed precision computes in 16 bits to save time and activation memory, but keeps a 32-bit copy of the weights and gradients, because small updates would be lost in 16 bits.'}
             </p>
           </Popover.Popup>
         </Popover.Positioner>

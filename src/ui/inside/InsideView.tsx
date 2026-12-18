@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Tex } from '../Tex'
 import { GraphDiagram } from './GraphDiagram'
 import { diffusionGraph, hasConditioning } from './diffusion'
-import { KIND_STYLE, fillFor } from './kinds'
+import { KIND_STYLE, NO_PARAMS, fillFor } from './kinds'
 import { bestLayout, fitScale, layoutUnrolled, shapesText } from './layout'
 import { layoutDiffusion2D, padLayout } from './layout-diffusion'
 import { layoutVision2D } from './layout-vision'
@@ -272,7 +272,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
               <summary className="cursor-pointer text-[13px] font-medium" data-testid="inside-diagram-details">Diagram details</summary>
               <div className="mt-3 space-y-3">
                 <p className="text-[12.5px] text-muted-foreground" data-testid="inside-select-hint">
-                  {unrolled ? 'Select a layer to inspect its parameters.' : 'Select a block to inspect its formula and tensors.'}
+                  {unrolled ? 'Select a layer to see its weights and how many it has.' : 'Select a block to inspect its formula and tensors. Purple blocks contain a diagram of their own: double-click or press Enter to see how they work.'}
                 </p>
                 {unrolled ? <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} /> : (
                   <>
@@ -314,6 +314,7 @@ function Facts({ graph, dtype }: { graph: InternalGraph; dtype: DType }) {
         <div key={f.label} className="overflow-x-auto">
           <span className="mr-1.5 text-muted-foreground">{f.label}</span>
           <Tex tex={f.tex} />
+          {f.note && <p className="text-[12px] leading-snug text-muted-foreground"><RichLabel label={f.note} /></p>}
         </div>
       ))}
       {a && (
@@ -322,12 +323,12 @@ function Facts({ graph, dtype }: { graph: InternalGraph; dtype: DType }) {
           <span className="font-mono tabular-nums">
             {fmt(a.scoreElements)} elements · {formatBytes(bytesFor(a.scoreElements, dtype))} in {DTYPE_LABEL[dtype]}
           </span>
-          <span className="text-muted-foreground"> ({BYTES_PER_ELEMENT[dtype]} B each; grows as L·S)</span>
+          <span className="text-muted-foreground"> ({BYTES_PER_ELEMENT[dtype]} B each). There is one score per pair of positions, so doubling the length multiplies this by 4.</span>
         </div>
       )}
       {a && (
         <p className="w-full text-[12px] text-muted-foreground" data-testid="inside-attention-symbols">
-          N = batch size · h = heads · L = {fmt(a.queryLength)} query positions · S = {fmt(a.keyLength)} key positions{a.cross ? '' : ' (same sequence, so S = L)'} · E = {fmt(a.embed)} features
+          N = batch size · h = heads · L = {fmt(a.queryLength)} query positions · S = {fmt(a.keyLength)} key positions{a.cross ? '' : ' (same sequence, so S = L)'} · E = {fmt(a.embed)} features · d_k = E / h = features per head
         </p>
       )}
     </div>
@@ -394,7 +395,7 @@ function NodePanel({ node, onOpen }: { node: InternalNode; onOpen: (n: InternalN
           {node.detail && <span className="text-muted-foreground"> (inside the block)</span>}
         </p>
       )}
-      {total === 0 && !node.detail && <p className="text-[12px] text-muted-foreground">No parameters: this step only reshapes or combines tensors.</p>}
+      {total === 0 && !node.detail && <p className="text-[12px] text-muted-foreground">{NO_PARAMS[node.kind] ?? 'Nothing to learn in this step: it has no parameters.'}</p>}
       {node.detail && (
         <button type="button" className="btn-primary" onClick={() => onOpen(node)} data-testid="inside-open-block">
           Open {node.label} ↗
@@ -420,11 +421,11 @@ function GraphPanel({ graph, nested, layer, mode3d }: { graph: InternalGraph; ne
         )}
         {!nested && (
           <p className="text-muted-foreground">
-            whole layer: {fmt(layer.trainable)} trainable{layer.nonTrainable > 0 && <> + {fmt(layer.nonTrainable)} {nonTrainableLabel(layer)}</>}
+            Whole layer, all diagrams: {fmt(layer.trainable)} trainable{layer.nonTrainable > 0 && <> + {fmt(layer.nonTrainable)} {nonTrainableLabel(layer)}</>}
           </p>
         )}
       </div>
-      <p className="text-muted-foreground">Open a block with double-click or Enter.{mode3d && ' Drag to orbit, scroll to zoom, right-drag to pan.'}</p>
+      <p className="text-muted-foreground">{mode3d && 'Drag to turn the view, scroll to zoom, right-drag to move it.'}</p>
     </div>
   )
 }

@@ -13,7 +13,7 @@ export function runArchitecture(arch: Architecture): RunResult {
   const layers: LayerResult[] = []
   const errors: RunResult['errors'] = []
   let current: number[] | null = validateInput(arch.input) ? [...arch.input] : null
-  if (!current) errors.push({ index: -1, id: 'input', message: 'Invalid input: integer dimensions ≥ 1 expected' })
+  if (!current) errors.push({ index: -1, id: 'input', message: 'The input shape is not valid. Enter whole numbers of at least 1, such as 16×3×128×128.' })
 
   let cumulative = 0
   let totals = { trainable: 0, nonTrainable: 0, weights: 0, biases: 0, act: 0 }
@@ -38,7 +38,7 @@ export function runArchitecture(arch: Architecture): RunResult {
     }
     const def = getLayerDef(layer.type)
     if (!def) {
-      base.error = `Unknown layer type: ${layer.type}`
+      base.error = `This app does not know the layer type ${layer.type}. Replace it with a layer from the list, or remove it.`
     } else if (current) {
       const { params, errors: perr } = parseParams(def, layer.params)
       const firstErr = Object.values(perr)[0]
@@ -48,7 +48,7 @@ export function runArchitecture(arch: Architecture): RunResult {
         try {
           const r = def.compute(current, params, ctx)
           if (r.output.some((d) => !Number.isInteger(d) || d < 1)) {
-            throw new DimensionError(`Invalid output dimension ${JSON.stringify(r.output)}`)
+            throw new DimensionError(`This layer would produce an empty or invalid shape (${r.output.join('×')}). Reduce kernel_size or stride, or give it a larger input.`)
           }
           const trainable = r.params.filter((g) => g.trainable)
           base.output = r.output

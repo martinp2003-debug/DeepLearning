@@ -323,7 +323,7 @@ const LayerCard = memo(function LayerCard({
                   {fmtCount(res.trainable)} params
                 </span>
                 <span data-testid={`layer-cum-${layer.id}`} title="Cumulative trainable parameters">
-                  cum. {fmtCount(res.cumulative)}
+                  total so far {fmtCount(res.cumulative)}
                 </span>
                 <button
                   type="button"
@@ -368,7 +368,7 @@ const LayerCard = memo(function LayerCard({
                 <div className="flex items-baseline justify-between gap-2 font-mono text-[10.5px] tabular-nums">
                   <span className="text-muted-foreground">Params</span>
                   <span>
-                    {fmtCount(res.weights)} w + {fmtCount(res.biases)} b
+                    {fmtCount(res.weights)} weights + {fmtCount(res.biases)} biases
                     {split.frozen > 0 ? ` + ${fmtCount(split.frozen)} frozen` : ''}
                     {split.buffers > 0 ? ` + ${fmtCount(split.buffers)} buffer` : ''}
                   </span>
@@ -485,7 +485,7 @@ export function LayerStack({
               onClick={() => setCollapsed((v) => !v)}
               className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-foreground"
             >
-              {collapsed ? 'Show params' : 'Compact'}
+              {collapsed ? 'Show parameters' : 'Hide parameters'}
             </button>
           )}
           <button

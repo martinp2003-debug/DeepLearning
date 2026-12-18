@@ -65,7 +65,7 @@ test('loads side panel, computes Reference CNN, preserves focus while typing, an
     // Capture calm default light screenshot
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'light.png') })
 
-    // Progressive disclosure: MiB & inference + Training + per-layer Details
+    // Progressive disclosure: Memory details + Training + per-layer Details
     await expect(page.getByTestId('memory-details-panel')).toHaveCount(0)
     await expect(page.getByTestId('training-panel')).toHaveCount(0)
 
@@ -82,7 +82,7 @@ test('loads side panel, computes Reference CNN, preserves focus while typing, an
     await page.getByTestId('training-toggle').click()
 
     await page.getByTestId('layer-details-toggle-c1').click()
-    await expect(page.getByTestId('layer-details-c1')).toContainText('9 408 w + 64 b')
+    await expect(page.getByTestId('layer-details-c1')).toContainText('9 408 weights + 64 biases')
     await expect(page.getByTestId('layer-details-c1')).toContainText('Formulas')
     await page.getByTestId('layer-details-toggle-c1').click()
 
