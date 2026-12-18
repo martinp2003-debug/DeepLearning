@@ -32,6 +32,17 @@ export function positionalRow(pos: number, dim: number): Float32Array {
   return v
 }
 
+/** Same values as `positionalRow`, regrouped (all sines, then all cosines) so a strip reads as smooth waves. */
+export function positionalStrip(pos: number, dim: number): Float32Array {
+  const row = positionalRow(pos, dim)
+  const out = new Float32Array(dim)
+  for (let i = 0; i < dim / 2; i++) {
+    out[i] = row[2 * i]
+    out[dim / 2 + i] = row[2 * i + 1]
+  }
+  return out
+}
+
 export function addVectors(a: Float32Array, b: Float32Array): Float32Array {
   return a.map((x, i) => x + b[i])
 }

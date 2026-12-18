@@ -1,5 +1,5 @@
 import type { Visual, WorkedExample } from './types'
-import { addVectors, crossAttention, embeddingVisual, positionalRow, probsVisual, selfAttention, wordVector } from './transformers.synth'
+import { addVectors, crossAttention, embeddingVisual, positionalRow, positionalStrip, probsVisual, selfAttention, wordVector } from './transformers.synth'
 
 // ---- Transformer demos: a sentence travels through the four Transformer presets ----
 // Approximated: word vectors are seeded random, attention is hand-shaped (locality + a few
@@ -30,8 +30,8 @@ const TGT = ['<s>', 'le', 'chat', 'noir', 'dort']
 const translation = lazy(() => crossAttention(TGT.length, SRC.length, { 0: [[0, 1]], 1: [[0, 3]], 2: [[2, 3.2]], 3: [[1, 3.2]], 4: [[3, 3.2]] }, 3))
 const positions = lazy(() => ({
   kind: 'vectors' as const,
-  rows: SRC.map((_, i) => ({ label: `pos ${i}`, values: positionalRow(i, 256) })),
-  caption: 'the position signal added to each word vector (256 values, sin/cos at 128 frequencies)',
+  rows: SRC.map((_, i) => ({ label: `pos ${i}`, values: positionalStrip(i, 256) })),
+  caption: 'the position signal added to each word vector (128 sines, then 128 cosines, fast to slow)',
 }))
 
 // 4. Vaswani base: the famous "it" → "animal" example, English → German.
