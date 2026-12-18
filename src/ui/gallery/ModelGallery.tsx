@@ -92,7 +92,7 @@ export function ModelGallery({ open, onOpenChange, welcome, currentName, onPick 
               <p className="font-hand text-[20px] leading-tight">{preview.name}</p>
               <p className="mb-2 font-mono text-[11px] text-muted-foreground">{fmt(stats.params)} trainable parameters</p>
               <p id="preset-description" className="leading-relaxed">{preview.description}</p>
-              {preview.objective && <div className="mt-3 overflow-x-auto pb-1"><Tex tex={preview.objective} /></div>}
+              <div className="mt-3 overflow-x-auto pb-1"><Tex tex={preview.objective} /></div>
             </aside>
           )}
         </div>

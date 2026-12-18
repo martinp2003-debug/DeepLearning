@@ -42,10 +42,13 @@
   with tabular-nums**.
 - Thin 1.5px strokes, slightly irregular radius (`border-radius: 6px 8px 7px 9px`), subtle offset
   shadow (`2px 2px 0 rgb(0 0 0 / .08)`), no gradients, no glow, no big decorative cards.
-- Pastel layer-category colors (Excalidraw palette): conv `#a5d8ff`, pooling `#b2f2bb`,
-  classic `#ffec99`, recurrent `#ffc9c9`, transformer `#d0bfff`.
+- **One colour code for every view** (`src/ui/palette.ts`, pure): colour = role, never the model family.
+  conv `#a5d8ff`, linear `#ffec99`, pooling `#b2f2bb`, activation `#ffc9c9`, norm `#99e9f2`, fixed
+  operation `#e3d5bd`, carried state `#d8f5a2`, input/output `#e9ecef`. Two roles come first: **open**
+  `#d0bfff` (the box holds a diagram, also marked ↗) and **key** `#ffa94d` (the block that makes the
+  loaded model special, from `src/presets/key-ideas.ts`). Never write a layer colour anywhere else.
 - Dense: 28–32px rows, 13px base text, minimal padding. No gratuitous animation.
-- Layer cards are tinted with their category colour (`--tint`); the table shows the type as a pastel chip (`--chip`).
+- Layer cards are tinted with their role colour (`--tint`); the table shows the type as a pastel chip (`--chip`).
 - Input dimension letters follow the rank and the first layer: (N, L) for an Embedding, (N, L, F) for
   recurrent/transformer inputs, (N, C, …) otherwise (`inputLabels()` in `src/ui/draft.ts`).
 
@@ -56,6 +59,9 @@
   every preset as a card in four families, with a layer silhouette, the parameter count and a demo
   badge. Hover or focus a card for its full description and objective. The gallery opens by itself on
   the first visit, titled "Choose a model to start", until it has been closed once (`nn-dims:gallery`).
+- **Key idea** (`KeyIdeaBar.tsx`): one line above the results says why the loaded preset matters. It
+  opens on the loss (or the mechanism), explained term by term. Closed by default.
+- **Colour key** (`ColorKey.tsx`): the palette button beside the tabs lists the colour code.
 - **Results tab:** the 3D view comes first and is the default; the last tab chosen is remembered
   (`nn-dims:tab`). Playwright specs start as a returning visitor on the Table tab (`playwright.config.ts`
   `storageState`); `tests/e2e/first-visit.spec.ts` covers a newcomer.
@@ -89,7 +95,7 @@ export default function Network3D(props: Network3DProps): JSX.Element
 ```
 
 Each layer output = a box sized by log-scaled (C, H, W) (or (L, F) for sequences), colored by
-category, sketchy edges (rough outlines on paper), labels with the shape. Orbit controls,
+role, sketchy edges (rough outlines on paper), labels with the shape. Orbit controls,
 click selects the layer (syncs the table). Labels are never hidden: colliding ones are
 staggered below the network with a dashed leader line (`viz3d/labels.ts`, pure and unit-tested). Imported with `React.lazy` so Three.js is only
 loaded when the tab opens. Without WebGL, the tab directs students to the table.
@@ -131,7 +137,7 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
   - *Interaction:* drag to turn, scroll to zoom, right-drag to move, "Reset view". Hover, click and
     double-click work on blocks and on labels. Labels are focusable (Tab; Enter opens a block) and use the
     same test ids as the 2D boxes (`inside-node-…`). The view re-fits on resize until the camera is moved.
-- **2D diagram** (`GraphDiagram.tsx`): hand-drawn SVG, boxes filled by node kind (`kinds.ts`, mixed into
+- **2D diagram** (`GraphDiagram.tsx`): hand-drawn SVG, boxes filled by role (`roleOfNode()` in `palette.ts`, mixed into
   the card colour with `--inside-fill`, so light and dark both work), label in the handwritten font
   with subscripts (`h_{t-1}`, `W_ih`; `text.ts`), output shape in monospace, `θ` = parameters owned.
   Attention-head tensors are drawn as stacked slices. Dashed grey = value from/to another time step,

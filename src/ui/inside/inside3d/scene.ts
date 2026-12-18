@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { type StageItem, type V3, type ThemeName, THEMES, addSolid, lineGeometry } from '../../viz3d/stage'
 import type { Edge3D, Layout3D } from '../layout3d/types'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-import { KIND_STYLE } from '../kinds'
+import { ROLES, roleOfKind } from '../../palette'
 import { faceDecal, speckles } from './decals'
 import { nodeLabel, textLabel } from './labels'
 import { sketchBoxEdges, sketchCurve } from '../../viz3d/sketch'
@@ -33,7 +33,7 @@ export function build(layout: Layout3D, theme: ThemeName, unrolled: boolean, kee
     const accent = !unrolled && !!accentId && n.id === accentId
     const solids = n.parts.map((p, i) => {
       const thin = Math.min(p.w, p.h, p.d)
-      const solid = addSolid(group, [p.x, p.y, p.z], [p.w, p.h, p.d], p.color ?? KIND_STYLE[p.kind].color, t.stroke, `${n.id}:${i}`, {
+      const solid = addSolid(group, [p.x, p.y, p.z], [p.w, p.h, p.d], p.color ?? ROLES[p.role ?? roleOfKind(p.kind)].color, t.stroke, `${n.id}:${i}`, {
         amp: Math.min(0.025, thin * 0.14),
         opacity: p.glass ? 0.16 : 1,
       })

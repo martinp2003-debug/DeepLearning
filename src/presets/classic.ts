@@ -1,5 +1,8 @@
 import type { Architecture } from '@/engine'
 
+/** KaTeX: the loss of every classifier preset. */
+export const CROSS_ENTROPY = '-\\log p_y'
+
 /** Reference CNN from the spec: 1 676 602 params, output (16, 10). */
 export const referenceCnn: Architecture = {
   version: 1,

@@ -1,5 +1,6 @@
 import type { Architecture, LayerInstance } from '@/engine'
 import type { Preset, PresetGroup } from './types'
+import { CROSS_ENTROPY } from './classic'
 
 const row = (id: string, type: string, params: LayerInstance['params'] = {}): LayerInstance => ({ id, type, params })
 const conv = (id: string, out: number, kernel: number, stride = 1, padding = Math.floor(kernel / 2), bias = true) =>
@@ -95,7 +96,7 @@ function yolo() {
 const classification = 'Classification · CNNs'
 const imagenet = [1, 3, 224, 224]
 const detectionInput = [1, 3, 800, 800]
-function preset(id: string, name: string, group: PresetGroup, description: string, layers: LayerInstance[], input = imagenet, objective?: string): Preset {
+function preset(id: string, name: string, group: PresetGroup, description: string, layers: LayerInstance[], input = imagenet, objective = CROSS_ENTROPY): Preset {
   const architecture: Architecture = { version: 1, name, framework: 'pytorch', input, layers }
   return { id, name, group, description, architecture, objective }
 }
@@ -107,11 +108,13 @@ export const visionPresets: Preset[] = [
   preset('resnet18', 'ResNet-18', classification, 'Each block adds its input to its result, so it only learns a correction. These shortcuts let deep networks train well. When a block changes the size or the number of channels, a 1×1 convolution adapts the shortcut.', makeResNet(false)),
   preset('resnet50', 'ResNet-50', classification, 'A deeper ResNet that stays affordable: in each block, a 1×1 convolution reduces the channels before the expensive 3×3 one, and another expands them again. It has 25.6 million parameters and is the usual starting point for other vision tasks. In a Bottleneck, try groups=32 and width_per_group=4 for ResNeXt-style grouped convolution. In a separate edit, set se=16 to see squeeze-and-excitation gates in Inside.', makeResNet(true)),
   preset('efficientnet-b0', 'EfficientNet-B0', classification, 'Uses the cheap blocks of MobileNetV2 and adds a gate per channel that keeps the useful ones. Its depth and widths were found by an automatic search. It has 5.3 million parameters. Try se=0 and activation=relu6 in one inverted residual block to see a MobileNetV2-style block.', efficientNet()),
-  preset('yolov1', 'YOLOv1', 'Detection', 'Finds objects in a single pass, fast enough for video. The image is divided into a 7×7 grid, and each cell predicts two boxes and 20 class scores for the object centred in it. The two linear layers at the end hold 78 % of the parameters.', yolo(), [1, 3, 448, 448]),
+  preset('yolov1', 'YOLOv1', 'Detection', 'Finds objects in a single pass, fast enough for video. The image is divided into a 7×7 grid, and each cell predicts two boxes and 20 class scores for the object centred in it. The two linear layers at the end hold 78 % of the parameters.', yolo(), [1, 3, 448, 448],
+    '\\lambda_{coord}\\mathcal{L}_{box}+\\mathcal{L}_{obj}+\\lambda_{noobj}\\mathcal{L}_{noobj}+\\mathcal{L}_{class}'),
   preset('retinanet', 'RetinaNet', 'Detection', `Detects objects in one stage, by testing nine reference boxes at every position of several maps. Almost all of them are background, so its focal loss (below) reduces the weight of easy cases: p_t is the probability given to the true class. ${tail('34.1M trainable')}`, detector('retina'), detectionInput,
     '\\mathrm{FL}(p_t)=-\\alpha_t(1-p_t)^\\gamma\\log(p_t)'),
   preset('unet-2015', 'U-Net (2015)', 'Segmentation', 'Gives a class to every pixel, here to outline cells in microscope images. The network shrinks the image to understand it, then enlarges it while reusing the details saved on the way down. Without padding, a 572×572 input gives a 388×388 output.', [
     row('unet', 'UNetClassic'),
-  ], [1, 1, 572, 572]),
-  preset('mask-rcnn', 'Mask R-CNN', 'Segmentation', `The RPN proposes regions, then the RoI head classifies them, refines their boxes, and predicts a 28×28 mask per class. Set mask=false in RoI Heads and Calculate to get box-only Faster R-CNN (41 808 406 trainable parameters). ${tail('44.5M trainable')}`, detector('rpn'), detectionInput),
+  ], [1, 1, 572, 572], '-\\sum_x w(x)\\log p_{y(x)}(x)'),
+  preset('mask-rcnn', 'Mask R-CNN', 'Segmentation', `The RPN proposes regions, then the RoI head classifies them, refines their boxes, and predicts a 28×28 mask per class. Set mask=false in RoI Heads and Calculate to get box-only Faster R-CNN (41 808 406 trainable parameters). ${tail('44.5M trainable')}`, detector('rpn'), detectionInput,
+    '\\mathcal{L}_{cls}+\\mathcal{L}_{box}+\\mathcal{L}_{mask}+\\mathcal{L}_{RPN}'),
 ]

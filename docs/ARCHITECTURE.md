@@ -36,8 +36,10 @@ src/
       pytorch.ts          static reader for PyTorch constructors and single-tensor forward chains
     index.ts              PUBLIC API — the UI imports only from '@/engine'
   presets/                built-in architectures (Architecture objects)
+    key-ideas.ts          per preset: key idea, the block that carries it, its loss term by term
   components/ui/          shadcn components (generated, edit sparingly)
   ui/                     React application
+    palette.ts            the colour code shared by every view (pure)
     viz3d/                Three.js network view (lazy-loaded)
       stage.ts            shared stage: renderer, camera, label overlay, picking, highlights, disposal
       sketch.ts, labels.ts, layout.ts   pure: hand-drawn strokes, label placement, shape → box
@@ -89,7 +91,8 @@ Rules:
 4. Add it to the array exported by its file; `layers/index.ts` registers everything.
 5. Add colocated Vitest tests, citing the PyTorch/Keras doc formula in a comment.
 
-The UI builds forms from `ParamDef`s, so no UI change is needed.
+The UI builds forms from `ParamDef`s. Only a layer with `internals` needs a UI change: add its type to
+`OPENABLE` in `src/ui/palette.ts` (a unit test fails if it is missing).
 
 ## Internals: the inside view of a composite layer
 
@@ -124,7 +127,7 @@ To add internals to a layer:
    differ (stacked RNN layers: `I_0 = F`, `I_l = D·H_out`).
 4. Set `heads` on tensors split into attention heads and `gates` on (N, G·H) tensors: the 3D view cuts
    the blocks accordingly.
-5. Add the layer to the cases in `internals.test.ts` and `layout3d.test.ts`. The UI needs no change.
+5. Add the layer to the cases in `internals.test.ts` and `layout3d.test.ts`, and the type to `OPENABLE` in `palette.ts`.
 
 ### From internals to 3D
 

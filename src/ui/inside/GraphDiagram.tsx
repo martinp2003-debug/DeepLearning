@@ -1,5 +1,6 @@
 import { memo, useMemo, type KeyboardEvent } from 'react'
 import type { InternalGraph, InternalNode } from '@/engine'
+import { roleOfNode } from '../palette'
 import { fillFor } from './kinds'
 import { isLocked } from './diffusion'
 import { SLICE_OFFSET, inputSourceText, layoutGraph, paramText, shapesText, type GraphLayout } from './layout'
@@ -118,7 +119,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
         const pt = paramText(n)
         const src = inputSourceText(n)
         const shape = shapesText(n.shapes)
-        const fill = fillFor(isLocked(n.id) ? 'input' : n.kind)
+        const fill = fillFor(isLocked(n.id) ? 'tensor' : roleOfNode(n))
         return (
           <g
             key={n.id}

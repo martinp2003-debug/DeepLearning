@@ -20,7 +20,7 @@ export interface Preset {
   name: string
   group: PresetGroup
   description: string
-  /** KaTeX: the one formula that explains how the model is trained. */
-  objective?: string
+  /** KaTeX: the one formula that explains how the model is trained, or how its key block works. */
+  objective: string
   architecture: Architecture
 }

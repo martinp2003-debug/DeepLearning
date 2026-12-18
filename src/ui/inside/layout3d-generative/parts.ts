@@ -144,7 +144,7 @@ export function spatialMiniature(detail: InternalGraph, frozen: boolean): Part3D
   const maps = shown.map((n, i): Part3D => ({
     ...slab(n, n.shapes[0].slice(1)),
     x: (i - (shown.length - 1) / 2) * pitch, w: pitch * 0.55,
-    kind: frozen ? 'input' : /attn/.test(n.id) ? 'matmul' : 'linear',
+    ...(frozen ? { kind: 'input' } : /attn/.test(n.id) ? { kind: 'matmul', role: 'open' } : { kind: 'linear', role: 'conv' }),
   }))
   return [{ x: 0, y: 0, z: 0, w: shown.length * pitch + 0.3, h: big + 0.4, d: bigZ + 0.4, kind: frozen ? 'input' : 'block', glass: true }, ...maps]
 }
