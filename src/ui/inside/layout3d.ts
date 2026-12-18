@@ -225,6 +225,8 @@ const scaled = (p: Part3D, k: number): Part3D => ({ ...p, x: p.x * k, y: p.y * k
 function labelLines(n: InternalNode, g: InternalGraph, terse = false): string[] {
   const out = [shapesText(n.shapes)]
   if (terse) return out
+  const fromLayer = n.id === 'x' ? /^h_t\^\((\d+)\)$/.exec(n.label)?.[1] : undefined
+  if (fromLayer !== undefined) out.push(`from layer ${fromLayer}`)
   if (n.heads && n.heads > 1) {
     const a = g.attention
     out.push(a && n.kind === 'split' ? `${n.heads} heads, d_k = ${a.dk}` : `${n.heads} heads`)

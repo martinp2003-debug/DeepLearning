@@ -101,11 +101,14 @@ describe('internals: key shapes', () => {
     expect(u.layers[0].directions.map((d) => d.total)).toEqual([49664, 49664])
   })
 
-  it('stacked LSTM: layer 1 input is D·H_out; proj_size shrinks h', () => {
+  it('stacked LSTM: layer 1 input is D·H_out and labelled h_t^(0); proj_size shrinks h', () => {
     const l = run1('LSTM', { hidden_size: 20, num_layers: 2, bidirectional: true, proj_size: 8 }, [4, 7, 10])
     const [g0, g1] = l.internals!.graphs
     expect(shapeOf(g0, 'x')).toEqual([[4, 10]])
     expect(shapeOf(g1, 'x')).toEqual([[4, 16]])
+    expect(g0.nodes.find((x) => x.id === 'x')!.label).toBe('x_t')
+    expect(g1.nodes.find((x) => x.id === 'x')!.label).toBe('h_t^(0)')
+    expect(g1.nodes.find((x) => x.id === 'ih')!.label).toBe('W_ih·h_t^(0) + b_ih')
     expect(shapeOf(g0, 'h_prev')).toEqual([[4, 8]])
     expect(shapeOf(g0, 'proj')).toEqual([[4, 8]])
     expect(l.internals!.unrolled!.layers.map((x) => x.inputSize)).toEqual([10, 16])

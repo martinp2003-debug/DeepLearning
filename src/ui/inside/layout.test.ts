@@ -42,6 +42,11 @@ describe('subscriptRuns', () => {
     ])
     expect(subscriptRuns('norm_first = False')).toEqual([{ text: 'norm_first = False', sub: false }])
     expect(subscriptRuns('in_proj_weight')).toEqual([{ text: 'in_proj_weight', sub: false }])
+    expect(subscriptRuns('h_t^(0)')).toEqual([
+      { text: 'h', sub: false },
+      { text: 't', sub: true },
+      { text: '(0)', sub: false, sup: true },
+    ])
   })
 })
 
