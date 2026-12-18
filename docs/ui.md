@@ -144,3 +144,9 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
   bidirectional layers, and the output (every step, or `[→h_L ; ←h_1]`).
 - **Diagram details:** legend, graph notes, repeat totals and attention facts. For attention, this includes
   `d_k = E / h`, the score matrix `(N, h, L, S)`, its element count and bytes in the selected precision.
+
+## Worked demos (▶ Demo)
+- Data: `src/presets/examples/<family>.example.ts`, each exporting `examples: WorkedExample[]` (types in `types.ts`), collected by `import.meta.glob`. One demo per preset id; steps reference layer ids in order.
+- Each step has a lazy, deterministic `visual()` returning a `Visual` (`image`, `maps`, `vector`, `vectors`, `probs`, `tokens`, `attention`). Activations are **approximated** (hand-made filters, seeded noise, plausible attention), built with the pure helpers in `synth.ts` (conv, pool, mix, softmax, catImage, digitImage, noiseImage, blend, attentionPattern…). Model to copy: `classification.example.ts`.
+- UI: `src/ui/demo/` — `DemoPlayer` (docked under the results: play/pause/step, rail with a travelling packet, arrow keys, Esc) highlights the current layer in the table and the 3D view via `selectedId`; `VisualView` renders visuals on canvases. The "▶ Demo" button appears only when the committed network matches a preset (same layer ids and types) that has a demo.
+- Tests: `src/presets/examples/examples.test.ts` (ids, order, lengths, every visual builds deterministically with finite numbers); `tests/e2e/example.spec.ts`.

@@ -41,6 +41,8 @@ export interface StageItem {
   max: V3
   /** Extra distance (px) between the box and its label. */
   labelOffset?: number
+  /** Persistent accent outline and bold label (e.g. a block that changed between stacked layers). */
+  accent?: boolean
 }
 
 export interface StageOptions {
@@ -240,18 +242,19 @@ export class Stage {
     for (const it of this.items) {
       const selected = !!it.key && it.key === this.selectedKey
       const hovered = !!it.key && it.key === this.hoverKey
+      const emphasized = selected || !!it.accent
       for (const s of it.solids) {
         s.mats.forEach((m, i) => {
           m.color.copy(s.baseColors[i])
           if (hovered) m.color.lerp(white, 0.35)
           if (selected) m.color.lerp(accent, 0.28)
         })
-        s.extra.visible = selected || hovered
-        s.strokeMat.color.set(selected ? t.accent : t.stroke)
+        s.extra.visible = emphasized || hovered
+        s.strokeMat.color.set(emphasized ? t.accent : t.stroke)
       }
       if (it.label) {
-        it.label.style.fontWeight = selected ? '700' : '400'
-        it.label.style.color = selected ? t.accent : t.stroke
+        it.label.style.fontWeight = emphasized ? '700' : '400'
+        it.label.style.color = emphasized ? t.accent : t.stroke
         it.label.dataset.priority = selected ? '1' : '0' // hover never reshuffles labels
         if (it.label.hasAttribute('aria-pressed')) it.label.setAttribute('aria-pressed', String(selected))
       }

@@ -46,6 +46,27 @@ test('inside view: BiLSTM cell and unrolled view, Esc closes', async ({ page }) 
   await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
 })
 
+test('inside view: stacked LSTM distinguishes layer 0 and layer 1', async ({ page }) => {
+  await loadPreset(page, 'lstm-stacked')
+  await page.getByTestId('inside-open-lstm').click()
+  const dlg = page.getByTestId('inside-view')
+  await expect(dlg).toBeVisible()
+  await expect(page.getByTestId('inside-graph-pick-0')).toContainText('Layer 0 · in 16')
+  await expect(page.getByTestId('inside-graph-pick-1')).toContainText('Layer 1 · in 128')
+  await expect(page.getByTestId('inside-node-x')).toContainText('(32, 16)')
+  await expect(page.getByTestId('inside-node-ih')).toContainText('8 704 params')
+
+  await page.getByTestId('inside-graph-pick-1').click()
+  await expect(page.getByTestId('inside-node-x')).toContainText('ht(0)')
+  await expect(page.getByTestId('inside-node-x')).toContainText('from layer 0')
+  await expect(page.getByTestId('inside-node-x')).toContainText('(32, 128)')
+  await expect(page.getByTestId('inside-node-ih')).toContainText('ht(0)')
+  await expect(page.getByTestId('inside-node-ih')).toContainText('66 048 params')
+
+  await page.keyboard.press('Escape')
+  await expect(dlg).toHaveCount(0)
+})
+
 test('inside view: Transformer encoder, drill into self-attention, Esc closes', async ({ page }) => {
   await loadPreset(page, 'transformer-encoder')
   // From the expanded explanation this time.

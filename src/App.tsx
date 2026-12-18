@@ -13,6 +13,8 @@ import { buildArchitecture, draftFromArchitecture, draftKey, initState, listErro
 import { useTheme } from '@/ui/theme'
 import { Intro } from '@/ui/Intro'
 import { InsideView } from '@/ui/inside/InsideView'
+import { DemoPlayer, type DemoState } from '@/ui/demo/DemoPlayer'
+import { findExample } from '@/ui/demo/match'
 
 const Network3D = lazy(() => import('@/ui/viz3d/Network3D'))
 
@@ -24,6 +26,12 @@ export default function App() {
   const [moreColumns, setMoreColumns] = useState(false)
   const [dialog, setDialog] = useState<'json' | 'pytorch' | null>(null)
   const [insideId, setInsideId] = useState<string | null>(null)
+  const [exampleOpen, setExampleOpen] = useState(false)
+  const [demo, setDemo] = useState<DemoState | null>(null)
+  const onDemoStep = useCallback((d: DemoState | null) => {
+    setDemo(d)
+    setSelectedId(d?.layerId ?? null)
+  }, [])
   const [skipped, setSkipped] = useState<Unsupported[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
@@ -57,6 +65,7 @@ export default function App() {
   const results = useMemo(() => new Map((result?.layers ?? []).map((l) => [l.id, l])), [result])
   // Reads the last committed result: the inside view never triggers a computation.
   const insideLayer = (insideId && results.get(insideId)) || null
+  const example = useMemo(() => findExample(state.committed?.arch), [state.committed?.arch])
 
   const fieldErrors = useMemo(() => listErrors(state.draft, state.errors), [state.draft, state.errors])
 
@@ -193,6 +202,11 @@ export default function App() {
                   <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
                 </TabsList>
                 <div className="flex-1" />
+                {example && (
+                  <button type="button" className="btn" aria-pressed={exampleOpen} onClick={() => { if (!exampleOpen) setTab('3d'); setExampleOpen((v) => !v) }} data-testid="example-button" title="Play a concrete input through this network">
+                    ▶ Demo
+                  </button>
+                )}
                 {tab === 'table' && !!result?.layers.length && (
                   <button type="button" className="btn" aria-pressed={moreColumns} onClick={() => setMoreColumns((v) => !v)} data-testid="more-columns">
                     {moreColumns ? 'Fewer columns' : 'More columns'}
@@ -211,11 +225,14 @@ export default function App() {
               <TabsContent value="3d" className="min-h-0 overflow-hidden">
                 {result && (
                   <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
-                    <Network3D result={result} theme={theme} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                    <Network3D result={result} theme={theme} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
                   </Suspense>
                 )}
               </TabsContent>
             </Tabs>
+            {example && exampleOpen && result && (
+              <DemoPlayer key={example.example.presetId} match={example} result={result} onStep={onDemoStep} compact={tab === '3d'} onClose={() => setExampleOpen(false)} />
+            )}
           </main>
         </div>
         {notice && (

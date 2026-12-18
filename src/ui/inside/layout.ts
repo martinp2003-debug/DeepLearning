@@ -69,12 +69,19 @@ export function paramText(node: InternalNode): string | null {
   return c > 0 ? `θ ${fmt(c)}` : null
 }
 
+/** "from layer 0" caption on a stacked recurrent layer's input node. */
+export function inputSourceText(node: InternalNode): string | null {
+  const m = node.id === 'x' ? /^h_t\^\((\d+)\)$/.exec(node.label) : null
+  return m ? `from layer ${m[1]}` : null
+}
+
 export function measureNode(node: InternalNode): { w: number; h: number } {
   const pt = paramText(node)
-  const text = Math.max(visibleLength(node.label) * LABEL_CH, shapesText(node.shapes).length * MONO_CH, (pt?.length ?? 0) * MONO_CH)
+  const src = inputSourceText(node)
+  const text = Math.max(visibleLength(node.label) * LABEL_CH, shapesText(node.shapes).length * MONO_CH, (pt?.length ?? 0) * MONO_CH, (src?.length ?? 0) * MONO_CH)
   const slices = (node.heads ?? node.channelGroups ?? 1) > 1 ? 2 * SLICE_OFFSET : 0
   const w = Math.round(Math.max(node.kind === 'block' ? 150 : 104, text + 26)) + slices
-  const h = 50 + (pt || slices ? 16 : 0) + (node.kind === 'block' ? 6 : 0) + slices + (node.spatial ? 44 : 0)
+  const h = 50 + (pt || src || slices ? 16 : 0) + (node.kind === 'block' ? 6 : 0) + slices + (node.spatial ? 44 : 0)
   return { w, h }
 }
 

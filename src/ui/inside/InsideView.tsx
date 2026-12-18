@@ -78,11 +78,13 @@ function Choice<T extends string>({ label, value, options, onChange, testid }: {
   )
 }
 
-/** "h_{t-1}" → h<sub>t-1</sub> */
+/** "h_{t-1}" → h<sub>t-1</sub>, "h_t^(0)" → h<sub>t</sub><sup>(0)</sup> */
 export function RichLabel({ label }: { label: string }) {
   return (
     <>
-      {subscriptRuns(label).map((r, i) => (r.sub ? <sub key={i}>{r.text}</sub> : <span key={i}>{r.text}</span>))}
+      {subscriptRuns(label).map((r, i) =>
+        r.sub ? <sub key={i}>{r.text}</sub> : r.sup ? <sup key={i}>{r.text}</sup> : <span key={i}>{r.text}</span>,
+      )}
     </>
   )
 }
@@ -138,6 +140,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
 
   const focusId = hovered ?? selected
   const focus = focusId ? graph.nodes.find((n) => n.id === focusId) ?? null : null
+  const accentId = !unrolled && path.length === 0 && internals.graphs.length > 1 && graphIdx > 0 ? 'ih' : undefined
   const def = layer.type
   const kinds = [...new Map(graph.nodes.map((n) => [KIND_STYLE[n.kind].name, n.kind])).entries()]
 
@@ -162,22 +165,26 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
         <nav className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-dashed border-border px-4 py-1.5 text-[12px]" aria-label="Diagram">
           {internals.graphs.length > 1 && path.length === 0 && (
             <span className="mr-2 flex items-center gap-1" role="radiogroup" aria-label="Stacked layer">
-              {internals.graphs.map((g, i) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={i === graphIdx}
-                  data-testid={`inside-graph-pick-${i}`}
-                  className={`btn h-6 ${i === graphIdx ? 'border-primary bg-accent' : ''}`}
-                  onClick={() => {
-                    setGraphIdx(i)
-                    setSelected(null)
-                  }}
-                >
-                  Layer {i}
-                </button>
-              ))}
+              {internals.graphs.map((g, i) => {
+                const inSize = internals.unrolled?.layers[i]?.inputSize
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={i === graphIdx}
+                    data-testid={`inside-graph-pick-${i}`}
+                    className={`btn h-6 ${i === graphIdx ? 'border-primary bg-accent' : ''}`}
+                    onClick={() => {
+                      setGraphIdx(i)
+                      setSelected(null)
+                    }}
+                  >
+                    Layer {i}
+                    {inSize !== undefined && <span className="font-mono text-[11px] tabular-nums text-muted-foreground"> · in {fmt(inSize)}</span>}
+                  </button>
+                )
+              })}
             </span>
           )}
           <ol className="flex items-center gap-1 font-hand text-[15px]" data-testid="inside-breadcrumb">
@@ -231,6 +238,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
                   unrolled={unrolled}
                   theme={theme}
                   selectedId={selected}
+                  accentId={accentId}
                   selectedLayer={uLayer}
                   onSelect={setSelected}
                   onHover={setHovered}
@@ -242,7 +250,7 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
             ) : unrolled ? (
               <UnrolledDiagram info={unrolled} scale={scale} selectedLayer={uLayer} onSelectLayer={setULayer} />
             ) : (
-              <GraphDiagram graph={graph} layout={size.layout} scale={scale} selectedId={selected} onSelect={setSelected} onHover={setHovered} onOpen={open} />
+              <GraphDiagram graph={graph} layout={size.layout} scale={scale} selectedId={selected} accentId={accentId} onSelect={setSelected} onHover={setHovered} onOpen={open} />
             )}
           </div>
         </div>

@@ -2,7 +2,7 @@ import { memo, useMemo, type KeyboardEvent } from 'react'
 import type { InternalGraph, InternalNode } from '@/engine'
 import { fillFor } from './kinds'
 import { isLocked } from './diffusion'
-import { SLICE_OFFSET, layoutGraph, paramText, shapesText, type GraphLayout } from './layout'
+import { SLICE_OFFSET, inputSourceText, layoutGraph, paramText, shapesText, type GraphLayout } from './layout'
 import { spatialBoxes } from './layout-vision'
 import { roughEdge, roughRect } from './sketchSvg'
 import { subscriptRuns } from './text'
@@ -24,17 +24,18 @@ function SpatialMark({ node, x, y }: { node: InternalNode; x: number; y: number 
   )
 }
 
-/** SVG text with subscripts drawn as smaller, lowered runs. */
-export function SubText({ label, x, y, size, anchor = 'middle', weight }: { label: string; x: number; y: number; size: number; anchor?: 'middle' | 'start' | 'end'; weight?: number }) {
+/** SVG text with subscripts and superscripts drawn as smaller, shifted runs. */
+export function SubText({ label, x, y, size, anchor = 'middle', weight, fill }: { label: string; x: number; y: number; size: number; anchor?: 'middle' | 'start' | 'end'; weight?: number; fill?: string }) {
   const runs = subscriptRuns(label)
-  let shifted = false
+  let shift = 0
   return (
-    <text x={x} y={y} textAnchor={anchor} fontFamily={HAND} fontSize={size} fill="var(--foreground)" fontWeight={weight}>
+    <text x={x} y={y} textAnchor={anchor} fontFamily={HAND} fontSize={size} fill={fill ?? 'var(--foreground)'} fontWeight={weight}>
       {runs.map((r, i) => {
-        const dy = r.sub && !shifted ? size * 0.28 : !r.sub && shifted ? -size * 0.28 : 0
-        shifted = r.sub
+        const target = r.sub ? size * 0.28 : r.sup ? -size * 0.32 : 0
+        const dy = target - shift
+        shift = target
         return (
-          <tspan key={i} dy={dy || undefined} fontSize={r.sub ? size * 0.72 : undefined}>
+          <tspan key={i} dy={dy || undefined} fontSize={r.sub || r.sup ? size * 0.72 : undefined}>
             {r.text}
           </tspan>
         )
@@ -48,13 +49,14 @@ interface Props {
   /** Scale applied to the layout (fit to the container). */
   scale: number
   selectedId: string | null
+  accentId?: string
   onSelect: (id: string) => void
   onHover: (id: string | null) => void
   onOpen: (node: InternalNode) => void
   layout?: GraphLayout
 }
 
-export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, onSelect, onHover, onOpen, layout: given }: Props) {
+export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedId, accentId, onSelect, onHover, onOpen, layout: given }: Props) {
   const layout = useMemo(() => given ?? layoutGraph(graph), [graph, given])
   const byId = useMemo(() => new Map(graph.nodes.map((n) => [n.id, n])), [graph])
   const skipLabels = useMemo(() => new Map(
@@ -103,12 +105,14 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
       {layout.nodes.map((b) => {
         const n = byId.get(b.id)!
         const sel = n.id === selectedId
+        const accent = n.id === accentId
         const slices = (n.heads ?? n.channelGroups ?? 1) > 1 ? SLICE_OFFSET : 0
         const x = b.x + 2 * slices
         const y = b.y
         const w = b.w - 2 * slices
         const h = b.h - 2 * slices
         const pt = paramText(n)
+        const src = inputSourceText(n)
         const shape = shapesText(n.shapes)
         const fill = fillFor(isLocked(n.id) ? 'input' : n.kind)
         return (
@@ -118,7 +122,7 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
             tabIndex={0}
             data-testid={`inside-node-${n.id}`}
             aria-pressed={sel}
-            aria-label={`${n.label}, output ${shape}${pt ? `, ${pt.replace('θ', 'parameters')}` : ''}${n.detail ? ', press Enter to open' : ''}`}
+            aria-label={`${n.label}, output ${shape}${src ? `, ${src}` : ''}${pt ? `, ${pt.replace('θ', 'parameters')}` : ''}${n.detail ? ', press Enter to open' : ''}`}
             className="cursor-pointer outline-none [&:focus-visible>.focus-ring]:opacity-100"
             onClick={() => onSelect(n.id)}
             onDoubleClick={() => n.detail && onOpen(n)}
@@ -136,9 +140,9 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
                 </g>
               ))}
             <rect x={x} y={y} width={w} height={h} rx={6} fill={fill} />
-            <path d={roughRect(x, y, w, h, `${graph.id}:${n.id}`)} stroke={sel ? 'var(--primary)' : 'var(--foreground)'} strokeWidth={sel ? 2.4 : n.kind === 'block' ? 2 : 1.4} fill="none" />
+            <path d={roughRect(x, y, w, h, `${graph.id}:${n.id}`)} stroke={sel || accent ? 'var(--primary)' : 'var(--foreground)'} strokeWidth={sel ? 2.4 : accent ? 2.2 : n.kind === 'block' ? 2 : 1.4} fill="none" />
             <rect className="focus-ring" x={x - 4} y={y - 4} width={w + 8} height={h + 8} rx={9} fill="none" stroke="var(--ring)" strokeWidth={2} opacity={0} />
-            <SubText label={n.label} x={x + w / 2} y={y + 21} size={15} />
+            <SubText label={n.label} x={x + w / 2} y={y + 21} size={15} weight={accent ? 700 : undefined} fill={accent ? 'var(--primary)' : undefined} />
             <text x={x + w / 2} y={y + 38} textAnchor="middle" fontFamily={MONO} fontSize={11.5} fill="var(--foreground)" style={{ fontVariantNumeric: 'tabular-nums' }}>
               {shape}
             </text>
@@ -147,13 +151,18 @@ export const GraphDiagram = memo(function GraphDiagram({ graph, scale, selectedI
                 {n.channelGroups} groups
               </text>
             )}
+            {!pt && src && !layout.compact && (
+              <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
+                {src}
+              </text>
+            )}
             {!pt && n.heads && slices > 0 && (
               <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
                 h = {n.heads} heads
               </text>
             )}
             {pt && !layout.compact && !n.channelGroups && (
-              <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fill="var(--muted-foreground)">
+              <text x={x + w / 2} y={y + 54} textAnchor="middle" fontFamily={MONO} fontSize={10.5} fontWeight={accent ? 700 : undefined} fill={accent ? 'var(--primary)' : 'var(--muted-foreground)'}>
                 {pt}
               </text>
             )}
