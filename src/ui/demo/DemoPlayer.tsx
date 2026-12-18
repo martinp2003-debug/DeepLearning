@@ -37,7 +37,9 @@ interface Props {
   compact?: boolean
 }
 
-const STEP_MS = 2200
+/** Time on each stop: long enough to read its text. */
+const MIN_STEP_MS = 4000
+const MS_PER_CHAR = 60
 
 /** Plays a worked example through the network: the input travels layer by layer, each with its (approximated) output. */
 export function DemoPlayer({ match, result, onStep, onClose, compact = false }: Props) {
@@ -84,9 +86,9 @@ export function DemoPlayer({ match, result, onStep, onClose, compact = false }: 
       setPlaying(false)
       return
     }
-    const t = window.setTimeout(() => setI((v) => Math.min(last, v + 1)), STEP_MS)
+    const t = window.setTimeout(() => setI((v) => Math.min(last, v + 1)), Math.max(MIN_STEP_MS, frame.text.length * MS_PER_CHAR))
     return () => window.clearTimeout(t)
-  }, [playing, i, last])
+  }, [playing, i, last, frame])
 
   useEffect(() => {
     const h = (e: KeyboardEvent) => {

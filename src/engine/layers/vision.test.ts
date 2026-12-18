@@ -117,7 +117,7 @@ describe('FPN and RPN pass-through (P1-2)', () => {
   })
   it('RPN notes that it carries the finest map forward', () => {
     const layer = compute('RPN', [1, 16, 15, 17], { proposals: 1000 })
-    expect(layer.warnings[0]).toBe('Carries P2 forward; see Inside view for 1,000 proposals.')
+    expect(layer.warnings[0]).toBe('The output shape is the feature map P2, not the boxes: the app passes one tensor between layers, and the next stage needs this map. The 1,000 candidate boxes per image are a second result of this layer.')
   })
 })
 

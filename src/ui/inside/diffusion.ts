@@ -42,7 +42,7 @@ function unetOverview(graph: InternalGraph): InternalGraph {
       ...n,
       label: `${level[1] === 'down' ? 'Down' : 'Up'} ${Number(level[2]) + 1} · ${h}×${w}${resampled ? ` → ${out[out.length - 2]}×${out[out.length - 1]}` : ''}`,
       note: level[1] === 'down'
-        ? `${n.note} The arc includes the incoming skip from the previous downsampling or input convolution.`
+        ? `${n.note} The arc groups all the skips sent across at this resolution, including the one that comes from the previous downsampling or from the input convolution.`
         : n.note,
     }
   })
@@ -58,10 +58,10 @@ function controlOverview(graph: InternalGraph): InternalGraph {
     ...down,
     label: 'Locked encoder',
     shapes: mid.shapes,
-    note: 'The frozen down path saves the skips. Its mid output meets the trainable copy at the control addition.',
+    note: 'The encoder and middle block of the original model, with frozen weights. They work as before: the encoder saves its skips, and the control signal of the trainable copy is added to these skips and to the output of the middle block.',
     detail: {
       id: 'locked_encoder',
-      title: 'Locked encoder',
+      title: 'Locked encoder', subtitle: 'The first half of the original U-Net, with frozen weights. The down path shrinks the latent and saves skips; the middle block sees the widest area.',
       nodes: [latent, down, mid],
       edges: [{ from: 'x', to: down.id }, { from: down.id, to: mid.id }],
       repeat: 1,

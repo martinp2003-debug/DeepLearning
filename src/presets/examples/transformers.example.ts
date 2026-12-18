@@ -31,7 +31,7 @@ const translation = lazy(() => crossAttention(TGT.length, SRC.length, { 0: [[0, 
 const positions = lazy(() => ({
   kind: 'vectors' as const,
   rows: SRC.map((_, i) => ({ label: `pos ${i}`, values: positionalStrip(i, 256) })),
-  caption: 'the position signal added to each word vector (128 sines, then 128 cosines, fast to slow)',
+  caption: 'the position signal added to each word vector (128 sines and 128 cosines, grouped here for readability, fast to slow)',
 }))
 
 // 4. Vaswani base: the famous "it" → "animal" example, English → German.
@@ -51,7 +51,7 @@ export const examples: WorkedExample[] = [
     },
     steps: [
       { layerId: 'embedding', text: 'Each token id picks one row of a 10 000 × 256 table: every word becomes a vector of 256 numbers. "bad" and "not" are still just two unrelated words here.', visual: () => embeddingVisual(REVIEW, 256, '9 of 64 tokens × 256 values') },
-      { layerId: 'encoder', text: 'In 2 layers of 8 heads, every token looks at all the others and takes in what matters. Here "bad" looks at "not", so its vector now mixes in the context of "not" and can mean "not bad" (real BERT-style encoders also add positional encoding, so the model can tell word order).', visual: () => attentionVisual(REVIEW, REVIEW, reviewAttention(), 'one head: who looks at whom (rows look at columns) · 8 heads × 2 layers in all') },
+      { layerId: 'encoder', text: 'In 2 layers of 8 heads, every token looks at all the others and takes in what matters. Here "bad" looks at "not", so its vector can now mean "not bad". This small model has no positional encoding, so it cannot see word order; a real one such as BERT adds it.', visual: () => attentionVisual(REVIEW, REVIEW, reviewAttention(), 'one head: who looks at whom (rows look at columns) · 8 heads × 2 layers in all') },
       { layerId: 'fc', text: 'A Linear layer turns each token vector (256) into 2 scores. We read the one of [CLS], the token that summarises the sentence: positive wins, because "not bad" ≠ "bad".', visual: () => probsVisual([['positive', 2.6], ['negative', -0.1]], 'softmax of the 2 scores of [CLS]') },
     ],
     output: 'For each of the 16 reviews, 2 scores (positive / negative) at every position; the one at [CLS] is the verdict. This review is positive.',
@@ -65,7 +65,7 @@ export const examples: WorkedExample[] = [
       visual: () => ({ kind: 'tokens', tokens: PROMPT, caption: '5 of the 64 positions' }),
     },
     steps: [
-      { layerId: 'embedding', text: 'The 5 token ids become 5 vectors of 256 numbers, looked up in a 10 000 × 256 table. Same word, same vector: both "the" start identical.', visual: () => embeddingVisual(PROMPT, 256, '5 of 64 tokens × 256 values') },
+      { layerId: 'embedding', text: 'The 5 token ids become 5 vectors of 256 numbers, looked up in a 10 000 × 256 table. The same id always gives the same vector, wherever it appears. "The" and "the" may have different ids, and so different vectors.', visual: () => embeddingVisual(PROMPT, 256, '5 of 64 tokens × 256 values') },
       { layerId: 'decoder', text: 'Two decoder layers of 8 heads, with a causal mask: a token may only look at itself and the past (the empty upper triangle). The last "the" gathers "cat sat on" to prepare its guess.', visual: () => attentionVisual(PROMPT, PROMPT, promptAttention(), 'one head, causal mask: no looking ahead · 8 heads × 2 layers in all') },
       { layerId: 'lm_head', text: 'A Linear layer (256 → 10 000) gives every vocabulary word a score at every position. At the last position, "mat" wins, the way "sat on the" usually ends.', visual: () => probsVisual([['mat', 4.2], ['floor', 3.4], ['sofa', 3.0], ['roof', 2.3], ['bed', 2.1], ['table', 1.9], ['moon', -0.5]], 'next-word probabilities at the last position (top of 10 000)') },
     ],

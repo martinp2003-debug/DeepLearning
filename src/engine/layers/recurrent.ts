@@ -78,7 +78,7 @@ function makeRecurrent(kind: Kind): LayerDef {
     type: kind,
     label: kind,
     category: 'recurrent',
-    description: `${kind} — input (N, L, F), batch_first.`,
+    description: { RNN: 'Reads a sequence step by step and keeps a short memory of what it has seen. Simple, but it forgets long sequences. Input (N, L, F).', LSTM: 'Reads a sequence step by step with a long-term memory, controlled by gates that decide what to keep, write and show. Input (N, L, F).', GRU: 'Reads a sequence step by step with two gates that control its memory. Close to an LSTM, with a quarter fewer weights. Input (N, L, F).' }[kind],
     params: baseParams(kind),
     compute(input: Shape, p: Record<string, ParamValue>, ctx: ComputeContext): ComputeResult {
       if (input.length !== 3) {
@@ -96,11 +96,11 @@ function makeRecurrent(kind: Kind): LayerDef {
       const warnings: string[] = []
 
       if (proj > 0) {
-        if (keras) throw new DimensionError('proj_size does not exist in Keras: set it to 0 or switch to PyTorch mode')
-        if (proj >= H) throw new DimensionError(`proj_size (${proj}) must be strictly smaller than hidden_size (${H})`)
+        if (keras) throw new DimensionError('Keras has no proj_size option. Set proj_size to 0, or switch the framework to PyTorch.')
+        if (proj >= H) throw new DimensionError(`proj_size = ${proj} must be smaller than hidden_size = ${H}, because its purpose is to shrink the hidden state. Lower proj_size, or set it to 0 for no projection.`)
       }
       if (kind === 'GRU' && !keras && !resetAfter) {
-        warnings.push('reset_after=false does not exist in PyTorch: PyTorch GRU always has two biases (b_ih and b_hh).')
+        warnings.push('PyTorch has no reset_after = false option: its GRU always uses two bias vectors (b_ih and b_hh), so it counts more parameters than this Keras layer.')
       }
 
       const D = bi ? 2 : 1
@@ -178,14 +178,14 @@ function makeRecurrent(kind: Kind): LayerDef {
         : '\\text{bias=False}'
 
       const dimSteps: ExplainStep[] = [
-        { label: 'Directions D', formula: 'D', substitution: '1 + [\\text{bidirectional}]', result: String(D) },
+        { label: 'Number of reading directions D: 2 when bidirectional, otherwise 1', formula: 'D', substitution: '1 + [\\text{bidirectional}]', result: String(D) },
         {
-          label: proj > 0 ? 'Hidden output size (proj_size > 0)' : 'Hidden output size',
+          label: proj > 0 ? 'Size H_out of the hidden state after the projection' : 'Size H_out of the hidden state (equal to hidden_size)',
           formula: 'H_{out}',
           substitution: proj > 0 ? '\\text{proj\\_size}' : 'H',
           result: n(Hout),
         },
-        { label: 'Output size per time step', formula: 'D\\cdot H_{out}', substitution: `${D}\\cdot ${n(Hout)}`, result: n(D * Hout) },
+        { label: 'Features per time step: one hidden state per direction', formula: 'D\\cdot H_{out}', substitution: `${D}\\cdot ${n(Hout)}`, result: n(D * Hout) },
         {
           label: 'Output',
           formula: retSeq ? '(N, L, D\\cdot H_{out})' : '(N, D\\cdot H_{out})\\ \\text{(last time step)}',
@@ -206,12 +206,12 @@ function makeRecurrent(kind: Kind): LayerDef {
           title: 'Parameters',
           steps: [
             {
-              label: `Number of gates G (${kind})`,
+              label: `Number G of vectors computed at each step (${kind === 'LSTM' ? '3 gates and 1 candidate' : kind === 'GRU' ? '2 gates and 1 candidate' : 'the new hidden state only'})`,
               formula: 'G',
               result: String(G),
             },
             {
-              label: 'General formula (one layer, one direction)',
+              label: 'General formula for one layer and one direction: each of the G vectors reads the input (size I) and the past (size H_out)',
               formula: `G\\,H\\,(I + H_{out})${proj > 0 ? ' + H_{out}\\,H' : ''} + \\text{biases}`,
             },
             { label: 'Input-to-hidden weights', formula: 'G\\,H\\cdot I' },

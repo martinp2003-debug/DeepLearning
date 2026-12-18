@@ -145,7 +145,7 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
             className="inline-flex cursor-pointer items-center gap-0.5 text-muted-foreground hover:text-foreground"
           >
             {detailsOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
-            MiB &amp; inference
+            Memory details
           </button>
 
           <button
@@ -167,29 +167,29 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
           className="mt-2 space-y-1.5 rounded-[5px_7px_6px_8px] border border-border/80 bg-muted/40 p-2 text-[11.5px]"
         >
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-muted-foreground">Weights &amp; buffers</span>
-            <span className="font-mono tabular-nums" data-testid="memory-weights-mib" title={formatMBExact(inference.weights)}>
+            <span className="text-muted-foreground" title="Buffers are stored values that are not trained, such as the running averages of BatchNorm.">Weights and buffers</span>
+            <span className="font-mono whitespace-nowrap tabular-nums" data-testid="memory-weights-mib" title={formatMBExact(inference.weights)}>
               {formatMB(inference.weights)} · {formatMiB(inference.weights)}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-muted-foreground">Activations (incl. input)</span>
-            <span className="font-mono tabular-nums" data-testid="memory-activations-mib" title={formatMBExact(inference.inferenceActivations)}>
+            <span className="text-muted-foreground">Input and layer outputs</span>
+            <span className="font-mono whitespace-nowrap tabular-nums" data-testid="memory-activations-mib" title={formatMBExact(inference.inferenceActivations)}>
               {formatMB(inference.inferenceActivations)} · {formatMiB(inference.inferenceActivations)}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2 border-t border-border/70 pt-1 font-medium">
             <span>Inference total</span>
-            <span className="font-mono tabular-nums" data-testid="memory-inference-total" title={formatMBExact(inference.inferenceTotal)}>
+            <span className="font-mono whitespace-nowrap tabular-nums" data-testid="memory-inference-total" title={formatMBExact(inference.inferenceTotal)}>
               {formatMB(inference.inferenceTotal)} · {formatMiB(inference.inferenceTotal)}
             </span>
           </div>
           <div className="flex items-baseline justify-between gap-2 text-[10.5px] text-muted-foreground">
             <span>Weights / Biases</span>
             <span className="font-mono tabular-nums">
-              {fmtCount(result.totalWeights)} w + {fmtCount(result.totalBiases)} b
+              {fmtCount(result.totalWeights)} weights + {fmtCount(result.totalBiases)} biases
               {nonTrainable.frozen > 0 ? ` + ${fmtCount(nonTrainable.frozen)} frozen` : ''}
-              {nonTrainable.buffers > 0 ? ` + ${fmtCount(nonTrainable.buffers)} buf` : ''}
+              {nonTrainable.buffers > 0 ? ` + ${fmtCount(nonTrainable.buffers)} buffers` : ''}
             </span>
           </div>
         </div>
@@ -240,14 +240,14 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
 
           <div className="space-y-1">
             <TrainingRow
-              label="Weights & buffers"
+              label="Weights and buffers"
               formula={byteFormula(result.totalTrainable + result.totalNonTrainable, training.workingDtype)}
               bytes={training.weights}
               testid="training-weights"
             />
             {mixedPrecision && (
               <TrainingRow
-                label="Master weights (FP32)"
+                label="Full-precision copy of the weights (FP32)"
                 formula={byteFormula(result.totalTrainable, 'fp32')}
                 bytes={training.masterWeights}
                 testid="training-master"
@@ -260,13 +260,13 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
               testid="training-gradients"
             />
             <TrainingRow
-              label="Optimizer state"
+              label={`Optimizer memory (${training.stateTensors} per weight)`}
               formula={byteFormula(result.totalTrainable, training.stateDtype, training.stateTensors)}
               bytes={training.optimizerState}
               testid="training-optimizer"
             />
             <TrainingRow
-              label="Saved activations"
+              label="Outputs kept for the backward pass"
               formula={byteFormula(result.totalActivationElements, training.workingDtype)}
               bytes={training.savedActivations}
               testid="training-activations"
@@ -280,8 +280,8 @@ export function SummaryCard({ result, dtype, dirty, onGoToLayer }: Props) {
           </div>
 
           <p className="text-[10.5px] leading-snug text-muted-foreground">
-            Saved activations approximate autograd as the sum of layer outputs. Optimizer states use FP32.
-            {mixedPrecision ? ' Mixed precision keeps FP32 master weights and gradients.' : ''}
+            Training keeps the output of every layer until the backward pass has used it, and the optimizer remembers past gradients in FP32. This is an estimate.
+            {mixedPrecision ? ' Mixed precision computes in 16 bits, but keeps a 32-bit copy of the weights and gradients so that small updates are not lost.' : ''}
           </p>
         </div>
       )}

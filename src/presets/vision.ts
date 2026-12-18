@@ -124,28 +124,28 @@ function preset(id: string, name: string, group: PresetGroup, description: strin
   return { id, name, group, description, architecture, objective }
 }
 
-const tail = (total: string, neck: string) =>
-  `The FPN row also contains ResNet-50 stages C3–C5 (13 bottlenecks, about 23.3M of its ${total} parameters), so it counts the backbone as well as the pyramid neck (about ${neck}).`
-const proposals = 'Models 1,000 proposals per image. Changing R changes activation shapes. The RoI heads share weights across all proposals.'
+const tail = (total: string) =>
+  `The FPN row also includes the last three stages of ResNet-50, about 23.3M of its ${total} parameters.`
+''
 export const visionPresets: Preset[] = [
-  preset('alexnet', 'AlexNet', classification, 'Torchvision classifier with five convolutional and three fully connected layers.', alexnet),
-  preset('vgg16', 'VGG-16', classification, 'Thirteen 3×3 convolutions in five stages and a three-layer classifier.', vgg16),
-  preset('googlenet', 'GoogLeNet', classification, 'Inception v1 with auxiliary heads disabled. Matches torchvision’s 3×3 replacement for the original 5×5 branch.', googlenet),
-  preset('resnet18', 'ResNet-18', classification, 'Two-convolution residual blocks. Projection shortcuts handle spatial and channel changes.', makeResNet(false)),
-  preset('resnet50', 'ResNet-50', classification, 'Bottleneck residual blocks with downsampling on the 3×3 convolution (torchvision v1.5).', makeResNet(true)),
-  preset('resnext50-32x4d', 'ResNeXt-50 32×4d', classification, 'The same bottleneck with 32 groups and base width 4.', makeResNet(true, 32, 4)),
-  preset('se-resnet50', 'SE-ResNet-50', classification, 'ResNet-50 v1.5 with channel squeeze-and-excitation at reduction ratio 16.', makeResNet(true, 1, 64, 16)),
-  preset('mobilenet-v2', 'MobileNetV2', classification, 'Inverted residuals with linear projections, depthwise convolutions and ReLU6.', mobile(false)),
-  preset('efficientnet-b0', 'EfficientNet-B0', classification, 'MBConv blocks with SiLU, 3×3 or 5×5 depthwise kernels, and squeeze-and-excitation.', mobile(true)),
-  preset('faster-rcnn', 'Faster R-CNN', 'Detection', `ResNet-50 FPN. An RPN scores and refines anchors before RoIAlign, classification and box regression. ${tail('26.6M', '3.3M')} The RPN row carries P2 forward; its 1,000 proposals appear in the Inside view. ${proposals}`, detector('rpn'), detectionInput),
-  preset('yolov1', 'YOLOv1', 'Detection', 'The original PASCAL VOC detector maps a 448×448 image to a 7×7 grid with two box predictions and 20 class scores per cell.', yolo(), [1, 3, 448, 448]),
-  preset('retinanet', 'RetinaNet', 'Detection', `ResNet-50 FPN with nine anchors per location. Focal loss puts less weight on easy classifications. ${tail('27.2M', '3.9M')}`, detector('retina'), detectionInput,
+  preset('alexnet', 'AlexNet', classification, 'The network that made deep learning popular in 2012. Five convolutions extract features from the image, then three linear layers choose between 1,000 classes. Those linear layers hold 96 % of its 61 million parameters.', alexnet),
+  preset('vgg16', 'VGG-16', classification, 'Shows that depth matters: thirteen small 3×3 convolutions replace a few large ones. Two 3×3 filters in a row see a 5×5 area with fewer weights. Its size, 138 million parameters, comes mostly from the first linear layer.', vgg16),
+  preset('googlenet', 'GoogLeNet', classification, 'Each Inception block looks at the image with several filter sizes at once. 1×1 convolutions reduce the channels first, so the network needs only 6.6 million parameters. This version follows torchvision, which uses a 3×3 filter where the paper has 5×5.', googlenet),
+  preset('resnet18', 'ResNet-18', classification, 'Each block adds its input to its result, so it only learns a correction. These shortcuts let deep networks train well. When a block changes the size or the number of channels, a 1×1 convolution adapts the shortcut.', makeResNet(false)),
+  preset('resnet50', 'ResNet-50', classification, 'A deeper ResNet that stays affordable: in each block, a 1×1 convolution reduces the channels before the expensive 3×3 one, and another expands them again. It has 25.6 million parameters and is the usual starting point for other vision tasks.', makeResNet(true)),
+  preset('resnext50-32x4d', 'ResNeXt-50 32×4d', classification, 'A ResNet-50 whose 3×3 convolutions are split into 32 independent groups. Each group reads only a few channels, so the block can be twice as wide for about the same number of parameters (25.0 million).', makeResNet(true, 32, 4)),
+  preset('se-resnet50', 'SE-ResNet-50', classification, 'A ResNet-50 that learns which channels matter for each image. A small branch in every block computes one gate between 0 and 1 per channel and multiplies the channel by it (squeeze-and-excitation). This adds 2.5 million parameters.', makeResNet(true, 1, 64, 16)),
+  preset('mobilenet-v2', 'MobileNetV2', classification, 'Designed for phones. It splits each convolution in two: one filter per channel to look at space, then a 1×1 convolution to mix the channels. The whole network has only 3.5 million parameters, 7 times fewer than ResNet-50.', mobile(false)),
+  preset('efficientnet-b0', 'EfficientNet-B0', classification, 'Uses the cheap blocks of MobileNetV2 and adds a gate per channel that keeps the useful ones. Its depth and widths were found by an automatic search. It has 5.3 million parameters.', mobile(true)),
+  preset('faster-rcnn', 'Faster R-CNN', 'Detection', `Finds objects in two stages. A first network (RPN) proposes 1,000 regions that may contain something; a second one gives each region a class and a more precise box. ${tail('26.6M')}`, detector('rpn'), detectionInput),
+  preset('yolov1', 'YOLOv1', 'Detection', 'Finds objects in a single pass, fast enough for video. The image is divided into a 7×7 grid, and each cell predicts two boxes and 20 class scores for the object centred in it. The two linear layers at the end hold 78 % of the parameters.', yolo(), [1, 3, 448, 448]),
+  preset('retinanet', 'RetinaNet', 'Detection', `Detects objects in one stage, by testing nine reference boxes at every position of several maps. Almost all of them are background, so its focal loss (below) reduces the weight of easy cases: p_t is the probability given to the true class. ${tail('27.2M')}`, detector('retina'), detectionInput,
     '\\mathrm{FL}(p_t)=-\\alpha_t(1-p_t)^\\gamma\\log(p_t)'),
-  preset('fpn', 'FPN', 'Detection', 'Standalone pyramid neck. Takes C2 and assumes ResNet-50-shaped C3–C5 taps. Shows lateral and top-down fusion into P2–P6.', [
+  preset('fpn', 'FPN', 'Detection', 'The part of a detector that combines several resolutions, shown alone. Small precise maps receive the meaning of the deeper, coarser ones, so objects of all sizes can be found. The outputs of the ResNet-50 stages are assumed as inputs.', [
     row('fpn', 'FPN'),
   ], [1, 256, 200, 200]),
-  preset('unet-2015', 'U-Net (2015)', 'Segmentation', 'Valid convolutions and cropped skip concatenations turn a 572×572 tile into 388×388 pixel logits.', [
+  preset('unet-2015', 'U-Net (2015)', 'Segmentation', 'Gives a class to every pixel, here to outline cells in microscope images. The network shrinks the image to understand it, then enlarges it while reusing the details saved on the way down. Without padding, a 572×572 input gives a 388×388 output.', [
     row('unet', 'UNetClassic'),
   ], [1, 1, 572, 572]),
-  preset('mask-rcnn', 'Mask R-CNN', 'Segmentation', `Faster R-CNN with the per-class mask branch enabled. ${tail('26.6M', '3.3M')} The RPN row carries P2 forward. ${proposals} The diagram applies the mask head to every modeled proposal.`, detector('rpn', true), detectionInput),
+  preset('mask-rcnn', 'Mask R-CNN', 'Segmentation', `Faster R-CNN with one more branch, which draws the exact shape of each object in its box as a 28×28 mask per class. ${tail('26.6M')}`, detector('rpn', true), detectionInput),
 ]

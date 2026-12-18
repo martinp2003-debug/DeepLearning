@@ -16,7 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Tex } from '../Tex'
 import { GraphDiagram } from './GraphDiagram'
 import { diffusionGraph, hasConditioning } from './diffusion'
-import { KIND_STYLE, fillFor } from './kinds'
+import { KIND_STYLE, NO_PARAMS, fillFor } from './kinds'
 import { bestLayout, fitScale, layoutUnrolled, shapesText } from './layout'
 import { layoutDiffusion2D, padLayout } from './layout-diffusion'
 import { layoutVision2D } from './layout-vision'
@@ -285,12 +285,14 @@ function InsideBody({ layer, dtype, theme }: { layer: LayerResult; dtype: DType;
             <details key={unrolled ? 'unrolled' : graph.id} open>
               <summary className="cursor-pointer text-[13px] font-medium" data-testid="inside-diagram-details">Diagram details</summary>
               <div className="mt-3 space-y-3">
+                {unrolled
+                  ? <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} />
+                  : <GraphPanel graph={fullGraph} layer={layer} showLayerTotal={path.length === 0 && internals.graphs.length > 1} mode3d={mode === '3d'} />}
                 <p className="text-[12.5px] text-muted-foreground" data-testid="inside-select-hint">
-                  {unrolled ? 'Select a layer to inspect its parameters.' : 'Select a block to inspect its formula and tensors.'}
+                  {unrolled ? 'Select a layer to see its weights and how many it has.' : 'Select a block to inspect its formula and tensors. Blocks marked “open” contain a diagram of their own: double-click or press Enter to see how they work.'}
                 </p>
-                {unrolled ? <UnrolledPanel info={unrolled} selected={uLayer} onSelect={setULayer} /> : (
+                {!unrolled && (
                   <>
-                  <GraphPanel graph={fullGraph} layer={layer} nested={path.length > 0} mode3d={mode === '3d'} />
                   <Facts graph={graph} dtype={dtype} />
                   <ul className="flex flex-wrap gap-x-3 gap-y-1 border-t border-dashed border-border pt-2 text-[11px] text-muted-foreground" aria-label="Legend">
                     {kinds.map(([name, kind]) => (
@@ -323,25 +325,30 @@ function Facts({ graph, dtype }: { graph: InternalGraph; dtype: DType }) {
   const a = graph.attention
   if (!graph.facts?.length && !a) return null
   return (
-    <div className="space-y-1 text-[12px]" data-testid="inside-facts">
+    <div className="space-y-3 text-[12px] leading-snug" data-testid="inside-facts">
       {graph.facts?.map((f) => (
-        <div key={f.label} className="overflow-x-auto">
-          <span className="mr-1.5 text-muted-foreground">{f.label}</span>
-          <Tex tex={f.tex} />
+        <div key={f.label} className="space-y-0.5">
+          <p className="font-medium">{f.label}</p>
+          <div className="overflow-x-auto"><Tex tex={f.tex} /></div>
+          {f.note && <p className="text-muted-foreground"><RichLabel label={f.note} /></p>}
         </div>
       ))}
       {a && (
-        <div data-testid="inside-attention-size">
-          <span className="mr-1.5 text-muted-foreground">Scores {shapeStr(a.scoreShape)}</span>
-          <span className="font-mono tabular-nums">
-            {fmt(a.scoreElements)} elements · {formatBytes(bytesFor(a.scoreElements, dtype))} in {DTYPE_LABEL[dtype]}
-          </span>
-          <span className="text-muted-foreground"> ({BYTES_PER_ELEMENT[dtype]} B each; grows as L·S)</span>
+        <div className="space-y-0.5" data-testid="inside-attention-size">
+          <p className="font-medium">Scores {shapeStr(a.scoreShape)}</p>
+          <p className="font-mono tabular-nums">
+            {fmt(a.scoreElements)} elements · {formatBytes(bytesFor(a.scoreElements, dtype))} in {DTYPE_LABEL[dtype]} ({BYTES_PER_ELEMENT[dtype]} B each)
+          </p>
+          <p className="text-muted-foreground">
+            {a.cross
+              ? 'There is one score per pair (query, key), so doubling one of the two lengths doubles this size.'
+              : 'There is one score per pair of positions, so doubling the length multiplies this size by 4.'}
+          </p>
         </div>
       )}
       {a && (
-        <p className="w-full text-[12px] text-muted-foreground" data-testid="inside-attention-symbols">
-          N = batch size · h = heads · L = {fmt(a.queryLength)} query positions · S = {fmt(a.keyLength)} key positions{a.cross ? '' : ' (same sequence, so S = L)'} · E = {fmt(a.embed)} features
+        <p className="text-muted-foreground" data-testid="inside-attention-symbols">
+          N = batch size · h = heads · L = {fmt(a.queryLength)} query positions · S = {fmt(a.keyLength)} key positions{a.cross ? '' : ' (same sequence, so S = L)'} · E = {fmt(a.embed)} features · <RichLabel label="d_k" /> = E / h = features per head
         </p>
       )}
     </div>
@@ -411,7 +418,7 @@ function NodePanel({ node, onOpen, onBack }: { node: InternalNode; onOpen: (n: I
           {node.detail && <span className="text-muted-foreground"> (inside the block)</span>}
         </p>
       )}
-      {total === 0 && !node.detail && <p className="text-[12px] text-muted-foreground">No parameters: this step only reshapes or combines tensors.</p>}
+      {total === 0 && !node.detail && <p className="text-[12px] text-muted-foreground">{NO_PARAMS[node.kind] ?? 'Nothing to learn in this step: it has no parameters.'}</p>}
       {node.detail && (
         <button type="button" className="btn-primary" onClick={() => onOpen(node)} data-testid="inside-open-block">
           Open {node.label} ↗
@@ -421,7 +428,8 @@ function NodePanel({ node, onOpen, onBack }: { node: InternalNode; onOpen: (n: I
   )
 }
 
-function GraphPanel({ graph, nested, layer, mode3d }: { graph: InternalGraph; nested: boolean; layer: LayerResult; mode3d: boolean }) {
+/** `showLayerTotal`: only with several diagrams. With a single one, its own total (copies included) is already the layer total. */
+function GraphPanel({ graph, showLayerTotal, layer, mode3d }: { graph: InternalGraph; showLayerTotal: boolean; layer: LayerResult; mode3d: boolean }) {
   const one = graphSplit({ ...graph, repeat: 1 })
   return (
     <div className="space-y-3 text-[12.5px]">
@@ -435,13 +443,13 @@ function GraphPanel({ graph, nested, layer, mode3d }: { graph: InternalGraph; ne
             × {graph.repeat} copies = <strong>{splitText(graphSplit(graph), 'trainable')}</strong>
           </p>
         )}
-        {!nested && (
+        {showLayerTotal && (
           <p className="text-muted-foreground">
-            whole layer: {fmt(layer.trainable)} trainable{layer.nonTrainable > 0 && <> + {fmt(layer.nonTrainable)} {nonTrainableLabel(layer)}</>}
+            Whole layer, all diagrams: {fmt(layer.trainable)} trainable{layer.nonTrainable > 0 && <> + {fmt(layer.nonTrainable)} {nonTrainableLabel(layer)}</>}
           </p>
         )}
       </div>
-      <p className="text-muted-foreground">Open a block with double-click or Enter.{mode3d && ' Drag to orbit, scroll to zoom, right-drag to pan.'}</p>
+      {mode3d && <p className="text-muted-foreground">Drag to turn the view, scroll to zoom, right-drag to move it.</p>}
     </div>
   )
 }

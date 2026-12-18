@@ -24,10 +24,10 @@ function requireTokens(type: string, input: Shape): void {
 export const denoisingSection: ExplainSection = {
   title: 'Training objective (denoising)',
   steps: [
-    { label: 'Diffusion: add noise to a clean image x₀ …', formula: 'x_t = \\sqrt{\\bar\\alpha_t}\\, x_0 + \\sqrt{1 - \\bar\\alpha_t}\\, \\varepsilon,\\quad \\varepsilon \\sim \\mathcal{N}(0, I)' },
-    { label: '… and learn to predict that noise', formula: '\\mathcal{L} = \\mathbb{E}_{x_0, \\varepsilon, t}\\, \\lVert \\varepsilon - \\varepsilon_\\theta(x_t, t, c) \\rVert^2' },
-    { label: 'Flow matching: straight path, learn its velocity', formula: 'x_t = (1 - t)\\, x_0 + t\\, \\varepsilon,\\quad \\mathcal{L} = \\mathbb{E}\\, \\lVert (\\varepsilon - x_0) - v_\\theta(x_t, t, c) \\rVert^2' },
-    { label: 'Generation: start from noise, apply the same network many times', formula: 'x_T \\sim \\mathcal{N}(0, I) \\to x_{T-1} \\to \\dots \\to x_0' },
+    { label: 'Step 1, diffusion: mix a clean image x₀ with random noise ε. The factor ᾱ_t goes from 1 (clean) to 0 (pure noise) as t grows', formula: 'x_t = \\sqrt{\\bar\\alpha_t}\\, x_0 + \\sqrt{1 - \\bar\\alpha_t}\\, \\varepsilon,\\quad \\varepsilon \\sim \\mathcal{N}(0, I)' },
+    { label: 'Step 2, diffusion: the network ε_θ sees the noisy image x_t and learns to predict the noise ε', formula: '\\mathcal{L} = \\mathbb{E}_{x_0, \\varepsilon, t}\\, \\lVert \\varepsilon - \\varepsilon_\\theta(x_t, t, c) \\rVert^2' },
+    { label: 'Flow matching, another recipe: move from image to noise in a straight line and learn the direction v_θ of that line', formula: 'x_t = (1 - t)\\, x_0 + t\\, \\varepsilon,\\quad \\mathcal{L} = \\mathbb{E}\\, \\lVert (\\varepsilon - x_0) - v_\\theta(x_t, t, c) \\rVert^2' },
+    { label: 'Generation: start from pure noise and apply the same network many times, removing a little noise each time', formula: 'x_T \\sim \\mathcal{N}(0, I) \\to x_{T-1} \\to \\dots \\to x_0' },
   ],
 }
 
@@ -37,10 +37,10 @@ const patchEmbed: LayerDef = {
   type: 'PatchEmbed',
   label: 'PatchEmbed',
   category: 'conv',
-  description: 'Cuts an image into p × p patches and projects each one to a token (ViT, DiT). Input (N, C, H, W) → (N, T, E).',
+  description: 'Turns an image into a list of tokens that a Transformer can read, one per p × p patch. Shapes: (N, C, H, W) → (N, T, E), with T = H·W / p² tokens.',
   params: [
-    { key: 'patch_size', label: 'patch_size', kind: 'int', default: 2, min: 1, help: 'Side p of a patch. Must divide H and W. Halving p gives 4 times more tokens.' },
-    { key: 'embed_dim', label: 'embed_dim', kind: 'int', default: 384, min: 1, help: 'Size E of a token.' },
+    { key: 'patch_size', label: 'patch_size', kind: 'int', default: 2, min: 1, help: 'Side p of a patch, in pixels; it must divide H and W. Halving p keeps more detail but gives 4 times more tokens.' },
+    { key: 'embed_dim', label: 'embed_dim', kind: 'int', default: 384, min: 1, help: 'Size E of the vector that represents one patch. The blocks that follow keep this size.' },
   ],
   compute(input, p): ComputeResult {
     if (input.length !== 4) throw new DimensionError(rankMismatch('PatchEmbed', '4', '(N, C, H, W)', input))
@@ -65,7 +65,7 @@ const patchEmbed: LayerDef = {
         {
           title: 'Parameters',
           steps: [
-            { label: 'Same as Conv2d with kernel = stride = p', formula: 'E \\times C \\times p^2', substitution: `${n(E)} \\times ${n(C)} \\times ${ps}^2`, result: n(E * C * ps * ps) },
+            { label: 'Weights: each of the C·p² numbers of a patch is connected to the E features of its token', formula: 'E \\times C \\times p^2', substitution: `${n(E)} \\times ${n(C)} \\times ${ps}^2`, result: n(E * C * ps * ps) },
             { label: 'Bias', formula: 'E', result: n(E) },
             { label: 'Total', formula: '\\text{weights} + \\text{bias}', substitution: `${n(E * C * ps * ps)} + ${n(E)}`, result: n(count(params)) },
           ],
@@ -82,11 +82,11 @@ const conditioning: LayerDef = {
   type: 'DiTConditioning',
   label: 'DiTConditioning',
   category: 'transformer',
-  description: 'Embeds the timestep t and the class y into the vector c read by the DiT blocks. The tokens (N, T, E) pass through unchanged.',
+  description: 'Tells a diffusion Transformer how noisy the image is and what to draw, by turning the step t and the class y into one vector c. The tokens (N, T, E) pass through unchanged.',
   params: [
-    { key: 'num_classes', label: 'num_classes', kind: 'int', default: 1000, min: 0, help: 'Number of class labels. 0 = unconditional model, no class table.' },
-    { key: 'null_class', label: 'null_class', kind: 'bool', default: true, help: 'Adds one row meaning "no class", needed for classifier-free guidance.' },
-    { key: 'frequency_dim', label: 'frequency_dim', kind: 'int', default: 256, min: 2, help: 'Number of sines and cosines that encode the timestep.' },
+    { key: 'num_classes', label: 'num_classes', kind: 'int', default: 1000, min: 0, help: 'Number of classes the model can draw; each one adds a learned vector. 0 removes the class input, so the model draws without instructions.' },
+    { key: 'null_class', label: 'null_class', kind: 'bool', default: true, help: 'Adds one learned vector that means "no class". Comparing the predictions with and without the class makes the image follow it more closely (classifier-free guidance).' },
+    { key: 'frequency_dim', label: 'frequency_dim', kind: 'int', default: 256, min: 2, help: 'Number of sine and cosine waves used to describe the step t. It must be even: half sines, half cosines.' },
   ],
   compute(input, p): ComputeResult {
     requireTokens('DiTConditioning', input)
@@ -108,9 +108,9 @@ const conditioning: LayerDef = {
       {
         title: 'Conditioning',
         steps: [
-          { label: 'Timestep and class are summed', formula: rows ? 'c = \\mathrm{MLP}(\\mathrm{PE}(t)) + W_y[y]' : 'c = \\mathrm{MLP}(\\mathrm{PE}(t))' },
+          { label: 'The vectors of the step t and of the class y are added into c', formula: rows ? 'c = \\mathrm{MLP}(\\mathrm{PE}(t)) + W_y[y]' : 'c = \\mathrm{MLP}(\\mathrm{PE}(t))' },
           ...(rows > classes
-            ? [{ label: 'Classifier-free guidance (scale s, needs the "no class" row)', formula: '\\tilde\\varepsilon = \\varepsilon_\\theta(x_t, \\varnothing) + s\\,(\\varepsilon_\\theta(x_t, y) - \\varepsilon_\\theta(x_t, \\varnothing))' }]
+            ? [{ label: 'Classifier-free guidance: start from the prediction without class (∅) and move s times towards the prediction with class', formula: '\\tilde\\varepsilon = \\varepsilon_\\theta(x_t, \\varnothing) + s\\,(\\varepsilon_\\theta(x_t, y) - \\varepsilon_\\theta(x_t, \\varnothing))' }]
             : []),
         ],
       },
@@ -133,11 +133,11 @@ const ditBlock: LayerDef = {
   type: 'DiTBlock',
   label: 'DiTBlock',
   category: 'transformer',
-  description: 'Diffusion Transformer block with adaLN-Zero: attention and MLP whose scale, shift and gate come from the condition c. Input (N, T, E).',
+  description: 'A Transformer block for diffusion models: patches exchange information, then each one is processed. The noise level and the class control its normalization and the strength of its effect (adaLN-Zero).',
   params: [
-    { key: 'num_layers', label: 'num_layers', kind: 'int', default: 1, min: 1 },
-    { key: 'num_heads', label: 'num_heads', kind: 'int', default: 6, min: 1 },
-    { key: 'mlp_ratio', label: 'mlp_ratio', kind: 'float', default: 4, min: 0.01, help: 'Hidden size of the MLP divided by E: F = ratio · E.' },
+    { key: 'num_layers', label: 'num_layers', kind: 'int', default: 1, min: 1, help: 'Number of identical blocks in a row, each with its own weights. Parameters grow in proportion.' },
+    { key: 'num_heads', label: 'num_heads', kind: 'int', default: 6, min: 1, help: 'Number of attention heads that compare the patches in parallel. Each works on E / h features, so h must divide E.' },
+    { key: 'mlp_ratio', label: 'mlp_ratio', kind: 'float', default: 4, min: 0.01, help: 'How much the MLP widens each token before shrinking it back: its hidden size is F = ratio · E.' },
   ],
   compute(input, p): ComputeResult {
     requireTokens('DiTBlock', input)
@@ -166,16 +166,16 @@ const ditBlock: LayerDef = {
           title: 'Dimensions',
           steps: [
             { label: 'Constraint', formula: 'E \\bmod h = 0', substitution: `${n(E)} \\bmod ${h} = 0`, result: '\\checkmark' },
-            { label: 'Second input: conditioning vector c', formula: '(N, E)', result: shapeTex([N, E]) },
+            { label: 'Second input: the conditioning vector c, one per image', formula: '(N, E)', result: shapeTex([N, E]) },
             { label: 'Output (shape preserved)', formula: '(N, T, E)', result: shapeTex(input) },
           ],
         },
         {
           title: 'adaLN-Zero modulation',
           steps: [
-            { label: 'Six vectors from the condition', formula: '(\\gamma_1, \\beta_1, \\alpha_1, \\gamma_2, \\beta_2, \\alpha_2) = W\\,\\mathrm{SiLU}(c) + b' },
-            { label: 'Attention branch', formula: 'x \\leftarrow x + \\alpha_1 \\odot \\mathrm{Attn}\\big((1 + \\gamma_1) \\odot \\mathrm{LN}(x) + \\beta_1\\big)' },
-            { label: 'MLP branch', formula: 'x \\leftarrow x + \\alpha_2 \\odot \\mathrm{MLP}\\big((1 + \\gamma_2) \\odot \\mathrm{LN}(x) + \\beta_2\\big)' },
+            { label: 'Scale γ, shift β and gate α for each of the two branches, computed from the condition c', formula: '(\\gamma_1, \\beta_1, \\alpha_1, \\gamma_2, \\beta_2, \\alpha_2) = W\\,\\mathrm{SiLU}(c) + b' },
+            { label: 'Attention branch: normalize (LN), scale by 1 + γ₁, shift by β₁, attend, then weigh the result by α₁', formula: 'x \\leftarrow x + \\alpha_1 \\odot \\mathrm{Attn}\\big((1 + \\gamma_1) \\odot \\mathrm{LN}(x) + \\beta_1\\big)' },
+            { label: 'MLP branch: the same steps with γ₂, β₂ and α₂', formula: 'x \\leftarrow x + \\alpha_2 \\odot \\mathrm{MLP}\\big((1 + \\gamma_2) \\odot \\mathrm{LN}(x) + \\beta_2\\big)' },
             { label: 'Zero initialization: the block starts as the identity', formula: 'W = 0,\\ b = 0 \\ \\Rightarrow\\ \\alpha_1 = \\alpha_2 = 0 \\ \\Rightarrow\\ x \\leftarrow x' },
           ],
         },
@@ -202,11 +202,11 @@ const finalLayer: LayerDef = {
   type: 'DiTFinalLayer',
   label: 'DiTFinalLayer',
   category: 'transformer',
-  description: 'adaLN, Linear and unpatchify: turns the tokens (N, T, E) back into an image (N, C_out, H, W).',
+  description: 'Turns the tokens back into an image: each token predicts its own patch, and the patches are put back in place. Shapes: (N, T, E) → (N, C_out, H, W).',
   params: [
-    { key: 'patch_size', label: 'patch_size', kind: 'int', default: 2, min: 1, help: 'Side p of a patch, the same as in PatchEmbed.' },
-    { key: 'out_channels', label: 'out_channels', kind: 'int', default: 8, min: 1 },
-    { key: 'grid_size', label: 'grid_size', kind: 'ints', default: 0, min: 0, help: 'Number of patches along H and W, such as 16,16. 0 means a square grid, √T on each side.' },
+    { key: 'patch_size', label: 'patch_size', kind: 'int', default: 2, min: 1, help: 'Side p of the patch that each token predicts. Use the same value as in PatchEmbed to recover the original image size.' },
+    { key: 'out_channels', label: 'out_channels', kind: 'int', default: 8, min: 1, help: 'Number of channels of the predicted image. DiT uses twice the input channels: one half for the noise, the other for its variance.' },
+    { key: 'grid_size', label: 'grid_size', kind: 'ints', default: 0, min: 0, help: 'Number of patches along H and W, such as 16,16, needed to rebuild a non-square image. 0 assumes a square grid with √T patches per side.' },
   ],
   compute(input, p): ComputeResult {
     requireTokens('DiTFinalLayer', input)

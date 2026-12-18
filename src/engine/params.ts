@@ -26,11 +26,11 @@ export function parseParam(def: ParamDef, raw: DraftValue | ParamValue | undefin
     case 'bool':
       if (typeof raw === 'boolean') return { ok: true, value: raw }
       if (raw === 'true' || raw === 'false') return { ok: true, value: raw === 'true' }
-      return { ok: false, error: `${def.label}: boolean expected` }
+      return { ok: false, error: `${def.label} must be true or false` }
     case 'enum': {
       const s = String(raw)
       if (def.options?.includes(s)) return { ok: true, value: s }
-      return { ok: false, error: `${def.label}: must be one of ${def.options?.join(', ')}` }
+      return { ok: false, error: `${def.label}: “${s}” is not an available choice. Use one of ${def.options?.join(', ')}.` }
     }
     case 'int':
     case 'float': {

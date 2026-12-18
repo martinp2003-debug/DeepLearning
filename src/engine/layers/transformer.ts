@@ -80,7 +80,7 @@ const embedding: LayerDef = {
   type: 'Embedding',
   label: 'Embedding',
   category: 'transformer',
-  description: 'Embedding table: indices (N, L) → vectors (N, L, E).',
+  description: 'Replaces each token id by a learned vector, so that text can enter a network. Shapes: (N, L) integers → (N, L, E).',
   params: [
     { key: 'num_embeddings', label: 'num_embeddings', kind: 'int', default: 10000, min: 1, help: 'Vocabulary size V' },
     { key: 'embedding_dim', label: 'embedding_dim', kind: 'int', default: 512, min: 1, help: 'Dimension E' },
@@ -116,10 +116,10 @@ const positionalEncoding: LayerDef = {
   type: 'PositionalEncoding',
   label: 'PositionalEncoding',
   category: 'transformer',
-  description: 'Adds a position vector to each token embedding: sinusoidal (0 parameters) or learned. Input (N, L, E).',
+  description: 'Tells a Transformer where each token is, by adding a vector that depends on its position. Attention alone cannot see word order. The shape (N, L, E) does not change.',
   params: [
-    { key: 'max_len', label: 'max_len', kind: 'int', default: 5000, min: 1, help: 'Longest sequence the table covers (L ≤ max_len)' },
-    { key: 'learned', label: 'learned', kind: 'bool', default: false, help: 'Learn a max_len × E table (BERT, GPT-2) instead of fixed sines and cosines' },
+    { key: 'max_len', label: 'max_len', kind: 'int', default: 5000, min: 1, help: 'Longest sequence the layer accepts. With learned vectors, this is also the number of rows of the table, so it changes the parameter count.' },
+    { key: 'learned', label: 'learned', kind: 'bool', default: false, help: 'On: learns one vector per position, max_len × E parameters, as in BERT and GPT-2. Off: uses fixed sine and cosine waves, with nothing to learn.' },
   ],
   compute(input, p): ComputeResult {
     requireRank3('PositionalEncoding', input)
@@ -189,7 +189,7 @@ const mha: LayerDef = {
   type: 'MultiheadAttention',
   label: 'MultiheadAttention',
   category: 'transformer',
-  description: 'Multi-head self-attention. Input (N, L, E).',
+  description: 'Lets every position of a sequence gather information from all the others, however far apart they are. Several heads do it in parallel. The shape (N, L, E) does not change.',
   params: [
     { key: 'num_heads', label: 'num_heads', kind: 'int', default: 8, min: 1, help: 'Number of heads h' },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
@@ -222,7 +222,7 @@ const feedForward: LayerDef = {
   type: 'FeedForward',
   label: 'FeedForward',
   category: 'transformer',
-  description: 'Position-wise MLP: E → F → E. Input (N, L, E).',
+  description: 'Two linear layers applied to each position separately: they widen the vector from E to F features, then return to E. This is the block that follows attention in a Transformer.',
   params: [
     { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1, help: 'Hidden dimension F' },
     { key: 'activation', label: 'activation', kind: 'enum', default: 'relu', options: ['relu', 'gelu'] },
@@ -246,7 +246,7 @@ const feedForward: LayerDef = {
 function ffnSteps(E: number, F: number, bias: boolean, label = ''): ExplainStep[] {
   return [
     {
-      label: `${label}linear1 (E → F) + linear2 (F → E)`,
+      label: `${label}first linear layer (E → F) and second one (F → E), weights and biases`,
       formula: bias ? 'E F + F + F E + E' : 'E F + F E',
       substitution: `${n(E)}\\cdot${n(F)}${bias ? ` + ${n(F)}` : ''} + ${n(F)}\\cdot${n(E)}${bias ? ` + ${n(E)}` : ''}`,
       result: n(ffnCount(E, F, bias)),
@@ -275,10 +275,10 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
     label: type,
     category: 'transformer',
     description: dec
-      ? 'Stack of TransformerDecoderLayer (masked self-attention + cross-attention + FFN). Memory assumed to have dimension E. Set cross_attention = false for a GPT-style decoder-only block.'
-      : 'Stack of TransformerEncoderLayer (self-attention + FFN). Input (N, L, E).',
+      ? 'Writes a sequence one token at a time: each position reads the previous ones, then the output of an encoder. Switch cross_attention off for a GPT-style model without encoder.'
+      : 'Reads a whole sequence at once: in each layer, every position gathers information from all the others, then is processed on its own. The shape (N, L, E) does not change.',
     params: dec
-      ? [...stackParams(), { key: 'cross_attention', label: 'cross_attention', kind: 'bool', default: true, help: 'true = PyTorch nn.TransformerDecoder (self + cross-attention, 3 LayerNorm); false = GPT-style decoder-only block (no cross-attention, no norm3)' } as ParamDef]
+      ? [...stackParams(), { key: 'cross_attention', label: 'cross_attention', kind: 'bool', default: true, help: 'On: each layer also reads the output of an encoder, as in translation. Off: a GPT-style model with no encoder, which saves one attention block and one LayerNorm per layer.' } as ParamDef]
       : stackParams(),
     compute(input, p): ComputeResult {
       requireRank3(type, input)
@@ -303,14 +303,14 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
       const steps: ExplainStep[] = [...attnSteps]
       if (crossAttn) {
         steps.push({
-          label: 'Cross-attention (Q from target, K/V from memory, dim E): same cost',
+          label: 'Cross-attention: the queries come from the target, the keys and values from the encoder output. Same size, so same cost',
           formula: '4E^2 + 4E',
           substitution: `4\\cdot${n(E)}^2 + 4\\cdot${n(E)}`,
           result: n(attnTotal),
         })
       }
       steps.push(
-        ...ffnSteps(E, F, true, 'FFN : '),
+        ...ffnSteps(E, F, true, 'Feed-forward: '),
         {
           label: `${nNorm} LayerNorm (γ and β of size E)`,
           formula: `${nNorm}\\cdot 2E`,
@@ -355,16 +355,16 @@ const transformer: LayerDef = {
   type: 'Transformer',
   label: 'Transformer',
   category: 'transformer',
-  description: 'Complete encoder–decoder Transformer (nn.Transformer). Source (N, S, E) → output (N, T, E).',
+  description: 'The complete Transformer for sequence-to-sequence tasks such as translation: an encoder reads the source, a decoder writes the target. Shapes: source (N, S, E) → output (N, T, E).',
   params: [
     { key: 'nhead', label: 'nhead', kind: 'int', default: 8, min: 1, help: 'Number of heads h' },
-    { key: 'num_encoder_layers', label: 'num_encoder_layers', kind: 'int', default: 6, min: 1, help: 'Number of stacked encoder layers' },
-    { key: 'num_decoder_layers', label: 'num_decoder_layers', kind: 'int', default: 6, min: 1, help: 'Number of stacked decoder layers' },
+    { key: 'num_encoder_layers', label: 'num_encoder_layers', kind: 'int', default: 6, min: 1, help: 'Number of layers that read the source, one after the other. Each has its own weights.' },
+    { key: 'num_decoder_layers', label: 'num_decoder_layers', kind: 'int', default: 6, min: 1, help: 'Number of layers that write the target. Each costs more than an encoder layer, because it has a second attention block.' },
     { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1, help: 'Hidden dimension F' },
     { key: 'dropout', label: 'dropout', kind: 'float', default: 0.1, min: 0, max: 0.999999 },
     { key: 'activation', label: 'activation', kind: 'enum', default: 'relu', options: ['relu', 'gelu'] },
     { key: 'norm_first', label: 'norm_first', kind: 'bool', default: false },
-    { key: 'tgt_len', label: 'tgt_len', kind: 'int', default: 0, min: 0, help: 'Target sequence length T (0 = same as the source length S)' },
+    { key: 'tgt_len', label: 'tgt_len', kind: 'int', default: 0, min: 0, help: 'Length T of the target sequence, which sets the length of the output. 0 uses the same length as the source.' },
     { key: 'bias', label: 'bias', kind: 'bool', default: true },
   ],
   compute(input, p): ComputeResult {

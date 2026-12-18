@@ -112,67 +112,67 @@ const DIFFUSION = 'Generative · diffusion'
 export const generativePresets: Preset[] = [
   {
     id: 'ae-mnist', name: 'Auto-encoder (MNIST)', group: AE, architecture: aeMnist,
-    description: 'Compresses a digit to 32 numbers, then rebuilds it. It learns to reconstruct, not to generate: nothing says which codes are valid.',
+    description: 'Compresses a digit to 32 numbers (Enc), then rebuilds it (Dec); training minimizes the difference with the original. It learns to reconstruct, not to generate, because nothing says which codes correspond to a real digit.',
     objective: '\\min\\ \\lVert x - \\mathrm{Dec}(\\mathrm{Enc}(x)) \\rVert^2',
   },
   {
     id: 'vae-mnist', name: 'VAE (MNIST)', group: AE, architecture: vaeMnist,
-    description: 'The encoder predicts a Gaussian (μ, σ) and a code is sampled from it. The KL term keeps codes near N(0, I), so decoding random noise gives new digits.',
+    description: 'The encoder describes each digit as a small cloud of codes, with centre μ and spread σ, and draws one at random. The second term of the loss (D_KL) pulls all clouds towards the same standard Gaussian, so decoding random noise gives new digits.',
     objective: '\\min\\ \\lVert x - \\hat{x} \\rVert^2 + D_{KL}(\\mathcal{N}(\\mu, \\sigma^2) \\Vert \\mathcal{N}(0, I))',
   },
   {
     id: 'vqvae', name: 'VQ-VAE (simplified)', group: AE, architecture: vqvae,
-    description: 'A 64×64 image becomes a 16×16 grid of indices into 512 learned vectors. Simplified: the residual blocks of the paper are left out.',
+    description: 'Describes a 64×64 image with a 16×16 grid of integers, each one pointing to one of 512 learned vectors, as a sentence is made of words. In the loss, sg means "treat as a constant" and β is the weight of the last term. The residual blocks of the paper are left out.',
     objective: '\\lVert x - \\hat{x} \\rVert^2 + \\lVert \\mathrm{sg}[z_e] - e \\rVert^2 + \\beta \\lVert z_e - \\mathrm{sg}[e] \\rVert^2',
   },
   {
     id: 'dcgan-generator', name: 'DCGAN generator', group: GAN, architecture: dcganGenerator,
-    description: 'Noise z (100 values) → 3×64×64 image, upsampled by transposed convolutions. It learns to fool the discriminator: 3 576 704 parameters.',
+    description: 'Turns 100 random numbers z into a 64×64 colour image, doubling its size with transposed convolutions. In the objective, the generator G tries to fool the discriminator D, which tries not to be fooled. It has 3 576 704 parameters.',
     objective: GAN_LOSS,
   },
   {
     id: 'dcgan-discriminator', name: 'DCGAN discriminator', group: GAN, architecture: dcganDiscriminator,
-    description: 'Mirror of the generator: image → probability that it is real (Sigmoid). Only used during training: 2 765 568 parameters.',
+    description: 'The opponent of the generator: it reads an image and gives the probability that it is real. It is only needed during training, to show the generator what still looks fake. It has 2 765 568 parameters.',
     objective: GAN_LOSS,
   },
   {
     id: 'wgan-critic', name: 'WGAN critic', group: GAN, architecture: wganCritic,
-    description: 'No Sigmoid: the output is an unbounded score whose real/fake gap estimates the Wasserstein distance. The critic must be 1-Lipschitz; WGAN enforces it by clipping the weights.',
+    description: 'Gives a free score instead of a probability. The gap between the scores of real and fake images measures how far apart they are (Wasserstein distance), which gives useful gradients even when the fakes are bad. The score must not change too fast with the image (1-Lipschitz), so the weights are kept small.',
     objective: '\\max_{\\lVert D \\rVert_L \\le 1}\\ \\mathbb{E}[D(x)] - \\mathbb{E}[D(G(z))]',
   },
   {
     id: 'wgan-gp-critic', name: 'WGAN-GP critic', group: GAN, architecture: wganGpCritic,
-    description: 'Replaces clipping with a penalty on the gradient of each image. BatchNorm mixes the images of a batch, which would break a per-image penalty, so it becomes InstanceNorm (or LayerNorm).',
+    description: 'Improves WGAN: instead of limiting the weights, the loss adds a penalty, of weight λ, when the gradient of the score is not close to 1. It is measured on x̂, a blend of a real and a fake image. BatchNorm would mix the images of a batch, so InstanceNorm replaces it.',
     objective: '\\mathbb{E}[D(G(z))] - \\mathbb{E}[D(x)] + \\lambda\\,\\mathbb{E}(\\lVert \\nabla_{\\hat{x}} D(\\hat{x}) \\rVert_2 - 1)^2',
   },
   {
     id: 'stylegan-mapping', name: 'StyleGAN mapping network', group: GAN, architecture: styleganMapping,
-    description: 'Eight linear layers turn the noise z into a style vector w, whose directions control separate attributes better than z does.',
+    description: 'Eight linear layers turn the random vector z into a style vector w. In w, attributes such as age or hair colour are better separated, so one can be changed without altering the others.',
     objective: 'w = f(z),\\quad z \\sim \\mathcal{N}(0, I)',
   },
   {
     id: 'stylegan-synthesis-block', name: 'StyleGAN2 block (simplified)', group: GAN, architecture: styleganSynthesisBlock,
-    description: 'One 64 → 128 synthesis block, with bilinear upsampling. The RGB skip sum and fixed noise buffers are omitted. Style w is an implicit input.',
+    description: 'One step of the StyleGAN2 generator, which enlarges the image from 64×64 to 128×128. The style w, a second input, is turned into scales s that adjust the convolution weights θ for each image. The sum of the RGB images of all blocks is left out.',
     objective: "\\theta'' = \\mathrm{demod}(s \\cdot \\theta),\\quad s = A\\,w",
   },
   {
     id: 'dit-s2', name: 'DiT-S/2', group: DIFFUSION, architecture: ditS2,
-    description: 'Diffusion Transformer on a 4×32×32 latent, split into 256 patches. The 1D positional encoding stands in for DiT’s fixed 2D table, which adds 98 304 frozen values to the 32 865 056 learned parameters.',
+    description: 'Removes noise with a Transformer instead of a U-Net. The compressed image (a 4×32×32 latent) is cut into 256 patches that exchange information through attention. The network learns to predict the noise ε that was added. It has 32 865 056 learned parameters.',
     objective: NOISE_LOSS,
   },
   {
     id: 'dit-xl2', name: 'DiT-XL/2', group: DIFFUSION, architecture: ditXl2,
-    description: '28 blocks, E = 1152. The 1D positional encoding stands in for DiT’s fixed 2D table, which adds 294 912 frozen values to the 674 834 720 learned parameters.',
+    description: 'The large version of DiT: 28 blocks and vectors of size 1152, for the same 256 patches as DiT-S/2. It has 674 834 720 learned parameters, 20 times more than DiT-S/2, with exactly the same input and output.',
     objective: NOISE_LOSS,
   },
   {
     id: 'ldm-sd15-unet', name: 'SD v1.5 U-Net', group: DIFFUSION, architecture: ldmUnet,
-    description: 'Removes noise from a latent, not from pixels: a separate VAE compresses 3×512×512 to 4×64×64 (8 times smaller per side), and a CLIP text encoder turns the prompt into 77 tokens of size 768. U-Net alone: 859 520 964 parameters.',
+    description: 'The core of Stable Diffusion: it predicts the noise ε in a compressed image, guided by a text. Working on a 4×64×64 latent instead of 3×512×512 pixels makes it affordable. The network that compresses the image and the one that encodes the text are separate. This part has 859 520 964 parameters.',
     objective: NOISE_LOSS,
   },
   {
     id: 'controlnet-sd15', name: 'SD v1.5 ControlNet', group: DIFFUSION, architecture: controlnetSd15,
-    description: 'Adds an image condition (edges, pose, depth) to a locked U-Net. Only a copy of its encoder is trained, connected by convolutions that start at zero: 361 279 120 trained and 859 520 964 frozen parameters.',
+    description: 'Makes Stable Diffusion follow a drawing, a pose or a depth map. The original U-Net (weights Θ) is frozen; a copy of its encoder (Θ_c) learns to read the condition c_f. They are joined by convolutions 𝒵 that start at 0, so training begins without any change to the images. 361 279 120 parameters are trained.',
     objective: 'y = F(x; \\Theta) + \\mathcal{Z}(F(x + \\mathcal{Z}(c_f); \\Theta_c))',
   },
 ]
