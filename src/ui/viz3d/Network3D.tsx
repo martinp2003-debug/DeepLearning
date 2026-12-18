@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import * as THREE from 'three'
-import { fmt, type RunResult } from '@/engine'
-import type { Visual } from '@/presets/examples'
-import { drawVisualCard } from '@/ui/demo/draw'
-import { INPUT_ID, computeLayout, shapeLabel, type Block, type BlockKind, type Layout } from './layout'
-import { sketchArrow } from './sketch'
+import type { RunResult } from '@/engine'
+import { type DemoStop, demoCardWidth, useDemoOverlay } from './network/useDemoOverlay'
+import { useRef, useState, useMemo, useEffect } from 'react'
+import { Stage } from './stage'
+import { type Layout, computeLayout } from './layout'
 import type { Rect } from './labels'
-import { HAND_FONT, MONO_FONT, Stage, THEMES, addSolid, labelStyle, lineGeometry, type StageItem, type V3 } from './stage'
+import * as THREE from 'three'
+import { buildNetwork, DENSE_BLOCKS } from './network/scene'
+import { type V3, THEMES } from './stage/scene'
+import { HAND_FONT } from './stage/overlay'
+
+export type { DemoStop } from './network/useDemoOverlay'
 
 export interface Network3DProps {
   result: RunResult
@@ -17,88 +20,6 @@ export interface Network3DProps {
   onOpenInside?: (layerId: string) => void
   /** Worked demo: the input travels as a glowing packet, the current output floats above its block. */
   demo?: DemoStop | null
-}
-
-export interface DemoStop {
-  /** Layer being traversed; null = the input. */
-  layerId: string | null
-  /** Sub-step inside the block (e.g. LSTM layer 0 then layer 1): the packet moves along the block. */
-  partIndex: number
-  partCount: number
-  title: string
-  visual?: () => Visual
-}
-
-/** Width of the floating demo card, relative to the length of the network. */
-function demoCardWidth(layout: Layout): number {
-  // Long networks: a share of their length; short ones (1–2 big blocks): as wide as the blocks are tall.
-  return Math.max(3, Math.min(30, Math.max((layout.max[0] - layout.min[0]) * 0.34, layout.max[1] * 1.4)))
-}
-const PACKET_MS = 650
-/** Above this many blocks, activation / norm / dropout labels appear only on hover or selection. */
-const DENSE_BLOCKS = 14
-
-const FILL: Record<BlockKind, string> = {
-  conv: '#a5d8ff',
-  pool: '#b2f2bb',
-  classic: '#ffec99',
-  recurrent: '#ffc9c9',
-  transformer: '#d0bfff',
-  input: '#e9ecef',
-}
-
-/** Name, shape and parameter count of a block, as an overlay label. */
-function makeLabel(block: Block, index: number, theme: 'light' | 'dark', dense: boolean): HTMLDivElement {
-  const el = document.createElement('div')
-  el.dataset.testid = `label3d-${block.id}`
-  Object.assign(el.style, labelStyle(theme))
-  const type = document.createElement('div')
-  // "#5 Bottleneck": the number is the row of the layer in the table.
-  type.textContent = block.id === INPUT_ID ? block.type : `#${index} ${block.type}`
-  Object.assign(type.style, { fontFamily: HAND_FONT, fontSize: block.marker ? '11px' : '14px' })
-  el.appendChild(type)
-  if (!block.marker) {
-    const shape = document.createElement('div')
-    shape.textContent = shapeLabel(block.shape)
-    Object.assign(shape.style, { fontFamily: MONO_FONT, fontSize: '11px' })
-    el.appendChild(shape)
-    // Dense networks: two lines per label, the parameter count lives in the table.
-    if (block.params > 0 && !dense) {
-      const params = document.createElement('div')
-      params.textContent = `${fmt(block.params)} params`
-      Object.assign(params.style, { fontFamily: MONO_FONT, fontSize: '10px', opacity: '0.7' })
-      el.appendChild(params)
-    }
-  }
-  return el
-}
-
-/** Boxes, labels and ground arrows of the network. */
-function buildNetwork(layout: Layout, theme: 'light' | 'dark'): { group: THREE.Group; items: StageItem[] } {
-  const t = THEMES[theme]
-  const group = new THREE.Group()
-  const dense = layout.blocks.length > DENSE_BLOCKS
-  const items = layout.blocks.map((block, index): StageItem => {
-    const { x, y, z, w, h, d } = block
-    return {
-      key: block.id,
-      solids: [addSolid(group, [x, y, z], [w, h, d], FILL[block.kind], t.stroke, block.id)],
-      label: makeLabel(block, index, theme, dense),
-      quiet: dense && block.marker,
-      min: [x - w / 2, 0, z - d / 2],
-      max: [x + w / 2, y + h / 2, z + d / 2],
-      labelOffset: block.marker ? 24 : 0,
-    }
-  })
-  // Hand-drawn arrows between consecutive blocks, at ground level.
-  const arrows: number[] = []
-  for (let i = 1; i < layout.blocks.length; i++) {
-    const a = layout.blocks[i - 1]
-    const b = layout.blocks[i]
-    arrows.push(...sketchArrow([a.x + a.w / 2 + 0.06, 0.06, a.z], [b.x - b.w / 2 - 0.06, 0.06, b.z], b.id + '>', 0.015))
-  }
-  if (arrows.length) group.add(new THREE.LineSegments(lineGeometry(arrows), new THREE.LineBasicMaterial({ color: t.stroke })))
-  return { group, items }
 }
 
 export default function Network3D({ result, theme, selectedId, onSelect, onOpenInside, demo }: Network3DProps) {
@@ -211,84 +132,7 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedId handled by the effect below
   }, [layout, theme, demoOn])
 
-  // Demo: a packet travels to the current block (part by part inside it) and the output card floats above.
-  const demoObjects = useRef<{ packet: THREE.Mesh; halo: THREE.Mesh; card: THREE.Sprite | null; pos: THREE.Vector3; raf: number } | null>(null)
-  useEffect(() => {
-    const s = sceneRef.current
-    if (!s) return
-    if (!demo) {
-      const o = demoObjects.current
-      if (o) {
-        cancelAnimationFrame(o.raf)
-        for (const m of [o.packet, o.halo, o.card]) if (m) disposeDemoObject(s.scene, m)
-        demoObjects.current = null
-        s.requestRender()
-      }
-      return
-    }
-    const block = layout.blocks.find((b) => b.id === (demo.layerId ?? INPUT_ID))
-    if (!block) return
-    const t = THEMES[theme]
-    let o = demoObjects.current
-    if (!o) {
-      const r = Math.max(0.18, Math.min(0.45, (layout.max[0] - layout.min[0]) * 0.012))
-      const packet = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), new THREE.MeshBasicMaterial({ color: t.accent }))
-      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 2, 20, 14), new THREE.MeshBasicMaterial({ color: t.accent, transparent: true, opacity: 0.22, depthWrite: false }))
-      packet.renderOrder = halo.renderOrder = 10
-      s.scene.add(packet, halo)
-      o = demoObjects.current = { packet, halo, card: null, pos: new THREE.Vector3(layout.blocks[0].x - 1, 0.3, 0), raf: 0 }
-    }
-    // Target: on top of the block, along X for sub-steps.
-    // Sub-steps (stacked layers) climb up the front face of the block, bottom = first; else on top.
-    const fy = (demo.partIndex + 1) / (demo.partCount + 1)
-    const target =
-      demo.partCount > 1
-        ? new THREE.Vector3(block.x, block.y - block.h / 2 + block.h * fy, block.z + block.d / 2 + 0.25)
-        : new THREE.Vector3(block.x, block.y + block.h / 2 + 0.22, block.z)
-    const from = o.pos.clone()
-    const t0 = performance.now()
-    cancelAnimationFrame(o.raf)
-    const objs = o
-    const step = () => {
-      const k = Math.min(1, (performance.now() - t0) / PACKET_MS)
-      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2
-      const p = from.clone().lerp(target, e)
-      p.y += Math.sin(Math.PI * e) * Math.min(1.2, from.distanceTo(target) * 0.25) // a little hop
-      objs.packet.position.copy(p)
-      objs.halo.position.copy(p)
-      objs.halo.scale.setScalar(1 + 0.25 * Math.sin(Math.PI * e))
-      objs.pos.copy(p)
-      s.requestRender()
-      if (k < 1) objs.raf = requestAnimationFrame(step)
-    }
-    step()
-
-    // The output card, as a sprite that always faces the camera, above the block.
-    if (o.card) disposeDemoObject(s.scene, o.card)
-    const canvas = drawVisualCard(demo.visual?.(), demo.title, theme)
-    const tex = new THREE.CanvasTexture(canvas)
-    tex.colorSpace = THREE.SRGBColorSpace
-    tex.anisotropy = 4
-    const card = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }))
-    const cw = demoCardWidth(layout)
-    const ch = Math.min(cw * 0.8 - 0.2, (cw * canvas.height) / canvas.width)
-    card.scale.set((ch * canvas.width) / canvas.height, ch, 1)
-    const half = card.scale.x / 2
-    const cx = Math.max(layout.min[0] + half, Math.min(layout.max[0] - half, block.x))
-    card.position.set(cx, layout.max[1] + 0.25 + ch / 2, block.z)
-    card.renderOrder = 20
-    s.scene.add(card)
-    o.card = card
-    s.requestRender()
-  }, [demo, layout, theme])
-
-  useEffect(
-    () => () => {
-      const o = demoObjects.current
-      if (o) cancelAnimationFrame(o.raf)
-    },
-    [],
-  )
+  const demoObjects = useDemoOverlay(sceneRef, layout, demo, theme)
 
   useEffect(() => {
     sceneRef.current?.setSelected(selectedId)
@@ -381,12 +225,4 @@ export default function Network3D({ result, theme, selectedId, onSelect, onOpenI
       )}
     </div>
   )
-}
-
-function disposeDemoObject(scene: THREE.Scene, o: THREE.Mesh | THREE.Sprite): void {
-  scene.remove(o)
-  if (o instanceof THREE.Mesh) o.geometry.dispose()
-  const m = o.material as THREE.Material & { map?: THREE.Texture | null }
-  m.map?.dispose()
-  m.dispose()
 }
