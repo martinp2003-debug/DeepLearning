@@ -14,6 +14,8 @@ const ALIASES: Record<string, string> = {
   MultiheadAttention: 'mha self attention',
   FeedForward: 'ffn mlp',
   Embedding: 'tokens vocabulary',
+  PositionalEncoding: 'position embedding sinusoidal',
+  Transformer: 'seq2seq encoder decoder attention is all you need translation',
   LSTM: 'bilstm recurrent',
   GRU: 'recurrent',
   RNN: 'recurrent',

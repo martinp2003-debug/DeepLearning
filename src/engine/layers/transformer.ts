@@ -1,5 +1,6 @@
 /**
- * Embedding, MultiheadAttention, FeedForward, TransformerEncoder, TransformerDecoder.
+ * Embedding, PositionalEncoding, MultiheadAttention, FeedForward, TransformerEncoder,
+ * TransformerDecoder, Transformer (encoder + decoder).
  *
  * PyTorch: nn.Embedding (V×E), nn.MultiheadAttention (in_proj_weight 3E×E, in_proj_bias 3E,
  * out_proj E×E + E → 4E² + 4E), nn.TransformerEncoderLayer / DecoderLayer
@@ -7,9 +8,11 @@
  * Keras MultiHeadAttention has the same total (per-head q/k/v kernels + output kernel).
  * Cross-checked against real torch modules (see transformer.test.ts).
  * Torch's nn.TransformerEncoder/Decoder without final `norm` adds no params beyond the layers.
+ * nn.Transformer builds both stacks WITH a final LayerNorm each (also when norm_first = False);
+ * its bias=False removes the bias of the LayerNorms too. Default config: 44 140 544 params.
  */
 import { group, n, rankMismatch, sequenceHint, shapeTex } from '../tex'
-import { embeddingInternals, ffnInternals, mhaInternals, stackInternals } from './transformer-internals'
+import { embeddingInternals, ffnInternals, mhaInternals, stackInternals, transformerInternals } from './transformer-internals'
 import {
   DimensionError,
   type ComputeResult,
@@ -48,8 +51,23 @@ function linearGroups(prefix: string, out: number, inp: number, bias: boolean): 
   return g
 }
 
-function normGroups(prefix: string, E: number): ParamGroup[] {
-  return [group(`${prefix}.weight`, 'weight', [E]), group(`${prefix}.bias`, 'bias', [E])]
+function normGroups(prefix: string, E: number, bias: boolean): ParamGroup[] {
+  const g = [group(`${prefix}.weight`, 'weight', [E])]
+  if (bias) g.push(group(`${prefix}.bias`, 'bias', [E]))
+  return g
+}
+
+/** Params of `layers` encoder (2 norms) or decoder (cross-attention, 3 norms) layers. */
+function stackGroups(prefix: string, dec: boolean, layers: number, E: number, F: number, bias: boolean): ParamGroup[] {
+  const g: ParamGroup[] = []
+  for (let l = 0; l < layers; l++) {
+    const pre = `${prefix}layers.${l}.`
+    g.push(...mhaGroups(`${pre}self_attn.`, E, bias))
+    if (dec) g.push(...mhaGroups(`${pre}multihead_attn.`, E, bias))
+    g.push(...linearGroups(`${pre}linear1`, F, E, bias), ...linearGroups(`${pre}linear2`, E, F, bias))
+    for (let i = 1; i <= (dec ? 3 : 2); i++) g.push(...normGroups(`${pre}norm${i}`, E, bias))
+  }
+  return g
 }
 
 const mhaCount = (E: number, bias: boolean) => 4 * E * E + (bias ? 4 * E : 0)
@@ -94,6 +112,54 @@ const embedding: LayerDef = {
     ]
     const table = group('weight', 'weight', [V, E])
     return { output, params: [table], explain, internals: embeddingInternals(N, L, V, E, table) }
+  },
+}
+
+/* ---------------- PositionalEncoding ---------------- */
+
+const positionalEncoding: LayerDef = {
+  type: 'PositionalEncoding',
+  label: 'PositionalEncoding',
+  category: 'transformer',
+  description: 'Adds a position vector to each token embedding: sinusoidal (0 parameters) or learned. Input (N, L, E).',
+  params: [
+    { key: 'max_len', label: 'max_len', kind: 'int', default: 5000, min: 1, help: 'Longest sequence the table covers (L ≤ max_len)' },
+    { key: 'learned', label: 'learned', kind: 'bool', default: false, help: 'Learn a max_len × E table (BERT, GPT-2) instead of fixed sines and cosines' },
+  ],
+  compute(input, p): ComputeResult {
+    requireRank3('PositionalEncoding', input)
+    const [, L, E] = input
+    const maxLen = p.max_len as number
+    const learned = Boolean(p.learned)
+    if (L > maxLen) {
+      throw new DimensionError(`The sequence length L = ${L} is larger than max_len = ${maxLen}: there is no position vector past index ${maxLen - 1}. Increase max_len or shorten the sequence.`)
+    }
+    const values: ExplainStep[] = learned
+      ? [{ label: 'Learned position table', formula: 'y_{n,pos} = x_{n,pos} + P[pos],\\ P \\in \\mathbb{R}^{L_{max} \\times E}' }]
+      : [
+          { label: 'Even features', formula: 'PE(pos, 2i) = \\sin\\left(\\frac{pos}{10000^{2i/E}}\\right)' },
+          { label: 'Odd features', formula: 'PE(pos, 2i+1) = \\cos\\left(\\frac{pos}{10000^{2i/E}}\\right)' },
+          { label: 'Example: position 1, feature 0', formula: 'PE(1, 0) = \\sin\\left(\\frac{1}{10000^{0}}\\right)', substitution: '\\sin(1)', result: '0.8415' },
+        ]
+    const explain: ExplainSection[] = [
+      {
+        title: 'Dimensions',
+        steps: [
+          { label: 'Constraint', formula: 'L \\le L_{max}', substitution: `${n(L)} \\le ${n(maxLen)}`, result: '\\checkmark' },
+          { label: 'Output (added element-wise, shape preserved)', formula: '(N, L, E) + (L, E) \\to (N, L, E)', result: shapeTex(input) },
+        ],
+      },
+      { title: 'Position vectors', steps: values },
+      {
+        title: 'Parameters',
+        steps: [
+          learned
+            ? { label: 'Position table', formula: 'L_{max} \\times E', substitution: `${n(maxLen)} \\times ${n(E)}`, result: n(maxLen * E) }
+            : { label: 'Fixed formula, nothing to learn', result: '0' },
+        ],
+      },
+    ]
+    return { output: [...input], params: learned ? [group('weight', 'weight', [maxLen, E])] : [], explain }
   },
 }
 
@@ -226,14 +292,7 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
       const F = p.dim_feedforward as number
       checkHeads(E, h)
 
-      const params: ParamGroup[] = []
-      for (let l = 0; l < layers; l++) {
-        const pre = `layers.${l}.`
-        params.push(...mhaGroups(`${pre}self_attn.`, E, true))
-        if (dec) params.push(...mhaGroups(`${pre}multihead_attn.`, E, true))
-        params.push(...linearGroups(`${pre}linear1`, F, E, true), ...linearGroups(`${pre}linear2`, E, F, true))
-        for (let i = 1; i <= nNorm; i++) params.push(...normGroups(`${pre}norm${i}`, E))
-      }
+      const params = stackGroups('', dec, layers, E, F, true)
 
       const attnTotal = mhaCount(E, true)
       const ffnTotal = ffnCount(E, F, true)
@@ -291,4 +350,84 @@ function makeStack(kind: 'Encoder' | 'Decoder'): LayerDef {
   }
 }
 
-export const transformerLayers: LayerDef[] = [embedding, mha, feedForward, makeStack('Encoder'), makeStack('Decoder')]
+/* ---------------- Transformer (encoder + decoder) ---------------- */
+
+const transformer: LayerDef = {
+  type: 'Transformer',
+  label: 'Transformer',
+  category: 'transformer',
+  description: 'Complete encoder–decoder Transformer (nn.Transformer). Source (N, S, E) → output (N, T, E).',
+  params: [
+    { key: 'nhead', label: 'nhead', kind: 'int', default: 8, min: 1, help: 'Number of heads h' },
+    { key: 'num_encoder_layers', label: 'num_encoder_layers', kind: 'int', default: 6, min: 1, help: 'Number of stacked encoder layers' },
+    { key: 'num_decoder_layers', label: 'num_decoder_layers', kind: 'int', default: 6, min: 1, help: 'Number of stacked decoder layers' },
+    { key: 'dim_feedforward', label: 'dim_feedforward', kind: 'int', default: 2048, min: 1, help: 'Hidden dimension F' },
+    { key: 'dropout', label: 'dropout', kind: 'float', default: 0.1, min: 0, max: 0.999999 },
+    { key: 'activation', label: 'activation', kind: 'enum', default: 'relu', options: ['relu', 'gelu'] },
+    { key: 'norm_first', label: 'norm_first', kind: 'bool', default: false },
+    { key: 'tgt_len', label: 'tgt_len', kind: 'int', default: 0, min: 0, help: 'Target sequence length T (0 = same as the source length S)' },
+    { key: 'bias', label: 'bias', kind: 'bool', default: true },
+  ],
+  compute(input, p): ComputeResult {
+    requireRank3('Transformer', input)
+    const [N, S, E] = input
+    const T = (p.tgt_len as number) || S
+    const h = p.nhead as number
+    const encoderLayers = p.num_encoder_layers as number
+    const decoderLayers = p.num_decoder_layers as number
+    const F = p.dim_feedforward as number
+    const bias = Boolean(p.bias)
+    checkHeads(E, h)
+
+    const params: ParamGroup[] = [
+      ...stackGroups('encoder.', false, encoderLayers, E, F, bias),
+      ...normGroups('encoder.norm', E, bias),
+      ...stackGroups('decoder.', true, decoderLayers, E, F, bias),
+      ...normGroups('decoder.norm', E, bias),
+    ]
+
+    const attn = mhaCount(E, bias)
+    const ffn = ffnCount(E, F, bias)
+    const norm = bias ? 2 * E : E
+    const perEncoder = attn + ffn + 2 * norm
+    const perDecoder = 2 * attn + ffn + 3 * norm
+    const encoder = encoderLayers * perEncoder + norm
+    const decoder = decoderLayers * perDecoder + norm
+    const output = [N, T, E]
+
+    const explain: ExplainSection[] = [
+      {
+        title: 'Dimensions',
+        steps: [
+          { label: 'Constraint', formula: 'E \\bmod h = 0', substitution: `${n(E)} \\bmod ${h} = 0`, result: '\\checkmark' },
+          { label: 'Dimension per head', formula: 'd_k = E / h', substitution: `${n(E)} / ${h}`, result: n(E / h) },
+          { label: 'Source (input of this layer)', formula: '(N, S, E)', result: shapeTex(input) },
+          { label: `Target, already embedded (T = ${p.tgt_len ? 'tgt_len' : 'S because tgt_len = 0'})`, formula: '(N, T, E)', result: shapeTex(output) },
+          { label: 'Memory: encoder output, read by every decoder layer', formula: '(N, S, E)', result: shapeTex(input) },
+          { label: 'Cross-attention scores: T queries × S keys', formula: '(N, h, T, S)', result: shapeTex([N, h, T, S]) },
+          { label: 'Output: one vector per target position', formula: '(N, T, E)', result: shapeTex(output) },
+        ],
+      },
+      {
+        title: 'Parameters',
+        steps: [
+          { label: 'One attention block (Q, K, V and output projections)', formula: bias ? '4E^2 + 4E' : '4E^2', substitution: `4\\cdot${n(E)}^2${bias ? ` + 4\\cdot${n(E)}` : ''}`, result: n(attn) },
+          { label: 'One feed-forward block', formula: bias ? '2EF + F + E' : '2EF', substitution: `2\\cdot${n(E)}\\cdot${n(F)}${bias ? ` + ${n(F)} + ${n(E)}` : ''}`, result: n(ffn) },
+          { label: bias ? 'One LayerNorm (γ and β)' : 'One LayerNorm (γ only)', formula: bias ? '2E' : 'E', substitution: bias ? `2\\cdot${n(E)}` : undefined, result: n(norm) },
+          { label: 'Per encoder layer: self-attention, FFN, 2 LayerNorm', formula: 'P_{enc} = \\text{attn} + \\text{ffn} + 2\\,\\text{norm}', substitution: `${n(attn)} + ${n(ffn)} + 2\\cdot${n(norm)}`, result: n(perEncoder) },
+          { label: 'Per decoder layer: self-attention, cross-attention, FFN, 3 LayerNorm', formula: 'P_{dec} = 2\\,\\text{attn} + \\text{ffn} + 3\\,\\text{norm}', substitution: `2\\cdot${n(attn)} + ${n(ffn)} + 3\\cdot${n(norm)}`, result: n(perDecoder) },
+          { label: 'Encoder: all layers + final LayerNorm', formula: 'N_{enc} \\cdot P_{enc} + \\text{norm}', substitution: `${encoderLayers}\\cdot${n(perEncoder)} + ${n(norm)}`, result: n(encoder) },
+          { label: 'Decoder: all layers + final LayerNorm', formula: 'N_{dec} \\cdot P_{dec} + \\text{norm}', substitution: `${decoderLayers}\\cdot${n(perDecoder)} + ${n(norm)}`, result: n(decoder) },
+          { label: 'Total (embeddings and output Linear are separate layers)', formula: '\\text{encoder} + \\text{decoder}', substitution: `${n(encoder)} + ${n(decoder)}`, result: n(encoder + decoder) },
+        ],
+      },
+    ]
+    const internals = transformerInternals(
+      { N, S, T, E, h, F, activation: String(p.activation ?? 'relu'), normFirst: Boolean(p.norm_first), encoderLayers, decoderLayers },
+      lookup(params),
+    )
+    return { output, params, explain, internals }
+  },
+}
+
+export const transformerLayers: LayerDef[] = [embedding, positionalEncoding, mha, feedForward, makeStack('Encoder'), makeStack('Decoder'), transformer]

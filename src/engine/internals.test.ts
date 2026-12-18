@@ -62,6 +62,9 @@ describe('internals: params add up to the layer total', () => {
     ['TransformerEncoder', { num_layers: 1, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
     ['TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 32 }, [4, 7, 16]],
     ['TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
+    ['Transformer', { num_encoder_layers: 2, num_decoder_layers: 3, nhead: 4, dim_feedforward: 32, tgt_len: 5 }, [4, 7, 16]],
+    ['Transformer', { num_encoder_layers: 1, num_decoder_layers: 1, nhead: 4, dim_feedforward: 32, norm_first: true }, [4, 7, 16]],
+    ['Transformer', { num_encoder_layers: 3, num_decoder_layers: 2, nhead: 4, dim_feedforward: 32, bias: false }, [4, 7, 16]],
   ]
   it.each(tfCases)('%s %j', (type, params, input) => {
     checkAccounting(run1(type, params, input))
@@ -136,6 +139,22 @@ describe('internals: key shapes', () => {
     expect(g.edges).toContainEqual({ from: 'mem', to: 'ca' })
     expect(g.nodes.find((x) => x.id === 'sa')!.detail!.attention!.masked).toBe(true)
     expect(g.nodes.find((x) => x.id === 'ca')!.detail!.attention!.cross).toBe(true)
+  })
+
+  it('Transformer: both stacks drill down, memory (N, S, E) feeds the cross-attention', () => {
+    const g = run1('Transformer', { num_encoder_layers: 2, num_decoder_layers: 3, nhead: 4, dim_feedforward: 64, tgt_len: 5 }, [2, 9, 32]).internals!.graphs[0]
+    expect(shapeOf(g, 'tgt')).toEqual([[2, 5, 32]])
+    expect(shapeOf(g, 'memory')).toEqual([[2, 9, 32]])
+    expect(shapeOf(g, 'y')).toEqual([[2, 5, 32]])
+    expect(g.edges.some((e) => e.from === 'memory' && e.to === 'decoder')).toBe(true)
+    const enc = g.nodes.find((x) => x.id === 'encoder')!.detail!
+    const dec = g.nodes.find((x) => x.id === 'decoder')!.detail!
+    expect([enc.repeat, dec.repeat]).toEqual([2, 3])
+    expect(shapeOf(dec, 'mem')).toEqual([[2, 9, 32]])
+    const att = (graph: InternalGraph, id: string) => graph.nodes.find((x) => x.id === id)!.detail!.attention!
+    expect(att(enc, 'sa').scoreShape).toEqual([2, 4, 9, 9])
+    expect(att(dec, 'sa')).toMatchObject({ scoreShape: [2, 4, 5, 5], masked: true })
+    expect(att(dec, 'ca')).toMatchObject({ scoreShape: [2, 4, 5, 9], cross: true })
   })
 
   it('Embedding: (N, L) → (N, L, E) with the V×E table', () => {

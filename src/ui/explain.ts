@@ -17,6 +17,9 @@ export function symbolsFor(type: string): [string, string][] {
     return [['F', 'input features'], ['H', 'hidden_size'], ['D', '2 if bidirectional, else 1'], ['I', 'input size of the layer'], ['G', 'gates']]
   if (type === 'Embedding') return [['V', 'num_embeddings'], ['E', 'embedding_dim'], ['L', 'sequence length']]
   if (type === 'MultiheadAttention') return [['E', 'last input dimension'], ['h', 'num_heads'], ['d_k', 'features per head']]
+  if (type === 'PositionalEncoding') return [['L', 'sequence length'], ['L_{max}', 'max_len'], ['E', 'last input dimension'], ['pos', 'position in the sequence'], ['i', 'index of the sin/cos pair']]
+  if (type === 'Transformer')
+    return [['S', 'source length'], ['T', 'target length (tgt_len)'], ['E', 'last input dimension'], ['h', 'nhead'], ['d_k', 'features per head'], ['F', 'dim_feedforward']]
   if (/^Transformer/.test(type)) return [['E', 'last input dimension'], ['h', 'nhead'], ['d_k', 'features per head'], ['F', 'dim_feedforward']]
   if (type === 'FeedForward') return [['E', 'last input dimension'], ['F', 'dim_feedforward']]
   return []

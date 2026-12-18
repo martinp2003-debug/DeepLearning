@@ -14,7 +14,7 @@ export const KNOWN_LAYER_TYPES: readonly string[] = [
   'ReLU', 'Sigmoid', 'Tanh', 'GELU', 'LeakyReLU', 'Softmax',
   'BatchNorm1d', 'BatchNorm2d', 'BatchNorm3d', 'LayerNorm',
   'RNN', 'LSTM', 'GRU',
-  'Embedding', 'MultiheadAttention', 'FeedForward', 'TransformerEncoder', 'TransformerDecoder',
+  'Embedding', 'PositionalEncoding', 'MultiheadAttention', 'FeedForward', 'TransformerEncoder', 'TransformerDecoder', 'Transformer',
 ]
 
 /** Serialize an architecture as pretty JSON (stable key order). */

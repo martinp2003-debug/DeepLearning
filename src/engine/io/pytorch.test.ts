@@ -138,6 +138,25 @@ enc = nn.Sequential(nn.TransformerEncoder(layer, num_layers=3))
     expect(r.layers[0]).toMatchObject({ type: 'TransformerDecoder', params: { num_layers: 2, nhead: 2 } })
   })
 
+  it('nn.Transformer: positional and keyword arguments, d_model inferred', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.Transformer(256, 4, 3, num_decoder_layers=2, dim_feedforward=1024, activation="gelu", norm_first=True, bias=False, batch_first=True))')
+    expect(r.unsupported).toEqual([])
+    expect(r.layers[0].type).toBe('Transformer')
+    expect(r.layers[0].params).toEqual({ nhead: 4, num_encoder_layers: 3, num_decoder_layers: 2, dim_feedforward: 1024, activation: 'gelu', norm_first: true, bias: false })
+    expect(r.warnings.some((w) => w.includes('d_model declared = 256') && w.includes('inferred'))).toBe(true)
+    expect(r.warnings.some((w) => w.includes('tgt_len'))).toBe(true)
+    expect(r.warnings.some((w) => w.includes('batch_first'))).toBe(false)
+  })
+
+  it('nn.Transformer: defaults, batch_first warning, custom encoder refused', () => {
+    const r = parsePyTorch('m = nn.Sequential(nn.Transformer())')
+    expect(r.layers[0]).toMatchObject({ type: 'Transformer', params: {} })
+    expect(r.warnings.some((w) => w.includes('batch_first'))).toBe(true)
+    const c = parsePyTorch('m = nn.Sequential(nn.Transformer(custom_encoder=enc))')
+    expect(c.layers).toHaveLength(0)
+    expect(c.unsupported[0].reason).toMatch(/custom_encoder/)
+  })
+
   it('imports a class-based model in __init__ assignment order and notes that forward is ignored', () => {
     const code = `
 import torch.nn.functional as F

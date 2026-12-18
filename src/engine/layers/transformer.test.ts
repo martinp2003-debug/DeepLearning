@@ -84,3 +84,63 @@ describe('TransformerDecoder', () => {
     expect(run([1, 5, 64], 'TransformerDecoder', { num_layers: 2, nhead: 4, dim_feedforward: 128 }).totalTrainable).toBe(100_480)
   })
 })
+
+describe('Transformer (nn.Transformer)', () => {
+  const small = { nhead: 4, num_encoder_layers: 2, num_decoder_layers: 3, dim_feedforward: 64 }
+
+  it('default config = 44 140 544 (torch), tgt_len 0 keeps the source length', () => {
+    const r = run([2, 10, 512], 'Transformer', {})
+    expect(r.errors).toEqual([])
+    expect(r.totalTrainable).toBe(44_140_544)
+    expect(r.output).toEqual([2, 10, 512])
+  })
+  it('small config: stacks + one final LayerNorm each, output length = tgt_len', () => {
+    const r = run([2, 10, 32], 'Transformer', { ...small, tgt_len: 7 })
+    const attn = 4 * 32 * 32 + 4 * 32
+    const ffn = 2 * 32 * 64 + 64 + 32
+    expect(r.totalTrainable).toBe(2 * (attn + ffn + 4 * 32) + 64 + 3 * (2 * attn + ffn + 6 * 32) + 64)
+    expect(r.output).toEqual([2, 7, 32])
+    const names = r.layers[0].params.map((g) => g.name)
+    expect(names).toContain('encoder.layers.1.self_attn.in_proj_weight')
+    expect(names).toContain('decoder.layers.2.multihead_attn.out_proj.bias')
+    expect(names).toContain('encoder.norm.weight')
+    expect(names).toContain('decoder.norm.bias')
+  })
+  it('norm_first and the target length do not change the count', () => {
+    const base = run([2, 10, 32], 'Transformer', small).totalTrainable
+    expect(run([2, 10, 32], 'Transformer', { ...small, norm_first: true }).totalTrainable).toBe(base)
+    expect(run([2, 10, 32], 'Transformer', { ...small, tgt_len: 99 }).totalTrainable).toBe(base)
+  })
+  it('bias=false removes every bias, LayerNorm included', () => {
+    const r = run([2, 10, 32], 'Transformer', { ...small, bias: false })
+    expect(r.totalBiases).toBe(0)
+    expect(r.layers[0].params.some((g) => g.name.endsWith('bias'))).toBe(false)
+  })
+  it('the explained total is the computed total', () => {
+    for (const bias of [true, false]) {
+      const l = run([2, 10, 32], 'Transformer', { ...small, bias }).layers[0]
+      const last = l.explain.find((s) => s.title === 'Parameters')!.steps.at(-1)!
+      expect(last.result!.replaceAll('\\,', '')).toBe(String(l.trainable))
+    }
+  })
+  it('indivisible heads and token ids without embedding → error', () => {
+    expect(run([2, 10, 100], 'Transformer', { nhead: 8 }).layers[0].error).toMatch(/divisible/)
+    expect(run([2, 10], 'Transformer', {}).layers[0].error).toMatch(/Embedding/)
+  })
+})
+
+describe('PositionalEncoding', () => {
+  it('sinusoidal: shape preserved, 0 params', () => {
+    const r = run([2, 10, 32], 'PositionalEncoding', {})
+    expect(r.output).toEqual([2, 10, 32])
+    expect(r.totalTrainable).toBe(0)
+    expect(JSON.stringify(r.layers[0].explain)).toContain('10000^{2i/E}')
+  })
+  it('learned: max_len × E', () => {
+    expect(run([2, 10, 32], 'PositionalEncoding', { learned: true, max_len: 64 }).totalTrainable).toBe(64 * 32)
+  })
+  it('L = max_len is fine, L > max_len is an error', () => {
+    expect(run([2, 64, 32], 'PositionalEncoding', { max_len: 64 }).ok).toBe(true)
+    expect(run([2, 65, 32], 'PositionalEncoding', { max_len: 64 }).layers[0].error).toMatch(/max_len = 64/)
+  })
+})

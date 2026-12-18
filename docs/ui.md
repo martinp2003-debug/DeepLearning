@@ -81,7 +81,7 @@ loaded when the tab opens.
 ## Inside view (`src/ui/inside/`)
 
 A large dialog that shows what happens inside a composite layer (`LayerResult.internals`: RNN, LSTM,
-GRU, attention, FFN, Transformer encoder/decoder, Embedding). It reads the last committed
+GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). It reads the last committed
 `RunResult`: opening it never computes.
 
 - **Open:** the dashed "Inside ↗" chip in the table row, "Look inside this layer" in the expanded

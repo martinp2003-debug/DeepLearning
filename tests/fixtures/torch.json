@@ -3230,6 +3230,454 @@
    }
   },
   {
+   "name": "PositionalEncoding sinusoidal",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "PositionalEncoding",
+      "params": {}
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       32
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 0,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "PositionalEncoding learned",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "PositionalEncoding",
+      "params": {
+       "max_len": 64,
+       "learned": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       32
+      ],
+      "trainable": 2048,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 2048,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Transformer default config (44 140 544)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     512
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Transformer",
+      "params": {
+       "tgt_len": 0
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       10,
+       512
+      ],
+      "trainable": 44140544,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 44140544,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     10,
+     512
+    ]
+   }
+  },
+  {
+   "name": "Transformer small, T != S",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     10,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Transformer",
+      "params": {
+       "tgt_len": 7,
+       "nhead": 4,
+       "num_encoder_layers": 2,
+       "num_decoder_layers": 3,
+       "dim_feedforward": 64
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       7,
+       32
+      ],
+      "trainable": 55712,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 55712,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     7,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Transformer norm_first gelu",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     6,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Transformer",
+      "params": {
+       "tgt_len": 9,
+       "nhead": 2,
+       "num_encoder_layers": 1,
+       "num_decoder_layers": 2,
+       "dim_feedforward": 48,
+       "activation": "gelu",
+       "norm_first": true
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       9,
+       32
+      ],
+      "trainable": 31216,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 31216,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     9,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Transformer bias=false",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     2,
+     6,
+     32
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Transformer",
+      "params": {
+       "tgt_len": 4,
+       "nhead": 4,
+       "num_encoder_layers": 2,
+       "num_decoder_layers": 1,
+       "dim_feedforward": 64,
+       "bias": false
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       2,
+       4,
+       32
+      ],
+      "trainable": 28960,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 28960,
+    "total_non_trainable": 0,
+    "output": [
+     2,
+     4,
+     32
+    ]
+   }
+  },
+  {
+   "name": "Transformer encoder-decoder (preset transformer-full)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     16,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Embedding",
+      "params": {
+       "num_embeddings": 10000,
+       "embedding_dim": 256
+      }
+     },
+     {
+      "id": "l1",
+      "type": "PositionalEncoding",
+      "params": {
+       "max_len": 5000,
+       "learned": false
+      }
+     },
+     {
+      "id": "l2",
+      "type": "Transformer",
+      "params": {
+       "tgt_len": 48,
+       "nhead": 8,
+       "num_encoder_layers": 3,
+       "num_decoder_layers": 3,
+       "dim_feedforward": 1024
+      }
+     },
+     {
+      "id": "l3",
+      "type": "Linear",
+      "params": {
+       "out_features": 10000
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       16,
+       64,
+       256
+      ],
+      "trainable": 2560000,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       64,
+       256
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       48,
+       256
+      ],
+      "trainable": 5530624,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       48,
+       10000
+      ],
+      "trainable": 2570000,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 10660624,
+    "total_non_trainable": 0,
+    "output": [
+     16,
+     48,
+     10000
+    ]
+   }
+  },
+  {
+   "name": "Transformer base (preset transformer-base-vaswani)",
+   "architecture": {
+    "version": 1,
+    "framework": "pytorch",
+    "input": [
+     16,
+     64
+    ],
+    "layers": [
+     {
+      "id": "l0",
+      "type": "Embedding",
+      "params": {
+       "num_embeddings": 37000,
+       "embedding_dim": 512
+      }
+     },
+     {
+      "id": "l1",
+      "type": "PositionalEncoding",
+      "params": {
+       "max_len": 5000,
+       "learned": false
+      }
+     },
+     {
+      "id": "l2",
+      "type": "Transformer",
+      "params": {
+       "tgt_len": 64,
+       "nhead": 8,
+       "num_encoder_layers": 6,
+       "num_decoder_layers": 6,
+       "dim_feedforward": 2048
+      }
+     },
+     {
+      "id": "l3",
+      "type": "Linear",
+      "params": {
+       "out_features": 37000
+      }
+     }
+    ]
+   },
+   "expected": {
+    "layers": [
+     {
+      "output": [
+       16,
+       64,
+       512
+      ],
+      "trainable": 18944000,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       64,
+       512
+      ],
+      "trainable": 0,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       64,
+       512
+      ],
+      "trainable": 44140544,
+      "non_trainable": 0
+     },
+     {
+      "output": [
+       16,
+       64,
+       37000
+      ],
+      "trainable": 18981000,
+      "non_trainable": 0
+     }
+    ],
+    "total_trainable": 82065544,
+    "total_non_trainable": 0,
+    "output": [
+     16,
+     64,
+     37000
+    ]
+   }
+  },
+  {
    "name": "Reference CNN (preset)",
    "architecture": {
     "version": 1,
