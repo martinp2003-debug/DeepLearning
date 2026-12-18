@@ -162,9 +162,9 @@ test('journey 6: dimension errors say where and how to recover', async ({ page }
 test('a Linear head on a sequence is not flagged', async ({ page }) => {
   await seed(page, [])
   await page.getByTestId('presets-menu').click()
-  await page.getByTestId('preset-transformer-encoder').click()
-  await expect(summary(page)).toContainText('4 140 034')
-  await page.getByTestId('result-row-fc').click()
+  await page.getByTestId('preset-transformer-full').click()
+  await expect(summary(page)).toContainText('10 660 624')
+  await page.getByTestId('result-row-generator').click()
   await expect(page.locator('[data-testid^="result-warning-"]')).toHaveCount(0)
 })
 

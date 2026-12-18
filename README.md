@@ -14,10 +14,12 @@ No backend, no external API, no account: everything runs in your browser.
   Dropout, activations, BatchNorm, LayerNorm, RNN/LSTM/GRU (multi-layer, bidirectional),
   Embedding, Positional Encoding, Multi-Head Attention, Feed-Forward, Transformer encoder/decoder
   layers and the complete encoder–decoder Transformer (`nn.Transformer`).
-- Generative models: VAE and VQ-VAE bottlenecks, StyleGAN2 blocks, DiT, the Stable Diffusion v1 U-Net
-  and ControlNet, with presets from a MNIST auto-encoder to DiT-XL/2.
-- Vision presets cover classic CNNs, Faster R-CNN, RetinaNet, YOLOv1, Mask R-CNN, FPN, and the 2015
-  U-Net. Open Inside to trace residual and depthwise blocks, pyramid levels, proposals, and masks.
+- 21 presets with worked demos, from Reference CNN and bidirectional LSTM to the full Transformer.
+- Generative presets include VAE, VQ-VAE, DCGAN, WGAN-GP, StyleGAN2, DiT-S/2, and Stable
+  Diffusion v1.5 U-Net and ControlNet.
+- Vision presets cover classic CNNs, YOLOv1, RetinaNet, the 2015 U-Net, and Mask R-CNN.
+  Open Inside to trace residual and depthwise blocks, pyramid levels, proposals, and masks.
+  Turn off the RoI mask branch in Mask R-CNN to explore Faster R-CNN.
 - "Inside" view: open a composite layer and see its internals in 3D or 2D, sub-block by sub-block.
 - Weights vs biases, per-layer and cumulative trainable parameters, non-trainable buffers.
 - Parameter memory in FP64 / FP32 / FP16 / BF16 / INT8, in MB (10⁶) and MiB (2²⁰), plus

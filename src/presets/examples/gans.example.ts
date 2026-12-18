@@ -1,6 +1,6 @@
 import type { Grid, WorkedExample } from './types'
 import { gauss, grid, mapsVisual, mix, rng } from './synth'
-import { addCheckerboard, blurImage, criticTrace, faces, featureMaps, modulate, noiseVector, resample, styleVector, suspectField } from './gans.synth'
+import { blurImage, criticTrace, faces, featureMaps, modulate, noiseVector, resample } from './gans.synth'
 
 // ---- GAN demos. Activations are approximated: maps are built from the target picture, with noise that fades as layers refine it. ----
 
@@ -41,58 +41,7 @@ const dcganGenerator: WorkedExample = {
     { layerId: 'deconv5', text: 'The last deconvolution merges the 64 maps into 3 channels (red, green, blue) of 64×64. Raw values: a face, but washed out and grainy.', visual: () => img(gen().raw, 'raw output, 3 × 64 × 64') },
     { layerId: 'tanh', text: 'Tanh squashes every value into [−1, 1], the range real images were rescaled to. Contrast comes back: a smiling face that never existed.', visual: () => img(gen().face, 'generated face, 3 × 64 × 64') },
   ],
-  output: '16 fake 64×64 colour images, one per z. Nudge z a little and the face changes smoothly. The discriminator judges them during training.',
-}
-
-// ===== DCGAN discriminator: real or fake face? =====
-
-const disc = lazy(() => {
-  const fake = addCheckerboard(faces.glitchy(64), 0.05)
-  return { fake, t: criticTrace(fake, 31, suspectField(0.07, 1)) }
-})
-
-const dcganDiscriminator: WorkedExample = {
-  presetId: 'dcgan-discriminator',
-  title: 'Real or fake face?',
-  input: {
-    kind: 'image',
-    description: 'A batch of 16 colour images, 64×64. Follow one produced by a generator: its right eye sits a bit too low and a faint checkerboard texture covers it.',
-    visual: () => img(disc().fake, '3 × 64 × 64'),
-  },
-  steps: [
-    { layerId: 'conv1', text: '64 filters of 4×4, stride 2: edges, colour contrasts… and one filter that responds to the checkerboard texture, lit up everywhere. Size 64 → 32.', visual: () => mapsVisual(disc().t.c1, 64, '8 of the 64 maps, 32 × 32') },
-    { layerId: 'conv2', text: '128 maps of 16×16 combine edges into textures (hair, skin). BatchNorm and LeakyReLU follow each convolution. The same size-halving trick as a CNN, but with strides instead of pooling.', visual: () => mapsVisual(disc().t.c2, 128, '8 of the 128 maps, 16 × 16') },
-    { layerId: 'conv3', text: '256 maps of 8×8: facial parts. One map lights up on the misplaced right eye, a first red flag.', visual: () => mapsVisual(disc().t.c3, 256, '8 of the 256 maps, 8 × 8') },
-    { layerId: 'conv4', text: '512 maps of 4×4 summarise the whole image: "eyes not aligned", "texture too regular". Each value now sees almost the entire picture.', visual: () => mapsVisual(disc().t.c4, 512, '8 of the 512 maps, 4 × 4') },
-    { layerId: 'score', text: 'A last 4×4 convolution looks at all 512×4×4 = 8 192 values at once and returns a single number, the logit: −2.6, strongly negative.', visual: () => ({ kind: 'tokens', tokens: ['logit = −2.6'], weights: [0.1], caption: 'one number per image, shape 1 × 1 × 1' }) },
-    { layerId: 'sigmoid', text: 'Sigmoid turns −2.6 into a probability: 7 % real, 93 % fake. The generator gets caught, and learns from this verdict.', visual: () => ({ kind: 'probs', items: [{ label: 'fake', p: 0.931 }, { label: 'real', p: 0.069 }], caption: 'sigmoid(−2.6) ≈ 0.07 = P(real)' }) },
-  ],
-  output: 'One probability of "real" per image (here 0.07). During training it is compared with the true label, real or fake, for both players.',
-}
-
-// ===== WGAN critic: an unbounded score =====
-
-const wgan = lazy(() => {
-  const real = faces.real(64)
-  return { real, t: criticTrace(real, 41) }
-})
-
-const wganCritic: WorkedExample = {
-  presetId: 'wgan-critic',
-  title: 'A critic that scores, not judges',
-  input: {
-    kind: 'image',
-    description: 'A batch of 16 colour images, 64×64. Follow one real portrait from the training set. The critic has the same convolutions as a DCGAN discriminator.',
-    visual: () => img(wgan().real, '3 × 64 × 64'),
-  },
-  steps: [
-    { layerId: 'conv1', text: '64 filters of 4×4, stride 2 find edges and colour contrasts. This photo is clean, so the checkerboard filter stays nearly silent. Size 64 → 32.', visual: () => mapsVisual(wgan().t.c1, 64, '8 of the 64 maps, 32 × 32') },
-    { layerId: 'conv2', text: '128 maps of 16×16: hair strands, skin texture, eye outlines.', visual: () => mapsVisual(wgan().t.c2, 128, '8 of the 128 maps, 16 × 16') },
-    { layerId: 'conv3', text: '256 maps of 8×8: face parts, in the right places and with consistent lighting.', visual: () => mapsVisual(wgan().t.c3, 256, '8 of the 256 maps, 8 × 8') },
-    { layerId: 'conv4', text: '512 maps of 4×4: a global summary of the portrait. Nothing odd to report.', visual: () => mapsVisual(wgan().t.c4, 512, '8 of the 512 maps, 4 × 4') },
-    { layerId: 'score', text: 'The last convolution outputs one raw score, +3.2, and no Sigmoid squashes it. A fake face scores around −2.9: the gap (≈ 6) estimates how far apart the two distributions are.', visual: () => ({ kind: 'tokens', tokens: ['real face: +3.2', 'fake face: −2.9'], weights: [1, 0.05], caption: 'unbounded scores, no probability' }) },
-  ],
-  output: 'One real number per image, any sign and any size. Training pushes real scores up and fake scores down, as long as the weights stay clipped to keep the critic 1-Lipschitz.',
+  output: '16 fake 64×64 colour images, one per z. Nudge z a little and the face changes smoothly. During training, the DCGAN discriminator downsamples an image with strided convolutions and applies sigmoid to estimate the chance it is real. WGAN uses a raw score and clips the critic weights. WGAN-GP keeps that score and penalizes its input gradient on real/fake blends.',
 }
 
 // ===== WGAN-GP critic: scoring a real/fake blend =====
@@ -121,38 +70,6 @@ const wganGpCritic: WorkedExample = {
     { layerId: 'score', text: 'The blend scores −0.4, between the real (+3.2) and fake (−2.9) scores. Backprop through the critic gives ∇ of this score with respect to the pixels; training pushes its norm to 1.', visual: () => ({ kind: 'tokens', tokens: ['real: +3.2', 'blend: −0.4', 'fake: −2.9'], weights: [1, 0.5, 0.05], caption: 'the score slides smoothly from fake to real' }) },
   ],
   output: 'A raw score for x̂. The penalty λ·(‖∇ₓ̂ score‖ − 1)² keeps the critic 1-Lipschitz without clipping its weights.',
-}
-
-// ===== StyleGAN mapping network: z → w =====
-
-const mapping = lazy(() => {
-  const z = noiseVector(512, 61)
-  const w = (t: number) => styleVector(z, t, 62)
-  return { z, w }
-})
-
-const mappingRows = (layer: string, t: number) => () => ({
-  kind: 'vectors' as const,
-  rows: [{ label: 'z (input)', values: mapping().z }, { label: layer, values: mapping().w(t) }],
-  caption: '512 values per row. Illustration: the layer output is more organised than z',
-})
-
-const styleganMapping: WorkedExample = {
-  presetId: 'stylegan-mapping',
-  title: 'From noise z to style vector w',
-  input: {
-    kind: 'latent',
-    description: 'A batch of 16 noise vectors z of 512 numbers. Follow one: pure Gaussian noise, with no structure at all (a "face identity" nobody can read).',
-    visual: () => ({ kind: 'vector', values: mapping().z, caption: 'z, 512 numbers ~ N(0, 1)' }),
-  },
-  steps: [
-    { layerId: 'fc1', text: 'A fully connected layer (512 × 512 weights + 512 biases = 262 656 parameters) mixes all 512 numbers, then a LeakyReLU. Each output is already a different blend of z.', visual: mappingRows('after fc1', 0.2) },
-    { layerId: 'fc2', text: 'Second layer, same size. Mixing again and again lets the network untangle z: directions that matter (age, smile…) start to line up with single values.', visual: mappingRows('after fc2', 0.35) },
-    { layerId: 'fc4', text: 'Halfway through the 8 layers: bands of neighbouring values begin to move together.', visual: mappingRows('after fc4', 0.6) },
-    { layerId: 'fc6', text: 'Almost there: the vector is organised in groups, unlike the raw noise on the first row.', visual: mappingRows('after fc6', 0.8) },
-    { layerId: 'fc8', text: 'The 8th layer outputs w, still 512 numbers. The 8 layers cost 2 101 248 parameters, and w feeds every synthesis block.', visual: mappingRows('w (output)', 1) },
-  ],
-  output: 'A style vector w of 512 numbers per image. Each synthesis block turns it into per-channel scales that control the picture at its own resolution.',
 }
 
 // ===== StyleGAN2 synthesis block: 64 → 128 =====
@@ -184,5 +101,4 @@ const styleganSynthesisBlock: WorkedExample = {
   output: 'An RGB image of 128×128 that the next block will refine. The block uses the same style w throughout: change w here and only this resolution\'s details change.',
 }
 
-export const examples: WorkedExample[] = [dcganGenerator, dcganDiscriminator, wganCritic, wganGpCritic, styleganMapping, styleganSynthesisBlock]
-
+export const examples: WorkedExample[] = [dcganGenerator, wganGpCritic, styleganSynthesisBlock]

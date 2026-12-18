@@ -177,7 +177,12 @@ R-CNN anchors and 120,087 RetinaNet anchors.
    [Mask R-CNN](https://arxiv.org/abs/1703.06870)
 
 The chain starts with an already sized image and describes raw tensors before final detection
-postprocessing. Its RPN and RoI heads model a fixed R (default 1,000). Changing R changes
+postprocessing. Set `mask=false` in Mask R-CNN’s RoIHeads for the box-only Faster R-CNN
+configuration. It produces `(1, 1000, 91)` with 41,808,406 trainable parameters. For an isolated
+pyramid exercise, add `FPN` on input `(1, 256, 200, 200)` with `resnet50_tail=false`.
+Its default fusion has 3,344,384 trainable parameters and assumes C3–C5.
+
+The detector’s RPN and RoI heads model a fixed R (default 1,000). Changing R changes
 activation shapes only because the same weights process every RoI. Mask outputs are shown for
 every modeled proposal. Actual inference can retain different numbers and runs the mask head
 on the final detections. The memory estimate counts chain outputs, so it omits side outputs and
@@ -207,18 +212,11 @@ The reference excludes each BatchNorm's scalar num_batches_tracked.
 
 | preset | chain output | parameters | reference |
 |---|---|---:|---|
-| `alexnet` | (1, 1000) | 61 100 840 | torchvision alexnet |
-| `vgg16` | (1, 1000) | 138 357 544 | torchvision vgg16 |
 | `googlenet` | (1, 1000) | 6 624 904 | torchvision googlenet, aux_logits=False |
 | `resnet18` | (1, 1000) | 11 689 512 | torchvision resnet18 |
 | `resnet50` | (1, 1000) | 25 557 032 | torchvision resnet50 |
-| `resnext50-32x4d` | (1, 1000) | 25 028 904 | torchvision resnext50_32x4d |
-| `se-resnet50` | (1, 1000) | 28 088 024 | PyTorch twin |
-| `mobilenet-v2` | (1, 1000) | 3 504 872 | torchvision mobilenet_v2 |
 | `efficientnet-b0` | (1, 1000) | 5 288 548 | torchvision efficientnet_b0 |
-| `faster-rcnn` | (1, 1000, 91) | 41 808 406 | torchvision fasterrcnn_resnet50_fpn |
 | `retinanet` | (1, 819, 100, 100) | 34 068 119 | torchvision retinanet_resnet50_fpn |
-| `fpn` | (1, 256, 200, 200) | 3 344 384 | torchvision FeaturePyramidNetwork |
 | `yolov1` | (1, 7, 7, 30) | 271 703 550 | PyTorch paper twin |
 | `unet-2015` | (1, 2, 388, 388) | 31 030 658 | PyTorch paper twin |
 | `mask-rcnn` | (1, 1000, 91) | 44 454 513 | torchvision maskrcnn_resnet50_fpn |
@@ -231,16 +229,12 @@ Generative presets are in `src/presets/generative.ts`. Each has a twin in `scrip
 
 | preset | output | trainable | not trainable |
 |---|---|---|---|
-| `ae-mnist` | (64, 1, 28, 28) | 111 521 | |
 | `vae-mnist` | (64, 1, 28, 28) | 105 257 | |
 | `vqvae` | (8, 3, 64, 64) | 1 258 307 | |
 | `dcgan-generator` | (16, 3, 64, 64) | 3 576 704 | 1 920 (batch-norm buffers) |
-| `dcgan-discriminator`, `wgan-critic` | (16, 1, 1, 1) | 2 765 568 | 1 792 (batch-norm buffers) |
 | `wgan-gp-critic` | (16, 1, 1, 1) | 2 765 568 | |
-| `stylegan-mapping` | (16, 512) | 2 101 248 | |
 | `stylegan-synthesis-block` | (4, 3, 128, 128) | 2 296 069 | |
 | `dit-s2` | (2, 8, 32, 32) | 32 865 056 | |
-| `dit-xl2` | (2, 8, 32, 32) | 674 834 720 | |
 | `ldm-sd15-unet` | (1, 4, 64, 64) | 859 520 964 | |
 | `controlnet-sd15` | (1, 4, 64, 64) | 361 279 120 | 859 520 964 (locked U-Net) |
 
@@ -248,15 +242,23 @@ The official DiT code also stores its fixed position table as a frozen parameter
 `PositionalEncoding` does not count: 32 865 056 + 98 304 = 32 963 360 for S/2, and
 674 834 720 + 294 912 = 675 129 632 for XL/2.
 
-Others:
+### Classification, sequences, and Transformers
 
 `reference-cnn` (spec values: 3 136 after Flatten, 1 676 602 params, 6.706408 MB FP32, output (16, 10)),
-`cnn-classifier`, `lenet5` (1×32×32, classic tanh + avgpool, 61 706 params),
-`mlp` (784 → 256 → 128 → 10), `lstm-stacked`, `bilstm`, `transformer-encoder`, `transformer-decoder`,
-`transformer-full` (E=256, 3+3 layers, 10 660 624 params, output (16, 48, 10000)),
-`transformer-base-vaswani` (E=512, 6+6 layers, V=37 000, 82 065 544 params, output (16, 64, 37000)).
+`lenet5` (1×32×32, classic tanh + avgpool, 61 706 params),
+`mlp` (784 → 256 → 128 → 10), `bilstm` (set `num_layers=2` to explore a stacked LSTM),
+and `transformer-full` (E=256, 3+3 layers, 10 660 624 params, output (16, 48, 10000)).
+For encoder-only context, add `TransformerEncoder` and a per-token Linear head.
+For causal next-token prediction, add `TransformerDecoder` with `cross_attention=false`
+and a vocabulary-sized Linear head.
+
+### Transformer base paper configuration
+
+Load the full Transformer and set the source embedding width to 512 and vocabulary to
+37,000. Set 6 encoder layers, 6 decoder layers, 8 heads, feed-forward width 2048 and
+target length 64. Set the output Linear width to 37,000. The output is `(16, 64, 37000)`.
 
 The paper shares one V×E matrix between both embeddings and the output projection. With sharing the
 base model has 44 140 544 + 37 000·512 = 63 084 544 params (paper: 65M, vocabulary "about 37000").
-With three separate matrices and the output bias it would have 101 009 544; the preset omits the
-target embedding (18 944 000), hence 82 065 544.
+With three separate matrices and the output bias it would have 101 009 544; the app configuration models an external
+target embedding (18 944 000 parameters), so it counts 82 065 544.

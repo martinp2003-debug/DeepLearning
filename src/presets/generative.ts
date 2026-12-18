@@ -32,7 +32,6 @@ const mnistDecoder = () => [
   layer('sigmoid', 'Sigmoid'),
 ]
 
-export const aeMnist = arch('Auto-encoder (MNIST)', [64, 1, 28, 28], [...mnistEncoder(), linear('bottleneck', 32), ...mnistDecoder()])
 export const vaeMnist = arch('VAE (MNIST)', [64, 1, 28, 28], [...mnistEncoder(), layer('vae', 'VAEBottleneck', { latent_dim: 20 }), ...mnistDecoder()])
 export const vqvae = arch('VQ-VAE', [8, 3, 64, 64], [
   conv('enc_conv1', 128, 4, 2, 1), relu('enc_relu1'),
@@ -57,19 +56,11 @@ export const dcganGenerator = arch('DCGAN generator', [16, 100, 1, 1], [
   layer('tanh', 'Tanh'),
 ])
 
-const critic = (norm: (id: string) => Layer) => [
+export const wganGpCritic = arch('WGAN-GP critic', [16, 3, 64, 64], [
   conv('conv1', 64, 4, 2, 1, false), leaky('lrelu1'),
-  ...[128, 256, 512].flatMap((c, i) => [conv(`conv${i + 2}`, c, 4, 2, 1, false), norm(`norm${i + 2}`), leaky(`lrelu${i + 2}`)]),
+  ...[128, 256, 512].flatMap((c, i) => [conv(`conv${i + 2}`, c, 4, 2, 1, false), layer(`norm${i + 2}`, 'InstanceNorm2d', { affine: true }), leaky(`lrelu${i + 2}`)]),
   conv('score', 1, 4, 1, 0, false),
-]
-const batchNorm = (id: string) => layer(id, 'BatchNorm2d')
-
-export const dcganDiscriminator = arch('DCGAN discriminator', [16, 3, 64, 64], [...critic(batchNorm), layer('sigmoid', 'Sigmoid')])
-export const wganCritic = arch('WGAN critic', [16, 3, 64, 64], critic(batchNorm))
-export const wganGpCritic = arch('WGAN-GP critic', [16, 3, 64, 64], critic((id) => layer(id, 'InstanceNorm2d', { affine: true })))
-
-export const styleganMapping = arch('StyleGAN mapping network', [16, 512],
-  Array.from({ length: 8 }, (_, i) => [linear(`fc${i + 1}`, 512), leaky(`lrelu${i + 1}`)]).flat())
+])
 
 /** Resolution 64 → 128 of StyleGAN2 config F (512 → 256 channels). */
 export const styleganSynthesisBlock = arch('StyleGAN2 synthesis block', [4, 512, 64, 64], [
@@ -81,17 +72,14 @@ export const styleganSynthesisBlock = arch('StyleGAN2 synthesis block', [4, 512,
 
 /* ---------- diffusion ---------- */
 
-const dit = (name: string, E: number, depth: number, heads: number) =>
-  arch(name, [2, 4, 32, 32], [
-    layer('patch_embed', 'PatchEmbed', { patch_size: 2, embed_dim: E }),
-    layer('pos_embed', 'PositionalEncoding', { max_len: 256, learned: false }),
-    layer('conditioning', 'DiTConditioning', { num_classes: 1000 }),
-    layer('blocks', 'DiTBlock', { num_layers: depth, num_heads: heads, mlp_ratio: 4 }),
-    layer('final', 'DiTFinalLayer', { patch_size: 2, out_channels: 8 }),
-  ])
+export const ditS2 = arch('DiT-S/2', [2, 4, 32, 32], [
+  layer('patch_embed', 'PatchEmbed', { patch_size: 2, embed_dim: 384 }),
+  layer('pos_embed', 'PositionalEncoding', { max_len: 256, learned: false }),
+  layer('conditioning', 'DiTConditioning', { num_classes: 1000 }),
+  layer('blocks', 'DiTBlock', { num_layers: 12, num_heads: 6, mlp_ratio: 4 }),
+  layer('final', 'DiTFinalLayer', { patch_size: 2, out_channels: 8 }),
+])
 
-export const ditS2 = dit('DiT-S/2', 384, 12, 6)
-export const ditXl2 = dit('DiT-XL/2', 1152, 28, 16)
 
 /** Stable Diffusion v1.5: the defaults of UNet2D and ControlNet, written out so that students can edit them. */
 const sd15 = {
@@ -111,13 +99,8 @@ const DIFFUSION = 'Generative · diffusion'
 
 export const generativePresets: Preset[] = [
   {
-    id: 'ae-mnist', name: 'Auto-encoder (MNIST)', group: AE, architecture: aeMnist,
-    description: 'Compresses a digit to 32 numbers (Enc), then rebuilds it (Dec); training minimizes the difference with the original. It learns to reconstruct, not to generate, because nothing says which codes correspond to a real digit.',
-    objective: '\\min\\ \\lVert x - \\mathrm{Dec}(\\mathrm{Enc}(x)) \\rVert^2',
-  },
-  {
     id: 'vae-mnist', name: 'VAE (MNIST)', group: AE, architecture: vaeMnist,
-    description: 'The encoder describes each digit as a small cloud of codes, with centre μ and spread σ, and draws one at random. The second term of the loss (D_KL) pulls all clouds towards the same standard Gaussian, so decoding random noise gives new digits.',
+    description: 'The encoder describes each digit as a small cloud of codes, with centre μ and spread σ, and draws one at random. The second term of the loss (D_KL) pulls all clouds towards the same standard Gaussian, so decoding random noise gives new digits. Replace VAEBottleneck with Linear(out_features=32) for a deterministic auto-encoder trained on reconstruction alone.',
     objective: '\\min\\ \\lVert x - \\hat{x} \\rVert^2 + D_{KL}(\\mathcal{N}(\\mu, \\sigma^2) \\Vert \\mathcal{N}(0, I))',
   },
   {
@@ -127,18 +110,8 @@ export const generativePresets: Preset[] = [
   },
   {
     id: 'dcgan-generator', name: 'DCGAN generator', group: GAN, architecture: dcganGenerator,
-    description: 'Turns 100 random numbers z into a 64×64 colour image, doubling its size with transposed convolutions. In the objective, the generator G tries to fool the discriminator D, which tries not to be fooled. It has 3 576 704 parameters.',
+    description: 'Turns 100 random numbers z into a 64×64 colour image, doubling its size with transposed convolutions. During training, the discriminator D uses strided convolutions and a sigmoid to estimate whether an image is real. The generator G learns to raise that probability for its own images. It has 3 576 704 parameters.',
     objective: GAN_LOSS,
-  },
-  {
-    id: 'dcgan-discriminator', name: 'DCGAN discriminator', group: GAN, architecture: dcganDiscriminator,
-    description: 'The opponent of the generator: it reads an image and gives the probability that it is real. It is only needed during training, to show the generator what still looks fake. It has 2 765 568 parameters.',
-    objective: GAN_LOSS,
-  },
-  {
-    id: 'wgan-critic', name: 'WGAN critic', group: GAN, architecture: wganCritic,
-    description: 'Gives a free score instead of a probability. The gap between the scores of real and fake images measures how far apart they are (Wasserstein distance), which gives useful gradients even when the fakes are bad. The score must not change too fast with the image (1-Lipschitz), so the weights are kept small.',
-    objective: '\\max_{\\lVert D \\rVert_L \\le 1}\\ \\mathbb{E}[D(x)] - \\mathbb{E}[D(G(z))]',
   },
   {
     id: 'wgan-gp-critic', name: 'WGAN-GP critic', group: GAN, architecture: wganGpCritic,
@@ -146,28 +119,18 @@ export const generativePresets: Preset[] = [
     objective: '\\mathbb{E}[D(G(z))] - \\mathbb{E}[D(x)] + \\lambda\\,\\mathbb{E}(\\lVert \\nabla_{\\hat{x}} D(\\hat{x}) \\rVert_2 - 1)^2',
   },
   {
-    id: 'stylegan-mapping', name: 'StyleGAN mapping network', group: GAN, architecture: styleganMapping,
-    description: 'Eight linear layers turn the random vector z into a style vector w. In w, attributes such as age or hair colour are better separated, so one can be changed without altering the others.',
-    objective: 'w = f(z),\\quad z \\sim \\mathcal{N}(0, I)',
-  },
-  {
     id: 'stylegan-synthesis-block', name: 'StyleGAN2 block (simplified)', group: GAN, architecture: styleganSynthesisBlock,
-    description: 'One step of the StyleGAN2 generator, which enlarges the image from 64×64 to 128×128. The style w, a second input, is turned into scales s that adjust the convolution weights θ for each image. The sum of the RGB images of all blocks is left out.',
+    description: 'One step of the StyleGAN2 generator, which enlarges the image from 64×64 to 128×128. An external eight-layer mapping network turns noise z into style w. Each styled convolution applies its own affine transform to w to get scales s that modulate its weights θ. The parameter count covers the synthesis block. The sum of the RGB images of all blocks is left out.',
     objective: "\\theta'' = \\mathrm{demod}(s \\cdot \\theta),\\quad s = A\\,w",
   },
   {
     id: 'dit-s2', name: 'DiT-S/2', group: DIFFUSION, architecture: ditS2,
-    description: 'Removes noise with a Transformer instead of a U-Net. The compressed image (a 4×32×32 latent) is cut into 256 patches that exchange information through attention. The network learns to predict the noise ε that was added. It has 32 865 056 learned parameters.',
-    objective: NOISE_LOSS,
-  },
-  {
-    id: 'dit-xl2', name: 'DiT-XL/2', group: DIFFUSION, architecture: ditXl2,
-    description: 'The large version of DiT: 28 blocks and vectors of size 1152, for the same 256 patches as DiT-S/2. It has 674 834 720 learned parameters, 20 times more than DiT-S/2, with exactly the same input and output.',
+    description: 'Removes noise with a Transformer instead of a U-Net. The compressed image (a 4×32×32 latent) is cut into 256 patches that exchange information through attention. The network learns to predict the noise ε that was added. It has 32 865 056 learned parameters. For DiT-XL/2, set PatchEmbed embed_dim=1152 and change the DiT blocks to num_layers=28 and num_heads=16. The output shape stays the same and the trainable count rises to 674 834 720.',
     objective: NOISE_LOSS,
   },
   {
     id: 'ldm-sd15-unet', name: 'SD v1.5 U-Net', group: DIFFUSION, architecture: ldmUnet,
-    description: 'The core of Stable Diffusion: it predicts the noise ε in a compressed image, guided by a text. Working on a 4×64×64 latent instead of 3×512×512 pixels makes it affordable. The network that compresses the image and the one that encodes the text are separate. This part has 859 520 964 parameters.',
+    description: 'The core of Stable Diffusion: it predicts the noise ε in a compressed image, guided by text through cross-attention. Working on a 4×64×64 latent instead of 3×512×512 pixels makes it affordable. The network that compresses the image and the one that encodes the text are separate. This part has 859 520 964 parameters.',
     objective: NOISE_LOSS,
   },
   {

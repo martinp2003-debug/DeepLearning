@@ -3,8 +3,7 @@
  * Not trained, but it really is a recurrent network, so the hidden states have the right
  * character: they change smoothly over time and depend on the whole past.
  */
-import type { Grid } from './types'
-import { gauss, grid, rng } from './synth'
+import { gauss, rng } from './synth'
 
 const sigmoid = (x: number) => 1 / (1 + Math.exp(-x))
 
@@ -50,26 +49,6 @@ export function runLstm(wt: LstmWeights, xs: Float32Array[], reverse = false): F
     out[t] = Float32Array.from(h)
   }
   return out
-}
-
-/**
- * Hidden states as a picture: one column per time step, one row per hidden unit.
- * `markLast` appends a gap and a few copies of the last column ("the part that is kept").
- */
-export function statesImage(hs: Float32Array[], markLast = 0): Grid {
-  const n = hs.length
-  const hid = hs[0].length
-  const gap = markLast > 0 ? 2 : 0
-  return grid(n + gap + markLast, hid, (x, y) => {
-    if (x < n) return hs[x][y]
-    if (x < n + gap) return 0
-    return hs[n - 1][y]
-  })
-}
-
-/** Columns of a sequence → Float32Array per step. */
-export function toSteps(g: Grid): Float32Array[] {
-  return Array.from({ length: g.w }, (_, x) => Float32Array.from({ length: g.h }, (_, y) => g.data[y * g.w + x]))
 }
 
 /** Seeded word vector with a "sentiment" direction in its first dims, so similar words look alike. */

@@ -144,24 +144,6 @@ export function patchAttention(latent: Grid[], patches: Patch[], seed: number, s
   return g
 }
 
-/** One attention head per grid: where a query patch looks on the whole 16×16 patch grid (some heads local, some content-driven, some global). */
-export function headMaps(latent: Grid[], query: [number, number], heads: number, seed: number, n = 16): Grid[] {
-  const r = rng(seed)
-  const q = patchContent(latent, query[0], query[1])
-  const content = Array.from({ length: n * n }, (_, k) => patchContent(latent, Math.floor(k / n), k % n))
-  return Array.from({ length: heads }, (_, h) => {
-    const kind = h % 4 // 0 local · 1 content · 2 wide · 3 content + local
-    const sigma = kind === 0 ? 1.5 + r() : kind === 2 ? 6 + 3 * r() : 3.5
-    const cw = kind === 1 ? 6 : kind === 3 ? 3.5 : 0.6
-    const logits = Array.from({ length: n * n }, (_, k) => {
-      const y = Math.floor(k / n), x = k % n
-      const d2 = (y - query[0]) ** 2 + (x - query[1]) ** 2
-      return -d2 / (2 * sigma * sigma) + cw * likeness(q, content[k]) + 0.5 * r()
-    })
-    return { w: n, h: n, data: Float32Array.from(softmax(logits)) }
-  })
-}
-
 /** A sketch of the cartoon cat (white lines on black, 3 equal channels): the kind of hint a ControlNet "canny" model takes. */
 export function edgeHint(size: number): Grid[] {
   const lum = luminance(catImage(size))

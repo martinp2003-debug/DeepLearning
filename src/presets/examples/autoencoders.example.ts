@@ -2,20 +2,6 @@ import type { WorkedExample } from './types'
 import { catImage, conv, digitImage, flatten, gauss, kernels, mapsVisual, mix, relu, resize, rng } from './synth'
 import { blurEdge, boxDown, clamp01, decoderMaps, firstMaps, lazy, latentCode, quantize, reconstruct, stridedMaps, toLogits } from './autoencoders.synth'
 
-// ---- Auto-encoder: a handwritten 4 is squeezed into 32 numbers, then redrawn ----
-const ae = lazy(() => {
-  const img = digitImage(4)
-  const c1 = firstMaps(img, 8)
-  const c2 = stridedMaps(c1, 8, 11)
-  const flat = flatten(stridedMaps(c1, 32, 11).map((m) => resize(m, 7, 7)))
-  const code = latentCode(32, 4)
-  const rec = reconstruct(img, 1)
-  const fc = latentCode(1568, 5)
-  const reshape = decoderMaps(rec, 7, 8, 21)
-  const d1 = decoderMaps(rec, 14, 8, 22)
-  return { img, c1, c2, flat, code, rec, fc, reshape, d1, logits: toLogits(rec) }
-})
-
 // ---- VAE: a handwritten 3, but the bottleneck predicts a Gaussian and samples from it ----
 const vae = lazy(() => {
   const img = digitImage(3)
@@ -40,27 +26,6 @@ const encoderTexts = (n: string) => ({
 })
 
 const base: WorkedExample[] = [
-  {
-    presetId: 'ae-mnist',
-    title: 'Squeeze a handwritten 4 into 32 numbers',
-    input: {
-      kind: 'image',
-      description: 'A batch of 64 handwritten digits, 28×28 grey pixels each. Follow one of them, a 4: 784 numbers between 0 (black) and 1 (white).',
-      visual: () => ({ kind: 'image', channels: [ae().img], caption: '1 × 28 × 28' }),
-    },
-    steps: [
-      { layerId: 'enc_conv1', text: encoderTexts('4').c1, visual: () => mapsVisual(ae().c1, 16, '8 of the 16 maps, 14 × 14') },
-      { layerId: 'enc_conv2', text: encoderTexts('4').c2, visual: () => mapsVisual(ae().c2, 32, '8 of the 32 maps, 7 × 7') },
-      { layerId: 'flatten', text: 'The 32 maps of 7×7 are unrolled into one long list of 32 × 7 × 7 = 1 568 numbers. Still no compression: the picture is only reshaped.', visual: () => ({ kind: 'vector', values: ae().flat, caption: '1 568 values' }) },
-      { layerId: 'bottleneck', text: 'The squeeze: a Linear layer keeps only 32 numbers, about 4 % of the 784 pixels. This code is all the decoder will ever know about this 4.', visual: () => ({ kind: 'vector', values: ae().code, caption: 'the code: 32 values' }) },
-      { layerId: 'dec_fc', text: 'The decoder starts from the code and expands it back to 1 568 numbers. At this point they are only a blurry plan of the picture.', visual: () => ({ kind: 'vector', values: ae().fc, caption: '1 568 values' }) },
-      { layerId: 'reshape', text: 'The list is folded into 32 maps of 7×7: a coarse sketch, one blob where the vertical bar of the 4 will be.', visual: () => mapsVisual(ae().reshape, 32, '8 of the 32 maps, 7 × 7') },
-      { layerId: 'dec_conv1', text: 'A transposed convolution doubles the size (7 → 14) and starts to draw strokes: the plan gets sharper.', visual: () => mapsVisual(ae().d1, 16, '8 of the 16 maps, 14 × 14') },
-      { layerId: 'dec_conv2', text: 'A last transposed convolution paints 28×28 pixel scores, one channel. Positive where there is ink, negative on the background.', visual: () => ({ kind: 'image', channels: [ae().logits], caption: '1 × 28 × 28, raw scores' }) },
-      { layerId: 'sigmoid', text: 'Sigmoid squeezes the scores into [0, 1]: grey levels again. The 4 is back, a bit smoother than the original: the 32 numbers dropped the finest details.', visual: () => ({ kind: 'image', channels: [ae().rec], caption: 'reconstruction, 1 × 28 × 28' }) },
-    ],
-    output: 'A reconstruction of the input digit. Training minimises its distance to the original; afterwards the 32-number code is useful on its own (compression, search, anomaly detection).',
-  },
   {
     presetId: 'vae-mnist',
     title: 'A handwritten 3 becomes a cloud, not a point',

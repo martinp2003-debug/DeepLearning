@@ -43,35 +43,6 @@ export function positionalStrip(pos: number, dim: number): Float32Array {
   return out
 }
 
-export function addVectors(a: Float32Array, b: Float32Array): Float32Array {
-  return a.map((x, i) => x + b[i])
-}
-
-export type Link = [from: number, to: number, strength: number]
-
-/**
- * Plausible self-attention over `n` tokens (rows attend to columns, rows sum to 1):
- * a bonus for staying close, a small one for self, some seeded noise, and explicit semantic links.
- * `sink` adds a bonus for one column that many heads use as a "rest" position (e.g. the end token).
- * `causal` masks the future: those cells are exactly 0.
- */
-export function selfAttention(n: number, opts: { links?: Link[]; causal?: boolean; seed?: number; sink?: number; locality?: number } = {}): Grid {
-  const r = rng(opts.seed ?? 1)
-  const loc = opts.locality ?? 0.7
-  const out = grid(n, n)
-  for (let y = 0; y < n; y++) {
-    const scores = Array.from({ length: n }, (_, x) => {
-      if (opts.causal && x > y) return -1e9
-      let s = -Math.abs(x - y) * loc + r() * 0.5 + (x === y ? 0.6 : 0)
-      if (x === opts.sink) s += 0.8
-      for (const [a, b, k] of opts.links ?? []) if (a === y && b === x) s += k
-      return s
-    })
-    out.data.set(softmax(scores), y * n)
-  }
-  return out
-}
-
 /**
  * Plausible cross-attention: each target token (row) looks at the source tokens (columns)
  * it translates. `pairs[row]` = [source index, strength] list; a little noise elsewhere.
@@ -88,13 +59,10 @@ export function crossAttention(rows: number, cols: number, pairs: Record<number,
 }
 
 /** Rows of a vectors visual: one embedding per token. */
-export function embeddingVisual(tokens: string[], dim: number, caption: string, positions = false): Visual {
+export function embeddingVisual(tokens: string[], dim: number, caption: string): Visual {
   return {
     kind: 'vectors',
-    rows: tokens.map((t, i) => {
-      const w = wordVector(t, dim)
-      return { label: t, values: positions ? addVectors(w, positionalRow(i, dim)) : w }
-    }),
+    rows: tokens.map((token) => ({ label: token, values: wordVector(token, dim) })),
     caption,
   }
 }
