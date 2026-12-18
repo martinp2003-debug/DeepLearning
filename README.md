@@ -6,6 +6,12 @@ mathematical derivation (general formula → numerical application → result), 
 
 No backend, no external API, no account: everything runs in your browser.
 
+**[▶ Try it live](https://martinp2003-debug.github.io/nn-dims/)**
+
+![NN Dims demo: per-layer math, a worked example travelling through the 3D network, and the inside of a ResNet bottleneck](docs/media/demo.gif)
+
+<sub>Full-quality video: [docs/media/demo.mp4](docs/media/demo.mp4)</sub>
+
 ## Features
 
 - Build an architecture layer by layer from an input tensor (batch included); shapes are
