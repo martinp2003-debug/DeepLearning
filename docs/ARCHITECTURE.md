@@ -16,7 +16,7 @@ src/
     registry.ts           type → LayerDef map
     params.ts             draft strings ⇄ committed values, validation
     run.ts                runArchitecture(): shape propagation + param totals
-    memory.ts             dtypes, bytes, MB (10^6) vs MiB (2^20)
+    memory.ts             dtype sizes, inference and training estimates, MB and MiB conversion
     tex.ts                KaTeX string helpers (n(), shapeTex(), prodTex(), expand())
     internals.ts          helpers for the "inside view" model (whole(), slice(), param totals)
     layers/
@@ -33,7 +33,7 @@ src/
       *.test.ts           Vitest, colocated
     io/
       json.ts             import/export Architecture as JSON
-      pytorch.ts          static parser of simple PyTorch code (never evaluates)
+      pytorch.ts          static reader for PyTorch constructors and single-tensor forward chains
     index.ts              PUBLIC API — the UI imports only from '@/engine'
   presets/                built-in architectures (Architecture objects)
   components/ui/          shadcn components (generated, edit sparingly)
@@ -137,6 +137,31 @@ UnrolledRecurrent ─layoutUnrolled3D─▶    nodes, edges, ghosts, texts
 diagram (`layoutGraph`, given the projected block sizes) for positions. `Stage` knows nothing about
 layers: it gets boxes with a key and a label, and reports the hovered, selected or opened key.
 It draws a frame only when something changed, and frees all GPU memory on close.
+
+## PyTorch import
+
+The PyTorch importer tokenizes paste text and never executes Python. It reads `nn.Sequential`
+and module assignments, resolves simple literals and arithmetic in module constants and constructor
+defaults, and follows a single tensor through nested calls, repeated layer uses, functional
+activations and pooling, batch-preserving flatten and reshape, and spatial mean on 2D feature maps.
+Branches, loops, residual expressions, concatenation and extra inputs trigger constructor order
+with line-numbered diagnostics. Every use is a separate layer row. The serial engine counts tied
+weights separately for repeated parameterized modules.
+
+## Memory model
+
+`estimateMemory` takes the counts from a committed run and returns bytes for each term. Weight
+storage includes trainable weights and biases, frozen parameters, and buffers. Gradients and
+optimizer states cover trainable parameters only. SGD has no state tensors, SGD with momentum
+has one, and Adam and AdamW have two. State tensors use FP32 by default. In mixed FP16 or BF16,
+working weights and activations use 2 bytes per element. Master weights, gradients and optimizer
+states use FP32, or 4 bytes per element.
+
+Inference totals add model storage and all activations, including the input. Training totals add
+model storage, gradients, optimizer states, any master copy, and a saved-activation estimate.
+Saved activations approximate autograd using the sum of layer outputs. The estimates omit allocator
+overhead, temporary workspaces and changes in tensor lifetime, reuse or recomputation. Display sizes
+use decimal MB (10⁶ bytes) and binary MiB (2²⁰ bytes).
 
 ## Validation against PyTorch
 

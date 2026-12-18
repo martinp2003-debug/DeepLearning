@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 /** Conv-only draft so the tests do not depend on other layer types being registered. */
@@ -44,6 +45,28 @@ test('default results disclose memory, extra columns and tensors on request', as
   await expect(page.getByTestId('param-groups-c1')).toBeHidden()
   await page.getByText('Parameter tensors', { exact: true }).click()
   await expect(page.getByTestId('param-groups-c1')).toBeVisible()
+})
+
+test('Memory shows training terms, Adam state and mixed precision only inside the panel', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByTestId('memory-popover')).toHaveCount(0)
+  await page.getByTestId('summary-memory-wrap').click()
+  await expect(page.getByTestId('memory-total')).toContainText('104.19 MB')
+  await expect(page.getByTestId('memory-gradients')).toHaveCount(0)
+  await page.getByRole('combobox', { name: 'Mode', exact: true }).selectOption('training')
+  await page.getByRole('combobox', { name: 'Optimizer', exact: true }).selectOption('adam')
+  await expect(page.getByTestId('summary-model-memory')).toContainText('6.71 MB')
+  await expect(page.getByTestId('memory-gradients')).toContainText('6.71 MB')
+  await expect(page.getByTestId('memory-optimizer-state')).toContainText('13.41 MB')
+  await expect(page.getByTestId('memory-total')).toContainText('121.17 MB')
+  await page.getByRole('combobox', { name: 'Precision', exact: true }).selectOption('mixed-fp16')
+  await expect(page.getByTestId('summary-model-memory')).toContainText('3.35 MB')
+  await expect(page.getByTestId('memory-master')).toContainText('6.71 MB')
+  await expect(page.getByTestId('memory-optimizer-state')).toContainText('13.41 MB')
+  await expect(page.getByTestId('memory-total')).toContainText('77.35 MB')
+  await expect(page.getByTestId('memory-popover').locator('.katex').first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('memory-popover')).toHaveCount(0)
 })
 
 test('JSON import preserves punctuation in layer IDs when navigating errors', async ({ page }) => {
@@ -188,6 +211,21 @@ test('PyTorch import: lists unsupported lines, applies, calculates', async ({ pa
   await expect(page.getByTestId('input-dim-3')).toHaveValue('128')
   await expect(page.getByTestId('summary-total-params')).toHaveText('1 676 602')
   await expect(page.getByTestId('dirty-indicator')).toHaveCount(0)
+})
+
+test('PyTorch import follows LeNet forward and calculates both uses of its pool', async ({ page }) => {
+  await seed(page)
+  await page.getByTestId('file-menu').click()
+  await page.getByTestId('import-pytorch-item').click()
+  await page.getByTestId('import-pytorch-text').fill(readFileSync('tests/fixtures/lenet.py', 'utf8'))
+  await page.getByTestId('import-pytorch-analyze').click()
+  await expect(page.getByTestId('import-pytorch-report')).toContainText('12 layers recognized')
+  await expect(page.getByTestId('import-pytorch-unsupported')).toHaveCount(0)
+  await page.getByTestId('import-pytorch-apply').click()
+  await expect(page.getByTestId('layer-row-pool')).toBeVisible()
+  await expect(page.getByTestId('layer-row-pool_2')).toBeVisible()
+  await expect(page.getByTestId('summary-total-params')).toHaveText('61 706')
+  await expect(page.getByTestId('summary-output-shape')).toHaveText('(1, 10)')
 })
 
 test('JSON import: invalid JSON shows an error, a valid export round-trips', async ({ page }) => {

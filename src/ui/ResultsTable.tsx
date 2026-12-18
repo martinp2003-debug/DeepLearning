@@ -25,8 +25,13 @@ interface Props {
   onOpenInside?: (id: string) => void
 }
 
-const TH = 'sticky top-0 z-10 bg-card px-2 py-1.5 text-left text-[11px] font-medium text-muted-foreground border-b-[1.5px] border-border whitespace-nowrap'
-const TD = 'px-2 py-1 whitespace-nowrap font-mono tabular-nums'
+const TH = 'sticky top-0 z-10 bg-card px-1.5 py-1.5 align-bottom text-left text-[11px] font-medium text-muted-foreground border-b-[1.5px] border-border wrap-anywhere'
+const TD = 'px-1.5 py-1 align-top wrap-anywhere font-mono tabular-nums'
+const DEFAULT_WIDTHS = [7, 24, 24, 24, 21]
+const EXPANDED_WIDTHS = [6, 15, 13, 13, 9.5, 7.5, 12, 12, 12]
+
+/** Permit narrow columns to wrap between groups of digits. */
+const count = (value: number) => fmt(value).replaceAll('\u202f', ' ')
 
 export function ResultsTable({ result, previous, otherFramework, pendingLayers, dtype, moreColumns, selectedId, onSelect, onOpenInside }: Props) {
   const [open, setOpen] = useState<Set<string>>(() => new Set())
@@ -67,7 +72,10 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
   }
   const columnCount = moreColumns ? 9 : 5
   return (
-    <table className="w-full border-separate border-spacing-0 text-[12px]" data-testid="results-table">
+    <table className="w-full table-fixed border-separate border-spacing-0 text-[12px]" data-testid="results-table">
+      <colgroup>
+        {(moreColumns ? EXPANDED_WIDTHS : DEFAULT_WIDTHS).map((width, column) => <col key={column} style={{ width: `${width}%` }} />)}
+      </colgroup>
       <thead>
         <tr>
           <th className={TH}>#</th>
@@ -104,47 +112,49 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
               >
                 <td className={`${TD} border-b border-border/60`}>
                   <span className="flex items-center gap-1">
-                    <ChevronRight className={`size-3 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`} aria-hidden />
+                    <ChevronRight className={`size-3 shrink-0 text-muted-foreground transition-transform ${isOpen ? 'rotate-90' : ''}`} aria-hidden />
                     {i + 1}
                   </span>
                 </td>
-                <td className="border-b border-border/60 px-2 py-1 whitespace-nowrap">
-                  <span
-                    title={cat.label}
-                    className="rounded-[4px_6px_5px_7px] border border-black/15 px-1.5 py-px font-medium text-[#1e1e1e] dark:border-white/10 dark:text-foreground"
-                    style={{ background: `color-mix(in oklab, ${cat.color} var(--chip), transparent)` }}
-                  >
-                    {l.type}
-                  </span>
-                  {l.internals && !bad && !skipped && onOpenInside && (
-                    <button
-                      type="button"
-                      className="ml-1.5 rounded-[4px_6px_5px_7px] border border-dashed border-primary/70 px-1.5 font-hand text-[13px] leading-[18px] text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                      data-testid={`inside-open-${l.id}`}
-                      title="See what happens inside this layer"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        onSelect(l.id)
-                        onOpenInside(l.id)
-                      }}
-                      onKeyDown={(e) => e.stopPropagation()}
+                <td className="border-b border-border/60 px-1.5 py-1 align-top">
+                  <div className="flex flex-wrap items-start gap-x-1.5 gap-y-0.5">
+                    <span
+                      title={cat.label}
+                      className="max-w-full wrap-anywhere rounded-[4px_6px_5px_7px] border border-black/15 px-1.5 py-px font-medium text-[#1e1e1e] dark:border-white/10 dark:text-foreground"
+                      style={{ background: `color-mix(in oklab, ${cat.color} var(--chip), transparent)` }}
                     >
-                      Inside ↗
-                    </button>
-                  )}
+                      {l.type}
+                    </span>
+                    {l.internals && !bad && !skipped && onOpenInside && (
+                      <button
+                        type="button"
+                        className="rounded-[4px_6px_5px_7px] border border-dashed border-primary/70 px-1.5 font-hand text-[13px] leading-[18px] whitespace-nowrap text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                        data-testid={`inside-open-${l.id}`}
+                        title="See what happens inside this layer"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onSelect(l.id)
+                          onOpenInside(l.id)
+                        }}
+                        onKeyDown={(e) => e.stopPropagation()}
+                      >
+                        Inside ↗
+                      </button>
+                    )}
+                  </div>
                 </td>
                 <td className={`${TD} border-b border-border/60`}>{shapeStr(l.input)}</td>
                 <td className={`${TD} border-b border-border/60`}>{bad ? 'error' : shapeStr(l.output)}</td>
-                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.weights)}</td>}
-                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.biases)}</td>}
-                <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.trainable)}</td>
-                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : fmt(l.cumulative)}</td>}
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : count(l.weights)}</td>}
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : count(l.biases)}</td>}
+                <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : count(l.trainable)}</td>
+                {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>{skipped || bad ? '—' : count(l.cumulative)}</td>}
                 {moreColumns && <td className={`${TD} border-b border-border/60 text-right`}>
                   {skipped || bad ? (
                     '—'
                   ) : (
                     <>
-                      {fmt(l.activationElements)} <span className="text-muted-foreground">· {mb(toMB(bytesFor(l.activationElements, dtype)))}</span>
+                      {count(l.activationElements)} <span className="inline-block max-w-full text-muted-foreground">{mb(toMB(bytesFor(l.activationElements, dtype)))}</span>
                     </>
                   )}
                 </td>}
@@ -171,11 +181,11 @@ export function ResultsTable({ result, previous, otherFramework, pendingLayers, 
       <tfoot>
         <tr className="font-semibold">
           <td className={TD} colSpan={4}>{result.ok ? 'Total' : 'Total before the error'}</td>
-          {moreColumns && <td className={`${TD} text-right`}>{fmt(result.totalWeights)}</td>}
-          {moreColumns && <td className={`${TD} text-right`}>{fmt(result.totalBiases)}</td>}
-          <td className={`${TD} text-right`}>{fmt(result.totalTrainable)}</td>
+          {moreColumns && <td className={`${TD} text-right`}>{count(result.totalWeights)}</td>}
+          {moreColumns && <td className={`${TD} text-right`}>{count(result.totalBiases)}</td>}
+          <td className={`${TD} text-right`}>{count(result.totalTrainable)}</td>
           {moreColumns && <td className={TD} />}
-          {moreColumns && <td className={`${TD} text-right`}>{fmt(result.totalActivationElements)}</td>}
+          {moreColumns && <td className={`${TD} text-right`}>{count(result.totalActivationElements)}</td>}
         </tr>
       </tfoot>
     </table>

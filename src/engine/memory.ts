@@ -1,4 +1,4 @@
-import type { DType } from './types'
+import type { DType, RunResult } from './types'
 
 export const DTYPES: DType[] = ['fp64', 'fp32', 'fp16', 'bf16', 'int8']
 
@@ -25,6 +25,42 @@ export const MiB = 1_048_576
 
 export function bytesFor(elements: number, dtype: DType): number {
   return elements * BYTES_PER_ELEMENT[dtype]
+}
+
+export const OPTIMIZER_STATE_TENSORS = { sgd: 0, momentum: 1, adam: 2, adamw: 2 } as const
+export type Optimizer = keyof typeof OPTIMIZER_STATE_TENSORS
+export type FloatDType = Exclude<DType, 'int8'>
+export type MixedPrecision = 'fp16' | 'bf16'
+
+interface MemoryOptions {
+  dtype?: DType
+  optimizer?: Optimizer
+  optimizerDtype?: FloatDType
+  mixedPrecision?: MixedPrecision
+}
+
+type MemoryCounts = Pick<RunResult, 'totalTrainable' | 'totalNonTrainable' | 'inputElements' | 'totalActivationElements'>
+
+/** Storage estimates in bytes. Saved activations approximate autograd with the sum of layer outputs. */
+export function estimateMemory(counts: MemoryCounts, options: MemoryOptions = {}) {
+  const { totalTrainable: trainable, totalNonTrainable: frozen, inputElements, totalActivationElements: outputs } = counts
+  const { dtype = 'fp32', optimizer = 'sgd', optimizerDtype = 'fp32', mixedPrecision } = options
+  const workingDtype = mixedPrecision ?? dtype
+  const gradientDtype = mixedPrecision || dtype === 'int8' ? 'fp32' : dtype
+  const stateDtype = mixedPrecision ? 'fp32' : optimizerDtype
+  const weights = bytesFor(trainable + frozen, workingDtype)
+  const gradients = bytesFor(trainable, gradientDtype)
+  const stateTensors = OPTIMIZER_STATE_TENSORS[optimizer]
+  const optimizerState = bytesFor(trainable * stateTensors, stateDtype)
+  const masterWeights = mixedPrecision ? bytesFor(trainable, 'fp32') : 0
+  const savedActivations = bytesFor(outputs, workingDtype)
+  const inferenceActivations = bytesFor(inputElements + outputs, workingDtype)
+  return {
+    weights, gradients, optimizerState, masterWeights, savedActivations, inferenceActivations,
+    inferenceTotal: weights + inferenceActivations,
+    trainingTotal: weights + gradients + optimizerState + masterWeights + savedActivations,
+    workingDtype, gradientDtype, stateDtype, stateTensors,
+  }
 }
 
 export function toMB(bytes: number): number {

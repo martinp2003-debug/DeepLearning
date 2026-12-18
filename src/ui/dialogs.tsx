@@ -118,7 +118,7 @@ export function ImportPyTorchDialog({ open, onOpenChange, currentInput, onApply 
         <DialogHeader>
           <DialogTitle className="font-hand text-lg font-normal">Import PyTorch code</DialogTitle>
           <DialogDescription>
-            Paste <code className="font-mono">nn.Sequential</code> or a module's <code className="font-mono">__init__</code> to read its layers.
+            Paste <code className="font-mono">nn.Sequential</code> or a module with <code className="font-mono">__init__</code> and a simple <code className="font-mono">forward()</code>.
           </DialogDescription>
         </DialogHeader>
         <textarea

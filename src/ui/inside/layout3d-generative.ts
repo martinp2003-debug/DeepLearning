@@ -7,6 +7,7 @@ import type { InternalGraph, InternalNode } from '@/engine'
 import { scaleDim } from '../viz3d/layout'
 import { hashSeed, rng } from '../viz3d/sketch'
 import type { Part3D } from './layout3d'
+import { isLocked } from './diffusion'
 
 /** Column and row of a block. Rows go down; fractions are allowed. */
 export type Cell = [col: number, row: number]
@@ -63,7 +64,7 @@ export function cellPlan(g: InternalGraph): CellPlan | null {
     p = plan(
       {
         x: [0, 1], locked_down: [3, 1], locked_mid: [4, 1], add_mid: [6, 1], locked_up: [7, 1], y: [8, 1],
-        zero: [4.5, 2], add_skips: [5.6, 2],
+        zero: [4.5, 2.45], add_skips: [5.6, 2],
         copy_in: [1, 3], add_hint: [2, 3], copy_down: [3, 3], copy_mid: [4, 3], zero_mid: [5, 3],
         hint: [0, 4], hint_enc: [1, 4],
         t: [1, 0.1], locked_time: [2, 0.1], text: [5, 0.1], copy_time: [2.6, 4],
@@ -215,7 +216,12 @@ export function spatialMiniature(detail: InternalGraph, frozen: boolean): Part3D
 
 /** Blocks of a node with a special drawing, or null for the general rules. */
 export function generativeParts(n: InternalNode, g: InternalGraph): Part3D[] | null {
-  if (n.detail) return spatialMiniature(n.detail, n.id.startsWith('locked'))
+  if (n.detail) {
+    if (g.id === 'controlnet' && isLocked(n.id) && n.shapes[0].length === 4) {
+      return [slab(n, n.shapes[0].slice(1), { kind: 'input', w: 1.4 })]
+    }
+    return spatialMiniature(n.detail, isLocked(n.id))
+  }
   if (g.attention) return null
   if (g.id === 'vq') return vqParts(n, g)
   if (g.id === 'patch_embed' || g.id === 'final') {

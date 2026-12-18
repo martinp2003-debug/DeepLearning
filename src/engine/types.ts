@@ -147,6 +147,8 @@ export interface InternalEdge {
   /** `residual` = skip connection; `state` = value carried to/from another time step. */
   kind?: 'data' | 'residual' | 'state'
   label?: string
+  /** Number of tensors carried by a bundled spatial skip edge. */
+  skipCount?: number
 }
 
 /** A numerical fact worth calling out next to a diagram, e.g. d_k = E / h = 32. */

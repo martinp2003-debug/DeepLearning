@@ -205,7 +205,7 @@ export default function App() {
                 )}
               </div>
               <Intro />
-              <TabsContent value="table" className="results-panel min-h-0 overflow-auto">
+              <TabsContent value="table" className="results-panel min-h-0 overflow-x-hidden overflow-y-auto" data-testid="results-panel">
                 <ResultsTable result={result} previous={state.committed?.previous} otherFramework={state.committed?.otherFramework} pendingLayers={dirty ? state.draft.layers.length : 0} dtype={state.dtype} moreColumns={moreColumns} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
               </TabsContent>
               <TabsContent value="3d" className="min-h-0 overflow-hidden">

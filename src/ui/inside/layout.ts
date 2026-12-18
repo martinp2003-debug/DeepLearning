@@ -34,6 +34,9 @@ export interface EdgeRoute {
   kind: 'data' | 'residual' | 'state'
   /** Polyline; draw each segment as a cubic with horizontal tangents. */
   points: Pt[]
+  /** Override the graph direction for this route. */
+  vertical?: boolean
+  labelAt?: Pt
 }
 
 export interface GraphLayout {
@@ -42,6 +45,7 @@ export interface GraphLayout {
   edges: EdgeRoute[]
   width: number
   height: number
+  compact?: boolean
 }
 
 export const PAD = 24

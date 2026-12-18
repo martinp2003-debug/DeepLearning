@@ -71,6 +71,7 @@ function lex(src: string): { stmts: Stmt[]; comments: Comment[] } {
     const q = src[quotePos]
     const triple = src.startsWith(q.repeat(3), quotePos)
     const startLine = line
+    const indent = forcedIndent ?? start - lineStart
     let j = quotePos + (triple ? 3 : 1)
     for (; j < n; j++) {
       const c = src[j]
@@ -90,11 +91,13 @@ function lex(src: string): { stmts: Stmt[]; comments: Comment[] } {
       }
       if (triple ? src.startsWith(q.repeat(3), j) : c === q) {
         j += triple ? 3 : 1
+        if (!cur.length) forcedIndent = indent
         push('str', src.slice(start, j), start, j, startLine)
         i = j
         return
       }
     }
+    if (!cur.length) forcedIndent = indent
     push('str', src.slice(start, j), start, j, startLine)
     i = j
   }
@@ -198,6 +201,8 @@ class Parser {
   constructor(
     readonly toks: Tok[],
     readonly src: string,
+    readonly resolveConstant: (name: string) => Expr | undefined = () => undefined,
+    readonly forwardInput?: string,
   ) {}
 
   peek(o = 0): Tok | undefined {
@@ -261,6 +266,11 @@ class Parser {
     return this.parseAdd()
   }
 
+  parseWhole(): Expr {
+    const value = this.parseItem()
+    return this.done() ? value : this.bad(`Unexpected "${this.peek()?.text}" in expression.`, 0)
+  }
+
   private fold(l: Expr, op: string, r: Expr, start: number): Expr {
     if (l.k === 'bad') return l
     if (r.k === 'bad') return r
@@ -299,7 +309,7 @@ class Parser {
   parseMul(): Expr {
     const start = this.pos
     let l = this.parseUnary()
-    while (this.atOp('*') || this.atOp('//') || this.atOp('/') || this.atOp('%') || this.atOp('**')) {
+    while (this.atOp('*') || this.atOp('//') || this.atOp('/') || this.atOp('%')) {
       const op = this.peek()!.text
       this.pos++
       const r = this.parseUnary()
@@ -318,7 +328,10 @@ class Parser {
       if (v.k === 'bad') return v
       return this.bad('Unary operator on a non-numeric value.', start)
     }
-    return this.parsePrimary()
+    const base = this.parsePrimary()
+    if (!this.atOp('**')) return base
+    this.pos++
+    return this.fold(base, '**', this.parseUnary(), start)
   }
 
   parsePrimary(): Expr {
@@ -385,11 +398,16 @@ class Parser {
     }
     if (name === 'True' || name === 'False') return { k: 'bool', v: name === 'True' }
     if (name === 'None') return { k: 'none' }
+    if (this.forwardInput && name === `${this.forwardInput}.shape` && this.atOp('[') &&
+      this.peek(1)?.kind === 'num' && this.peek(1)?.text === '0' && this.atOp(']', 2)) {
+      this.pos += 3
+      return { k: 'call', fn: `${this.forwardInput}.size`, args: [{ value: { k: 'num', v: 0, int: true } }], line: t.line, text: this.textFrom(start) }
+    }
     let expr: Expr
     if (this.atOp('(')) {
       expr = this.parseCall(name, start)
     } else {
-      expr = { k: 'name', name, line: t.line }
+      expr = this.resolveConstant(name) ?? { k: 'name', name, line: t.line }
     }
     // Postfix: chained calls (`a(...).b(...)`), subscripts, attribute access after a call.
     if (this.atOp('(') || this.atOp('[') || (expr.k === 'call' && this.atOp('.'))) {
@@ -505,13 +523,13 @@ class Args {
   int(n: string, required = false): number | undefined {
     const e = this.get(n, required)
     if (e === undefined) return undefined
-    if (e.k !== 'num' || !e.int) throw new Unsup(`Argument "${n}" must be an integer (got ${fmtExpr(e)}).`)
+    if (e.k !== 'num' || !e.int || !Number.isSafeInteger(e.v)) throw new Unsup(`Argument "${n}" must be a safe integer (got ${fmtExpr(e)}).`)
     return e.v
   }
   float(n: string, required = false): number | undefined {
     const e = this.get(n, required)
     if (e === undefined) return undefined
-    if (e.k !== 'num') throw new Unsup(`Argument "${n}" must be a number (got ${fmtExpr(e)}).`)
+    if (e.k !== 'num' || !Number.isFinite(e.v)) throw new Unsup(`Argument "${n}" must be a finite number (got ${fmtExpr(e)}).`)
     return e.v
   }
   bool(n: string): boolean | undefined {
@@ -530,12 +548,12 @@ class Args {
   ints(n: string, required = false): number | number[] | undefined {
     const e = this.get(n, required)
     if (e === undefined) return undefined
-    if (e.k === 'num' && e.int) return e.v
+    if (e.k === 'num' && e.int && Number.isSafeInteger(e.v)) return e.v
     if (e.k === 'seq') {
       const out: number[] = []
       for (const it of e.items) {
         if (it.k === 'name') throw new Unsup(`Argument "${n}" contains the variable "${it.name}": its value cannot be resolved statically.`)
-        if (it.k !== 'num' || !it.int) throw new Unsup(`Argument "${n}" must contain only integers (got ${fmtExpr(e)}).`)
+        if (it.k !== 'num' || !it.int || !Number.isSafeInteger(it.v)) throw new Unsup(`Argument "${n}" must contain only safe integers (got ${fmtExpr(e)}).`)
         out.push(it.v)
       }
       if (out.length === 0) throw new Unsup(`Argument "${n}" is empty.`)
@@ -689,7 +707,7 @@ function rnnSpec(type: 'RNN' | 'LSTM' | 'GRU'): Spec {
       }
       if (a.bool('batch_first') !== true)
         ctx.warn('batch_first is not True: the app assumes batch_first=True, input (N, L, F).')
-      ctx.warn('return_sequences is not known (forward is not analysed): defaults to true. Set it to false to model out[:, -1, :].')
+      ctx.warn('return_sequences defaults to true. Set it to false to model out[:, -1, :].')
       return p
     },
   }
@@ -1006,17 +1024,18 @@ function stripNn(fn: string): { cls: string; qualified: boolean } {
 
 interface Acc {
   name: string
-  isClass: boolean
   layers: LayerInstance[]
   unsupported: Unsupported[]
   warnings: string[]
   ids: Set<string>
   vars: Map<string, Expr>
-  hasForward: boolean
+  modules: Map<string, Expr>
+  constants: Map<string, Expr>
+  forward?: { header: Stmt; body: Stmt[] }
 }
 
-function newAcc(name: string, isClass: boolean): Acc {
-  return { name, isClass, layers: [], unsupported: [], warnings: [], ids: new Set(), vars: new Map(), hasForward: false }
+function newAcc(name: string): Acc {
+  return { name, layers: [], unsupported: [], warnings: [], ids: new Set(), vars: new Map(), modules: new Map(), constants: new Map() }
 }
 
 function uniqueId(acc: Acc, base: string | undefined): string {
@@ -1127,7 +1146,9 @@ function bindArgs(call: Extract<Expr, { k: 'call' }>, spec: Spec, cls: string): 
     if (arg.star) throw new Unsup('`*args` / `**kwargs` unpacking cannot be analysed statically.')
     if (arg.name === undefined) {
       if (pos >= spec.sig.length) throw new Unsup(`Too many positional arguments for nn.${cls}.`)
-      m.set(spec.sig[pos++], arg.value)
+      const name = spec.sig[pos++]
+      if (m.has(name)) throw new Unsup(`Argument "${name}" given twice.`)
+      m.set(name, arg.value)
     } else {
       if (m.has(arg.name)) throw new Unsup(`Argument "${arg.name}" given twice.`)
       m.set(arg.name, arg.value)
@@ -1157,7 +1178,10 @@ function buildFromCall(sc: Scope, call: Extract<Expr, { k: 'call' }>, spec: Spec
     const params = spec.build(args, ctx)
     for (const d of spec.declared ?? []) {
       const e = args.raw(d)
-      if (e) ctx.warn(`${d} declared = ${fmtExpr(e)} (ignored: inferred from the previous layer).`)
+      if (e) {
+        args.int(d, true)
+        ctx.warn(`${d} declared = ${fmtExpr(e)} (ignored: inferred from the previous layer).`)
+      }
     }
     for (const n of args.m.keys()) {
       if (!args.used.has(n) && !(spec.ignore ?? []).includes(n) && !['device', 'dtype'].includes(n))
@@ -1176,51 +1200,6 @@ function buildFromCall(sc: Scope, call: Extract<Expr, { k: 'call' }>, spec: Spec
 
 /* -------------------------------------------------------------- statements */
 
-const FUNCTIONAL_PREFIXES = ['F.', 'torch.', 'nn.functional.', 'torch.nn.functional.', 'functional.']
-const SHAPE_METHODS = new Set(['view', 'reshape', 'flatten', 'squeeze', 'unsqueeze', 'permute', 'transpose', 'mean', 'sum', 'max', 'cat'])
-
-function scanForward(acc: Acc, st: Stmt) {
-  const found: string[] = []
-  const t = st.toks
-  for (let i = 0; i < t.length; i++) {
-    if (t[i].kind !== 'name') continue
-    let name = t[i].text
-    let j = i
-    while (t[j + 1]?.text === '.' && t[j + 2]?.kind === 'name') {
-      name += '.' + t[j + 2].text
-      j += 2
-    }
-    const isCall = t[j + 1]?.text === '('
-    if (!isCall) {
-      i = j
-      continue
-    }
-    const danger = dangerousRoot(name)
-    if (danger) {
-      report(acc, st.line, stmtText(st), dangerReason(danger))
-      return
-    }
-    const last = name.split('.').pop()!
-    if (FUNCTIONAL_PREFIXES.some((p) => name.startsWith(p)) || (name.includes('.') && !name.startsWith('self.') && SHAPE_METHODS.has(last)))
-      found.push(name)
-    i = j
-  }
-  if (found.length)
-    report(
-      acc,
-      st.line,
-      stmtText(st),
-      `Functional call ${found.map((f) => `${f}(…)`).join(', ')} in forward(): not part of the layer list, add the equivalent layer manually.`,
-    )
-}
-
-let currentSrc = ''
-function stmtText(st: Stmt): string {
-  const a = st.toks[0]
-  const b = st.toks[st.toks.length - 1]
-  return currentSrc.slice(a.start, b.end).replace(/\s+/g, ' ').trim()
-}
-
 const BLOCK_KEYWORDS: Record<string, string> = {
   for: 'Loop `for`: cannot be analysed statically, unroll it by hand.',
   while: 'Loop `while`: cannot be analysed statically.',
@@ -1231,24 +1210,176 @@ const BLOCK_KEYWORDS: Record<string, string> = {
   try: 'Block `try`: cannot be analysed statically.',
 }
 
+function parameters(header: Stmt): Tok[][] | null {
+  if (header.toks[2]?.text !== '(') return null
+  const args: Tok[][] = []
+  let current: Tok[] = []
+  let depth = 0
+  for (const token of header.toks.slice(3)) {
+    if (depth === 0 && token.kind === 'op' && (token.text === ',' || token.text === ')')) {
+      if (current.length) args.push(current)
+      current = []
+      if (token.text === ')') return args
+      continue
+    }
+    if (token.kind === 'op' && OPEN.has(token.text)) depth++
+    if (token.kind === 'op' && CLOSE.has(token.text)) depth--
+    current.push(token)
+  }
+  return null
+}
+
+function inlineBody(header: Stmt): Stmt[] {
+  let depth = 0
+  for (const [i, token] of header.toks.entries()) {
+    if (token.kind !== 'op') continue
+    if (depth === 0 && token.text === ':') {
+      const toks = header.toks.slice(i + 1)
+      return toks.length ? [{ toks, indent: header.indent + 1, line: toks[0].line }] : []
+    }
+    if (OPEN.has(token.text)) depth++
+    if (CLOSE.has(token.text)) depth--
+  }
+  return []
+}
+
+function isConstant(e: Expr): boolean {
+  return e.k === 'num' || e.k === 'bool' || e.k === 'str' || e.k === 'none' ||
+    (e.k === 'seq' && e.items.every(isConstant))
+}
+
+const FUNCTIONAL: Record<string, Spec> = {
+  relu: SPECS.ReLU,
+  gelu: SPECS.GELU,
+  silu: SPECS.SiLU,
+  sigmoid: SPECS.Sigmoid,
+  tanh: SPECS.Tanh,
+  softmax: { ...SPECS.Softmax, sig: ['dim', '_stacklevel', 'dtype'], ignore: ['_stacklevel', 'dtype'] },
+  dropout: { ...SPECS.Dropout, sig: ['p', 'training', 'inplace'], ignore: ['training', 'inplace'] },
+  max_pool2d: { ...SPECS.MaxPool2d, sig: ['kernel_size', 'stride', 'padding', 'dilation', 'ceil_mode', 'return_indices'] },
+  avg_pool2d: SPECS.AvgPool2d,
+  adaptive_avg_pool2d: SPECS.AdaptiveAvgPool2d,
+  flatten: { ...SPECS.Flatten, build: (a) => ({ start_dim: a.int('start_dim') ?? 0, end_dim: a.int('end_dim') ?? -1 }) },
+}
+
+function appendLayer(acc: Acc, type: string, params: Record<string, ParamValue>) {
+  acc.layers.push({ id: uniqueId(acc, undefined), type, params })
+}
+
+/** Lower one tensor expression, inside out, into the existing serial layer model. */
+function lowerForward(sc: Scope, e: Expr, input: string): void {
+  if (e.k === 'name' && e.name === input) return
+  if (e.k === 'bad') throw new Unsup(`Forward must be a single tensor chain. ${e.reason}`)
+  if (e.k !== 'call') throw new Unsup(`Expected a call on the current tensor "${input}".`)
+  if (e.fn === 'torch.cat' || e.fn === 'torch.concat' || e.fn === 'torch.concatenate')
+    throw new Unsup(`${e.fn} merges tensors. Forward must be a single tensor chain.`)
+  const module = sc.acc.modules.get(e.fn)
+  if (module) {
+    if (e.args.length !== 1 || e.args[0].star || e.args[0].name)
+      throw new Unsup(`${e.fn} must be called with one positional tensor argument.`)
+    lowerForward(sc, e.args[0].value, input)
+    if (module.k === 'call' && stripNn(module.fn).cls === 'ModuleList')
+      throw new Unsup('nn.ModuleList cannot be called as a single layer.')
+    const before = sc.acc.unsupported.length
+    addModule(sc, module, { name: e.fn.slice(5) })
+    if (sc.acc.unsupported.length !== before)
+      throw new Unsup(sc.acc.unsupported.splice(before).map((u) => u.reason).join(' '))
+    return
+  }
+
+  const method = e.fn.startsWith(`${input}.`) ? e.fn.slice(input.length + 1) : undefined
+  const functional = /^(?:F|torch(?:\.nn\.functional)?|nn\.functional|functional)\.(\w+)$/.exec(e.fn)?.[1]
+  if (method === 'view' || method === 'reshape' || e.fn === 'torch.reshape') {
+    const bound = e.fn === 'torch.reshape' ? bindArgs(e, { ...SPECS.Flatten, sig: ['input', 'shape'] }, e.fn) : null
+    const source = bound?.raw('input')
+    if (bound) {
+      if (!source || [...bound.m.keys()].some((k) => k !== 'input' && k !== 'shape'))
+        throw new Unsup('torch.reshape requires an input tensor and a shape.')
+      lowerForward(sc, source, input)
+    } else if (e.args.some((arg) => arg.name || arg.star)) {
+      throw new Unsup('Use a positional shape tuple or dimensions with view/reshape.')
+    }
+    const shapeArgs = bound ? [bound.raw('shape')] : e.args.map((arg) => arg.value)
+    const dims = shapeArgs.length === 1 && shapeArgs[0]?.k === 'seq' ? shapeArgs[0].items : shapeArgs
+    const batch = dims[0]
+    const batchArg = batch?.k === 'call' ? batch.args[0] : undefined
+    if (source && (source.k !== 'name' || source.name !== input))
+      throw new Unsup('Reshape must preserve the batch of the current tensor.')
+    if (batch?.k !== 'call' || batch.fn !== `${input}.size` || batch.args.length !== 1 ||
+      batchArg?.name || batchArg?.star || batchArg?.value.k !== 'num' || batchArg.value.v !== 0)
+      throw new Unsup('Use x.size(0) or x.shape[0] as the first reshape dimension to preserve the batch.')
+    const shape = dims.slice(1).map((d) => {
+      if (d?.k !== 'num' || !d.int || !Number.isSafeInteger(d.v) || (d.v !== -1 && d.v < 1))
+        throw new Unsup('Reshape dimensions after the batch must be positive integers or one -1.')
+      return d.v
+    })
+    if (shape.length === 0 || shape.filter((d) => d === -1).length > 1)
+      throw new Unsup('Use at least one reshape dimension after the batch, with at most one -1.')
+    appendLayer(sc.acc, 'Reshape', { shape })
+    return
+  }
+
+  if (method === 'mean' || e.fn === 'torch.mean') {
+    const isFunction = method !== 'mean'
+    const a = bindArgs(e, { ...SPECS.Flatten, sig: isFunction ? ['input', 'dim', 'keepdim'] : ['dim', 'keepdim'] }, e.fn)
+    if ([...a.m.keys()].some((n) => !['input', 'dim', 'keepdim'].includes(n)))
+      throw new Unsup('Only dim and keepdim are supported for spatial mean.')
+    const dims = a.ints('dim', true)
+    const keep = a.bool('keepdim')
+    if (!Array.isArray(dims) || !['2,3', '-2,-1'].includes([...dims].sort((a, b) => a - b).join(',')))
+      throw new Unsup('Only mean over the two spatial dimensions of a 2D feature map is supported.')
+    if (isFunction) {
+      const source = a.raw('input')
+      if (!source) throw new Unsup('torch.mean requires an input tensor.')
+      lowerForward(sc, source, input)
+    }
+    appendLayer(sc.acc, 'AdaptiveAvgPool2d', { output_size: 1 })
+    if (!keep) appendLayer(sc.acc, 'Flatten', { start_dim: 1 })
+    return
+  }
+
+  const spec = method === 'flatten' ? FUNCTIONAL.flatten : functional && Object.hasOwn(FUNCTIONAL, functional) ? FUNCTIONAL[functional] : undefined
+  if (!spec) throw new Unsup(`Call "${e.fn}" is unsupported in a straight-line forward().`)
+  const a = bindArgs(e, method ? spec : { ...spec, sig: ['input', ...spec.sig] }, e.fn)
+  if (!method) {
+    const source = a.raw('input')
+    if (!source) throw new Unsup(`${e.fn} requires an input tensor.`)
+    lowerForward(sc, source, input)
+    a.m.delete('input')
+  }
+  for (const [name, value] of a.m) {
+    if (!spec.sig.includes(name) || !isConstant(value))
+      throw new Unsup(value.k === 'bad' ? value.reason : `Argument "${name}" of ${e.fn} must be a supported static value.`)
+  }
+  if (functional === 'max_pool2d' && a.bool('return_indices'))
+    throw new Unsup('max_pool2d with return_indices=True returns multiple tensors.')
+  if (functional === 'softmax') a.int('dim', true)
+  const params = spec.build(a, { warn: () => {}, resolveLayer: () => { throw new Unsup('Expected a tensor operation.') } })
+  if (spec.type === 'Flatten' && params.start_dim === 0)
+    throw new Unsup('Flatten from dimension 0 merges the batch. Use start_dim=1 to keep it.')
+  appendLayer(sc.acc, spec.type, params)
+}
+
 interface Candidate {
   acc: Acc
 }
 
 export function parsePyTorch(code: string): PyTorchImport {
-  currentSrc = code
   const { stmts, comments } = lex(code)
   const globalsMap = new Map<string, Expr>()
+  const globalConstants = new Map<string, Expr>()
   const candidates: Candidate[] = []
   const topUnsupported: Unsupported[] = []
-  const topAcc = newAcc('<module>', false)
+  const topAcc = newAcc('<module>')
 
-  let cls: { indent: number; acc: Acc; vars: Map<string, Expr> } | null = null
+  let cls: { indent: number; acc: Acc } | null = null
   let initIndent: number | null = null
   let skipIndent: number | null = null
   let skipIsForward = false
 
-  const parse = (toks: Tok[]) => new Parser(toks, code)
+  const stmtText = (st: Stmt) => code.slice(st.toks[0].start, st.toks[st.toks.length - 1].end).replace(/\s+/g, ' ').trim()
+  const parse = (toks: Tok[], acc?: Acc, input?: string) =>
+    new Parser(toks, code, (name) => name === input ? undefined : acc?.constants.get(name) ?? globalConstants.get(name), input)
 
   const scopeFor = (acc: Acc): Scope => ({ acc, globals: globalsMap })
 
@@ -1291,7 +1422,7 @@ export function parsePyTorch(code: string): PyTorchImport {
   }
 
   const isSequentialCall = (e: Expr) =>
-    e.k === 'call' && ['Sequential', 'ModuleList'].includes(stripNn(e.fn).cls) && (stripNn(e.fn).qualified || true)
+    e.k === 'call' && ['Sequential', 'ModuleList'].includes(stripNn(e.fn).cls)
 
   const isLayerCall = (e: Expr) => {
     if (e.k !== 'call') return false
@@ -1306,7 +1437,7 @@ export function parsePyTorch(code: string): PyTorchImport {
     if (skipIndent !== null) {
       if (st.indent > skipIndent) {
         const acc = cls?.acc ?? topAcc
-        if (skipIsForward && cls) scanForward(acc, st)
+        if (skipIsForward && cls) cls.acc.forward?.body.push(st)
         else if (first.text !== 'import' && first.text !== 'from' && st.toks.some((t) => t.kind === 'name' && SUSPICIOUS.has(t.text))) {
           // Suspicious code anywhere in a skipped body.
           const bad = st.toks.find((t) => t.kind === 'name' && SUSPICIOUS.has(t.text))!
@@ -1320,7 +1451,7 @@ export function parsePyTorch(code: string): PyTorchImport {
       skipIsForward = false
     }
     if (initIndent !== null && st.indent <= initIndent) initIndent = null
-    if (cls && st.indent <= cls.indent && !(first.text === 'class' && false)) {
+    if (cls && st.indent <= cls.indent) {
       cls = null
       initIndent = null
     }
@@ -1329,8 +1460,8 @@ export function parsePyTorch(code: string): PyTorchImport {
 
     if (first.text === 'class' && first.kind === 'name') {
       const name = st.toks[1]?.text ?? '<anonymous>'
-      const acc = newAcc(name, true)
-      cls = { indent: st.indent, acc, vars: acc.vars }
+      const acc = newAcc(name)
+      cls = { indent: st.indent, acc }
       candidates.push({ acc })
       const bases = st.toks.slice(2).map((t) => t.text).join('')
       if (!/Module/.test(bases)) acc.warnings.push(`Class ${name} does not inherit from nn.Module: layers are imported anyway.`)
@@ -1340,11 +1471,21 @@ export function parsePyTorch(code: string): PyTorchImport {
       const fname = st.toks[1]?.text
       if (cls && fname === '__init__') {
         initIndent = st.indent
+        for (const arg of parameters(st)?.slice(1) ?? []) {
+          if (arg[0]?.kind !== 'name') continue
+          const equal = arg.findIndex((t) => t.kind === 'op' && t.text === '=')
+          const name = arg[0].text
+          const value = equal < 0 ? undefined : parse(arg.slice(equal + 1)).parseWhole()
+          cls.acc.constants.set(name, value && isConstant(value) ? value : {
+            k: 'bad', line: st.line, text: name,
+            reason: `Constructor parameter "${name}" needs a static literal or arithmetic default.`,
+          })
+        }
         continue
       }
       skipIndent = st.indent
       skipIsForward = fname === 'forward'
-      if (skipIsForward && cls) cls.acc.hasForward = true
+      if (skipIsForward && cls) cls.acc.forward = { header: st, body: inlineBody(st) }
       continue
     }
 
@@ -1372,14 +1513,17 @@ export function parsePyTorch(code: string): PyTorchImport {
     if (first.kind === 'str') return // docstring
     const { target, selfAttr, exprToks } = splitAssign(st.toks)
     if (exprToks.length === 0) return
-    const p = parse(exprToks)
-    const e = p.parseExpr()
+    const e = parse(exprToks, acc).parseWhole()
     if (target === null) {
       const danger = st.toks.find((t) => t.kind === 'name' && SUSPICIOUS.has(t.text))
       report(acc, st.line, stmtText(st), danger ? dangerReason(danger.text) : 'Statement in __init__ is not an assignment of a layer: ignored.')
       return
     }
-    if (e.k === 'num' || e.k === 'str' || e.k === 'bool' || e.k === 'none' || e.k === 'seq') return // plain attribute (self.hidden = 64)
+    if (isConstant(e)) {
+      acc.constants.set(selfAttr ? `self.${target}` : target, e)
+      if (selfAttr) acc.modules.delete(`self.${target}`)
+      return
+    }
     if (!selfAttr) {
       // local variable: remember layer definitions for later reference
       if (e.k === 'call' && isLayerCall(e)) acc.vars.set(target, e)
@@ -1391,6 +1535,7 @@ export function parsePyTorch(code: string): PyTorchImport {
       report(acc, st.line, stmtText(st), `Attribute "${target}" is assigned a non-layer value "${e.name}": not analysed.`)
       return
     }
+    acc.modules.set(`self.${target}`, e.k === 'name' ? (acc.vars.get(e.name) ?? globalsMap.get(e.name) ?? e) : e)
     addModule(sc, e, { name: target })
   }
 
@@ -1398,9 +1543,13 @@ export function parsePyTorch(code: string): PyTorchImport {
     const { target, exprToks } = splitAssign(st.toks)
     if (exprToks.length === 0) return
     const danger = exprToks.find((t, i) => t.kind === 'name' && SUSPICIOUS.has(t.text) && (exprToks[i + 1]?.text === '(' || exprToks[i + 1]?.text === '.'))
-    const e = parse(exprToks).parseExpr()
+    const e = parse(exprToks).parseWhole()
+    if (target && st.indent === 0) {
+      globalConstants.delete(target)
+      if (isConstant(e)) globalConstants.set(target, e)
+    }
     if (isSequentialCall(e)) {
-      const acc = newAcc(target ?? 'Sequential', false)
+      const acc = newAcc(target ?? 'Sequential')
       candidates.push({ acc })
       addModule(scopeFor(acc), e, {})
       return
@@ -1413,6 +1562,58 @@ export function parsePyTorch(code: string): PyTorchImport {
     else if (e.k === 'bad' && dangerousRoot(e.root)) topUnsupported.push({ line: st.line, text: stmtText(st).slice(0, 200), reason: dangerReason(dangerousRoot(e.root)!) })
   }
 
+  function applyForward(acc: Acc) {
+    if (!acc.forward) return
+    const { header, body } = acc.forward
+    const signature = parameters(header)
+    const param = signature?.[1]
+    const input = param?.[0]?.text
+    const forward = newAcc(acc.name)
+    forward.modules = acc.modules
+    forward.vars = acc.vars
+    const sc = scopeFor(forward)
+    const skip = (st: Stmt, reason: string) => report(acc, st.line, stmtText(st), reason)
+    const originalCount = acc.unsupported.length
+    if (signature?.length !== 2 || signature[0]?.length !== 1 || signature[0][0].text !== 'self' ||
+      !input || param?.[0]?.kind !== 'name' || (param.length > 1 && param[1].text !== ':')) {
+      skip(header, 'Expected one tensor input: forward(self, x).')
+    } else {
+      let returned = false
+      const bodyIndent = body[0]?.indent
+      for (const [i, st] of body.entries()) {
+        const first = st.toks[0]
+        if (i === 0 && first.kind === 'str') continue
+        const returning = first.text === 'return'
+        const assign = splitAssign(st.toks)
+        const danger = st.toks.find((t) => t.kind === 'name' && SUSPICIOUS.has(t.text))
+        if (danger) skip(st, dangerReason(danger.text))
+        else if (Object.hasOwn(BLOCK_KEYWORDS, first.text)) skip(st, BLOCK_KEYWORDS[first.text])
+        else if (st.indent !== bodyIndent || returned) skip(st, 'Statement is outside the straight-line forward chain.')
+        else if (assign.selfAttr || (!returning && assign.target !== input))
+          skip(st, `Assign each operation back to "${input}" or return the result directly.`)
+        else {
+          const expr = parse(assign.exprToks, undefined, input).parseWhole()
+          try {
+            lowerForward(sc, expr, input)
+          } catch (error) {
+            if (!(error instanceof Unsup)) throw error
+            skip(st, error.reason)
+          }
+          returned = returning
+        }
+      }
+      if (!returned) skip(header, 'Forward must end with a return of the current tensor or a call on it.')
+    }
+    if (acc.unsupported.length !== originalCount) {
+      acc.warnings.push(`${acc.name}.forward() is not a supported straight-line chain. Layers are listed in __init__ order.`)
+      return
+    }
+    const initLayerWarnings = /^Layer \d+ \(/
+    acc.warnings = acc.warnings.filter((w) => !initLayerWarnings.test(w)).concat(forward.warnings)
+    acc.layers = forward.layers
+  }
+
+  for (const { acc } of candidates) applyForward(acc)
   // Pick the model: the last candidate with layers (helper blocks are usually defined first).
   const withLayers = candidates.filter((c) => c.acc.layers.length > 0)
   const chosen = withLayers[withLayers.length - 1] ?? candidates[candidates.length - 1]
@@ -1425,10 +1626,6 @@ export function parsePyTorch(code: string): PyTorchImport {
     layers = chosen.acc.layers
     unsupported.push(...chosen.acc.unsupported)
     warnings.push(...chosen.acc.warnings)
-    if (chosen.acc.isClass)
-      warnings.push(
-        `forward() is not analysed: the layer order is the order of assignment in ${chosen.acc.name}.__init__ (activations, reshapes and skip connections called in forward are not captured).`,
-      )
     if (withLayers.length > 1)
       warnings.push(`${withLayers.length} models found: only "${chosen.acc.name}" (the last one) is imported.`)
     if (layers.length === 0) warnings.push('No supported layer was found.')
