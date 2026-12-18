@@ -94,6 +94,27 @@ export function ledgerSteps(entries: LedgerEntry[], expand = entries.length <= 6
 export const shapeStep = (label: string, formula: string, from: Shape, to: Shape): ExplainStep =>
   ({ label, formula, substitution: `${shapeTex(from)} \\to`, result: shapeTex(to) })
 
+/** Default explanation of an activation node, by label. */
+const NOTES: Record<string, string> = {
+  ReLU: 'Keeps positive values and replaces negative ones by 0. Without a non-linearity, stacked layers would be equivalent to a single one.',
+  ReLU6: 'A ReLU that also cuts values above 6. The bounded range survives the low-precision arithmetic of phones.',
+  SiLU: 'A smooth version of ReLU: large positive values pass, negative values are mostly removed.',
+  'Leaky ReLU': 'A ReLU that multiplies negative values by a small slope instead of cutting them to 0, so gradients keep flowing.',
+  'Sigmoid gate': 'Squeezes each value between 0 and 1, so it can be used as a gate: 0 blocks, 1 lets everything pass.',
+}
+
+/** Default explanation of a primitive layer, by type. */
+const OP_NOTES: Record<string, string> = {
+  Conv2d: 'Slides learned filters over the image. Each output channel shows where one pattern was found.',
+  ConvTranspose2d: 'Enlarges the feature map with learned filters: each input value paints a small patch of the output.',
+  BatchNorm2d: 'Rescales each channel to mean 0 and variance 1 over the batch, then applies a learned scale and shift. This makes training faster and more stable.',
+  Linear: 'Every output is a weighted sum of all the input features.',
+  MaxPool2d: 'Keeps the strongest value of each window, which shrinks the map without any parameter.',
+  AdaptiveAvgPool2d: 'Averages each channel over its positions.',
+  Flatten: 'Lines up all the values of an image in one vector, so a linear layer can read them.',
+  Dropout: 'Sets a random part of the values to 0 during training, so the network does not rely on any single one. It does nothing at inference.',
+}
+
 const ACTIVATIONS: Record<string, string> = {
   'ReLU': '\\max(0, x)', 'ReLU6': '\\min(6, \\max(0, x))', 'SiLU': 'x\\,\\sigma(x)', 'Sigmoid gate': '\\sigma(x)', 'Leaky ReLU': '\\max(0, x) + \\alpha\\min(0, x)',
 }
@@ -136,7 +157,7 @@ export class VisionGraph {
   constructor(readonly ctx: ComputeContext, readonly prefix = '') {}
 
   show(id: string, label: string, kind: InternalNode['kind'], shape: Shape, from: Tensor[] = [], extra: Partial<InternalNode> = {}): Tensor {
-    this.nodes.push(node(id, label, kind, [shape], [], undefined, undefined, extra))
+    this.nodes.push(node(id, label, kind, [shape], [], undefined, NOTES[label] ?? (kind === 'input' ? 'The feature map that enters this diagram.' : undefined), extra))
     this.edges.push(...from.map((source) => ({ from: source.id, to: id })))
     return { id, shape }
   }
@@ -155,7 +176,7 @@ export class VisionGraph {
       this.ledger.push(entry)
       this.kinds.set(entry, type)
     }
-    return this.show(id, label, kind, result.output, [from], { params: groups.map(whole), formula: opFormula(type, from.shape, result.output, values), ...extra })
+    return this.show(id, label, kind, result.output, [from], { params: groups.map(whole), formula: opFormula(type, from.shape, result.output, values), ...(OP_NOTES[type] ? { note: OP_NOTES[type] } : {}), ...extra })
   }
 
   conv(id: string, label: string, from: Tensor, out: number, kernel: number, stride = 1, padding = 0, bias = true, groups = 1, extra?: Partial<InternalNode>) {
@@ -172,7 +193,7 @@ export class VisionGraph {
     this.params.push(...child.params)
     const entry = blockEntry(label, child.ledger, child.ledger.map((e) => child.kinds.get(e) ?? ''))
     if (entry.count > 0) this.ledger.push(entry)
-    return this.show(id, label, 'block', output.shape, from, { ...extra, detail: child.graph(id, label, subtitle) })
+    return this.show(id, label, 'block', output.shape, from, { note: subtitle, ...extra, detail: child.graph(id, label, subtitle) })
   }
 
   graph(id: string, title: string, subtitle?: string): InternalGraph {
@@ -203,7 +224,7 @@ export class VisionGraph {
               substitution: parts.length > 1 && parts.length <= 8 ? parts.map((e) => n(e.count)).join(' + ') : undefined,
               result: n(total),
             },
-            ...(buffers > 0 ? [{ label: 'BatchNorm running statistics (buffers, not trained, not in the total above)', formula: '\\sum 2C_{BN}', result: n(buffers) }] : []),
+            ...(buffers > 0 ? [{ label: 'Running mean and variance of the BatchNorm layers: stored values that are updated but not trained, so they are not in the total above', formula: '\\sum 2C_{BN}', result: n(buffers) }] : []),
           ],
         },
       ],

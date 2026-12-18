@@ -61,7 +61,7 @@ export const examples: WorkedExample[] = [
       { layerId: 'p2', text: 'Pooling again: 30×30. Each value now "sees" a larger part of the original photo.', visual: () => mapsVisual(cnn().p2, 32, '30 × 30') },
       { layerId: 'c3', text: '16 filters of 3×3 look for even bigger parts, such as a whole cat face (30 → 28).', visual: () => mapsVisual(cnn().c3, 16, '8 of the 16 maps, 28 × 28') },
       { layerId: 'p3', text: 'Last pooling: 16 maps of 14×14 that summarise the whole photo.', visual: () => mapsVisual(cnn().p3, 16, '14 × 14') },
-      { layerId: 'f', text: 'Flatten lines the 16×14×14 numbers up into one vector of 3 136 values per photo. The spatial layout is gone: from here on, only "what" matters.', visual: () => ({ kind: 'vector', values: cnn().flat, caption: '3 136 values' }) },
+      { layerId: 'f', text: 'Flatten lines up the 16×14×14 numbers into one vector of 3 136 values per photo. Nothing is lost, but the next layer no longer knows which values were neighbours: it learns a separate weight for each feature at each position.', visual: () => ({ kind: 'vector', values: cnn().flat, caption: '3 136 values' }) },
       { layerId: 'l1', text: 'A fully connected layer mixes all 3 136 clues into 512 higher-level features. This single layer holds 96 % of the parameters of the network.', visual: () => ({ kind: 'vector', values: cnn().hidden, caption: '512 features' }) },
       { layerId: 'l2', text: 'The last layer turns those 512 features into 10 scores, one per class. A softmax makes them probabilities.', visual: () => ({ kind: 'probs', items: CLASSES.map((label, i) => ({ label, p: cnn().probs[i] })), caption: 'softmax of the 10 scores' }) },
     ],

@@ -205,7 +205,7 @@ const sdExample: WorkedExample = {
     },
     {
       layerId: U, part: 'down 16×16', shape: [1, 1280, 16, 16],
-      text: '1280 channels on a 16×16 grid. Cross-attention happens here: the position of an eye reads “green” and “eyes” from the prompt, the background mostly ignores the words.',
+      text: '1280 channels on a 16×16 grid. Cross-attention runs at 64×64, 32×32 and 16×16, and is easiest to read here: the position of an eye reads “green” and “eyes” from the prompt, while the background mostly ignores the words.',
       visual: () => ({ kind: 'attention', rows: REGIONS, cols: TOKENS, weights: sd().attn, caption: 'cross-attention: 5 latent regions look at 8 of the 77 tokens' }),
     },
     {
@@ -291,7 +291,7 @@ const controlnetExample: WorkedExample = {
   steps: [
     {
       layerId: C, part: 'hint encoder', shape: [1, 320, 64, 64],
-      text: 'A small conv stack (a stride-1 input conv (16 ch) followed by three stride-2 downsamples (32, 96, 256 ch; ÷8 total)) shrinks the 512×512 sketch to the 64×64 size of the latent, then 320 channels are added to conv_in’s output.',
+      text: 'The sketch has 512×512 pixels but the latent only 64×64. A small stack of convolutions halves it three times and describes it with 320 channels, the same shape as the first features of the copy. The two can then be added position by position.',
       visual: () => mapsVisual(cn().enc, 320, '8 of 320 maps, 64 × 64: the lines of the sketch'),
     },
     {

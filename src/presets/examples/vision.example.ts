@@ -5,7 +5,7 @@ import { cellImage, confidence, detections, dogImage, dogMaps, instanceMask, pro
 let dog: Grid[] | undefined
 const dogInput: WorkedExample['input'] = {
   kind: 'image',
-  description: 'One RGB image of a dog. Follow how the network turns fur, outlines, and facial features into class scores.',
+  description: 'One colour photo of a dog, 224×224 pixels with 3 channels (red, green, blue). Follow how the network turns these numbers into a score for each of 1,000 classes.',
   visual: () => ({ kind: 'image', channels: dog ??= dogImage(), caption: '224 × 224 RGB input · reduced illustration' }),
 }
 
@@ -20,10 +20,10 @@ function classifier(presetId: string, title: string, steps: ExampleStep[]): Work
     presetId, title, input: dogInput,
     steps: [...steps, {
       layerId: 'fc',
-      text: 'The classifier combines all the features into 1,000 scores. The plotted softmax gives the highest probability to golden retriever.',
+      text: 'The last linear layer combines all the features into 1,000 scores, one per class. Softmax turns them into probabilities, and “golden retriever” gets the highest one.',
       visual: dogScores,
     }],
-    output: 'One score per ImageNet class for the whole image.',
+    output: '1,000 scores, one per ImageNet class, for the whole image. The highest one is “golden retriever”, followed by breeds that look similar.',
   }
 }
 
@@ -56,7 +56,7 @@ function squeeze(layerId: string, channels: number, reduction: number, text: str
 
 const streetInput = (size: number): WorkedExample['input'] => ({
   kind: 'image',
-  description: 'One street scene with a car in the foreground and a person to its right.',
+  description: 'One street photo with a car in the foreground and a smaller person to its right. The network must find both and draw a box around each.',
   visual: () => ({ kind: 'image', channels: streetImage(), caption: `${size} × ${size} RGB input · reduced illustration` }),
 })
 
@@ -69,7 +69,7 @@ function pyramidStep(retina = false): ExampleStep {
   const levels = retina ? [100, 50, 25, 13, 7] : [200, 100, 50, 25, 13]
   return {
     layerId: 'fpn',
-    text: 'The top-down path sends coarse context to finer maps. Lateral connections supply the local detail needed to find the smaller person as well as the larger car.',
+    text: 'The backbone gives small maps that know what is in the scene and large ones that know where. The pyramid enlarges the small maps and adds them to the large ones, so every level can recognize objects: the person on fine levels, the car on coarse ones.',
     visual: () => ({ kind: 'maps', maps: levels.map((size) => streetFeatures(Math.min(size, 80))[2]), total: levels.length,
       caption: `One map per level · ${retina ? 'P3–P7' : 'P2–P6'}` }),
   }
@@ -78,126 +78,126 @@ function pyramidStep(retina = false): ExampleStep {
 const rpnSteps: ExampleStep[] = [
   {
     layerId: 'rpn', part: 'Objectness', shape: [1, 3, 200, 200],
-    text: 'Each template gets an objectness score. The brightest locations correspond to anchors near the car and person.',
+    text: 'At each position the network tests a few reference boxes (anchors) and scores how likely each one is to contain an object, of any class. The bright spots are near the car and the person.',
     visual: () => ({ kind: 'image', channels: [confidence(64)], caption: 'One objectness channel on P2 · reduced preview' }),
   },
   {
     layerId: 'rpn', part: 'Proposals', shape: [1, 1000, 4],
-    text: 'Box deltas adjust each template to fit a nearby object. Ranking and suppression pick the proposal boxes passed to the next stage.',
+    text: 'The network also predicts how to move and resize each anchor to fit the object. Boxes are sorted by score, near-duplicates are removed, and the best 1,000 go to the next stage.',
     visual: proposals,
   },
 ]
 
 const boxStep: ExampleStep = {
   layerId: 'roi_heads', part: 'Box head',
-  text: 'RoIAlign samples a 7×7 crop for each proposal. The box head gives each region class scores and refines its coordinates.',
+  text: 'The features of each candidate box are resampled to a fixed 7×7 grid (RoIAlign), so boxes of any size fit the same linear layers. These layers give each box a class and a final correction.',
   visual: detections,
 }
 
 export const examples: WorkedExample[] = [
   classifier('alexnet', 'How does AlexNet see the dog?', [
-    feature('conv1', 'Large 11×11 filters jump four pixels at a time. Some respond to the muzzle or ear outline, leaving a 55×55 map.', 55, 64),
-    feature('pool5', 'Successive filters and max pools leave coarse 6×6 maps. Strong responses around the face survive the downsampling.', 6, 256),
-    hidden('fc1', 'Flattening gathers all 256×6×6 responses into one vector. The first dense layer mixes them into 4,096 features.'),
+    feature('conv1', '64 large filters of 11×11 move four pixels at a time, so the map shrinks from 224×224 to 55×55. Each filter lights up where it finds its pattern, such as the outline of an ear.', 55, 64),
+    feature('pool5', 'After five convolutions and three poolings, only 256 maps of 6×6 remain. Each value describes a large area of the photo, and the strongest ones are around the face of the dog.', 6, 256),
+    hidden('fc1', 'The 256×6×6 = 9,216 values are lined up in one vector, and a linear layer mixes them into 4,096 features. This single layer holds 37.8 million weights, more than half of the network.'),
   ]),
   classifier('vgg16', 'Build up a dog from 3×3 filters', [
-    feature('conv1_1', 'The first 3×3 filters highlight local changes in the fur and along the ears. Padding preserves the initial grid.', 224, 64),
-    feature('pool5', 'Repeated stacks of small filters combine local cues. Five pools reduce the 224×224 grid to 7×7.', 7, 512),
-    hidden('fc1', 'The dense layer reads features from all 49 positions together. Their arrangement now lives in a learned vector.'),
+    feature('conv1_1', '64 small filters of 3×3 react to local changes, in the fur and along the ears. One pixel of padding keeps the size at 224×224, so no detail is lost yet.', 224, 64),
+    feature('pool5', 'Stacking small filters widens the view step by step: edges become textures, then parts of the dog. Five poolings have reduced the map from 224×224 to 7×7.', 7, 512),
+    hidden('fc1', 'A linear layer reads the 512 features of all 49 positions at once, with a separate weight for each. This makes 102.8 million weights, three quarters of the whole network.'),
   ]),
   classifier('googlenet', 'Look at the dog at several scales', [
-    feature('conv1_conv', 'A 7×7 stem filter and stride 2 give a coarser view where the ears and snout are already distinct.', 112, 64),
-    feature('inception3a', 'Four branches process the same feature map. Read the samples left to right as 1×1, reduced 3×3, large-kernel branch, and pooled projection.',
+    feature('conv1_conv', '64 filters of 7×7 move two pixels at a time, which halves the image to 112×112. The outlines of the ears and the snout already stand out.', 112, 64),
+    feature('inception3a', 'Four branches look at the same map at different scales. From left to right: a 1×1 convolution, a 3×3 one, a third branch meant for larger patterns, and a pooling. Each gives its own channels.',
       28, 256, 'inception', 'One map from each of four branches'),
-    feature('inception4e', 'Concatenation keeps every branch along the channel axis. Later blocks can combine detail from one scale with context from another.', 14, 832, 'inception'),
+    feature('inception4e', 'The channels of the four branches are placed side by side: 256 + 320 + 128 + 128 = 832. The next block can then combine a small detail with a larger pattern found at the same place.', 14, 832, 'inception'),
   ]),
   classifier('resnet18', 'Refine features along a shortcut', [
-    feature('stage1_1', 'Two 3×3 convolutions learn a residual correction. Adding the input preserves the original response while sharpening parts of the dog.', 56, 64, 'residual'),
-    feature('stage2_1', 'The first block in this stage halves the grid. A stride-2 shortcut projects the input to the same shape as the correction before addition.', 28, 128, 'residual'),
+    feature('stage1_1', 'Two 3×3 convolutions compute a correction, and the input is added to it. What was already known about the dog is kept, and the block only has to improve it.', 56, 64, 'residual'),
+    feature('stage2_1', 'This block halves the map to 28×28 and doubles the channels to 128. The input no longer has the right shape for the sum, so a 1×1 convolution with stride 2 adapts it.', 28, 128, 'residual'),
   ]),
   classifier('resnet50', 'Follow the bottleneck and its shortcut', [
-    feature('stem_conv', 'The stem samples the image with a stride-2 convolution. Outline and fur patterns produce different early feature maps.', 112, 64),
-    feature('stage1_1', 'The bottleneck reduces the inner width, applies a 3×3 spatial filter, and expands to 256 channels. The map shows the residual branch added to the 1×1 projection.',
+    feature('stem_conv', 'A first convolution of 7×7 with stride 2 halves the image. Its 64 maps separate simple patterns: some show the outline of the dog, others the texture of the fur.', 112, 64),
+    feature('stage1_1', 'A bottleneck block works in three steps: a 1×1 convolution keeps 64 channels, a 3×3 one looks for patterns, and a 1×1 one expands to 256. The input, adapted by its own 1×1 convolution, is then added.',
       56, 256, 'residual', 'Sample maps after F(x) + projection(x)'),
-    feature('stage4_3', 'The final identity skip carries a 7×7 map. Global pooling can now summarize each channel over the whole scene.', 7, 2048, 'residual'),
+    feature('stage4_3', 'The last block outputs 2,048 maps of 7×7. Global average pooling will then keep one number per map: how present this feature is in the photo, wherever it is.', 7, 2048, 'residual'),
   ]),
   classifier('resnext50-32x4d', 'Filter with 32 parallel channel groups', [
-    feature('stage1_1', 'The middle 3×3 conv divides the bottleneck into 32 groups of four channels. Each group can respond to a different pattern, then a 1×1 conv mixes them.',
+    feature('stage1_1', 'The 3×3 convolution is split into 32 groups of 4 channels that do not see each other, which needs 32 times fewer weights. Each group finds its own patterns, then a 1×1 convolution mixes them.',
       56, 256, 'inception', 'Illustrative responses from different channel groups'),
-    feature('stage2_1', 'As in ResNet, a projection brings the shortcut to the same width and resolution as the main path.', 28, 512, 'residual'),
+    feature('stage2_1', 'The map is halved to 28×28 and the channels grow to 512. As in ResNet, a 1×1 convolution gives the input the same shape, so that it can be added to the result.', 28, 512, 'residual'),
   ]),
   classifier('se-resnet50', 'Give the dog’s strongest channels more weight', [
-    squeeze('stage1_1', 256, 16, 'Average each channel across the image, squeeze to 16 features, and excite 256 sigmoid gates. Brighter entries scale their channels more strongly.'),
-    feature('stage2_1', 'Scaling changes the strength of the residual features while keeping the pixel grid. The shortcut is added after the channel gates.', 28, 512, 'residual'),
+    squeeze('stage1_1', 256, 16, 'Each of the 256 channels is averaged over the photo. A small network reduces these averages to 16 values, then outputs one gate between 0 and 1 per channel. Bright values keep their channel, dark ones reduce it.'),
+    feature('stage2_1', 'Each channel is multiplied by its gate: the features useful for this dog stay strong, the others fade. Positions do not change. The input of the block is added afterwards.', 28, 512, 'residual'),
   ]),
   classifier('mobilenet-v2', 'Filter each channel independently', [
-    feature('stage1_1', 'Depthwise filters work on individual channels. A 1×1 linear projection then mixes the responses into 16 output channels.',
+    feature('stage1_1', 'A depthwise convolution applies one 3×3 filter to each channel, without mixing them: only 9 weights per channel. A 1×1 convolution then mixes the results into 16 channels.',
       112, 16, 'depthwise'),
-    feature('stage2_1', 'Expansion creates more channels to filter. The depthwise stride reduces the grid before the narrower output projection.', 56, 24, 'depthwise'),
-    feature('stage2_2', 'This block preserves width and resolution. Its identity shortcut can carry a useful earlier response forward.', 56, 24, 'residual'),
+    feature('stage2_1', 'The block first expands 16 channels to 96, so the cheap depthwise filter has more to work with. It halves the map to 56×56, then a 1×1 convolution compresses the result to 24 channels.', 56, 24, 'depthwise'),
+    feature('stage2_2', 'This block keeps the 24 channels and the 56×56 size, so its input can be added directly to its result, without any extra weight.', 56, 24, 'residual'),
   ]),
   classifier('efficientnet-b0', 'Gate the expanded features inside an MBConv', [
-    feature('stage2_1', 'Expansion provides more maps for depthwise filtering. Each map reacts to its own local pattern.', 56, 24, 'depthwise'),
-    squeeze('stage3_1', 144, 6, 'The 5×5 depthwise convolution filters the 144 expanded channels. The squeeze layer is one quarter of the 24 input channels, then the excitation gates rescale all 144 maps.'),
-    feature('stage3_2', 'Projection restores a compact 40-channel feature map. An identity shortcut adds the matching input.', 28, 40, 'residual'),
+    feature('stage2_1', 'The block expands its 16 channels to 96, then filters each one separately. Every map reacts to its own small pattern, at very low cost.', 56, 24, 'depthwise'),
+    squeeze('stage3_1', 144, 6, 'After a 5×5 depthwise filter, a small branch averages each of the 144 channels, reduces them to 6 values, then outputs one gate per channel. The gates strengthen the channels useful for this photo.'),
+    feature('stage3_2', 'A 1×1 convolution compresses the result to 40 channels. The input has the same shape, so it is added directly.', 28, 40, 'residual'),
   ]),
   {
     presetId: 'faster-rcnn', title: 'Propose boxes, then classify them', input: streetInput(800),
     steps: [pyramidStep(), ...rpnSteps, boxStep],
-    output: 'The illustrated detections are a car box and a person box. The computed chain shape is the fixed set of proposal class logits.',
+    output: 'One box around the car and one around the person, each with a class and a score. The output shape shows the class scores of all 1,000 candidate boxes; most of them are rejected as background.',
   },
   {
     presetId: 'yolov1', title: 'Read detections from a 7×7 grid', input: streetInput(448),
     steps: [
-      { layerId: 'conv24', text: 'The last convolution sees a 7×7 feature map. Its 1,024 channels encode context from across the street scene.',
+      { layerId: 'conv24', text: 'After 24 convolutions, the 448×448 photo has become a 7×7 map with 1,024 features per position. Each position now covers a large part of the street.',
         visual: () => ({ kind: 'maps', maps: streetFeatures(7), total: 1024, caption: 'Selected 7 × 7 feature maps' }) },
-      { layerId: 'head', text: 'Every grid cell predicts two boxes with confidences and one shared set of 20 class scores. Bright cells are near the car and person centers.',
+      { layerId: 'head', text: 'Each of the 49 cells predicts two boxes, a confidence for each, and 20 class scores. The cell that contains the centre of an object is responsible for it: the bright cells are at the centres of the car and the person.',
         visual: () => ({ kind: 'image', channels: [confidence(7, 0.65)], caption: 'Illustrative maximum box confidence per cell' }) },
     ],
-    output: 'A 7×7×30 grid of box values and class scores. High-confidence cells provide the candidate detections.',
+    output: 'A 7×7 grid with 30 numbers per cell: 2 boxes × 5 values + 20 class scores. Only the boxes with a high confidence are kept as detections.',
   },
   {
     presetId: 'retinanet', title: 'Score each anchor across the pyramid', input: streetInput(800),
     steps: [
       pyramidStep(true),
-      { layerId: 'retina_head', text: 'Two towers predict class logits and box offsets from nine anchors at each location. During training, focal loss reduces the influence of easy background examples.',
+      { layerId: 'retina_head', text: 'At each position, nine reference boxes are tested. One branch predicts their class, the other how to correct them. Almost all contain only background, so during training the focal loss reduces the weight of these easy cases.',
         visual: detections },
     ],
-    output: 'Dense class scores and box offsets on each pyramid level. Decoding the strong responses can recover the two illustrated boxes.',
+    output: 'Class scores and box corrections for every anchor of every level. Keeping the highest scores gives the two boxes shown here, the car and the person.',
   },
   {
     presetId: 'fpn', title: 'Add coarse context back into finer maps',
-    input: { kind: 'image', description: 'C2 is the finest feature map from the street scene. The other backbone maps are assumed at coarser scales.',
+    input: { kind: 'image', description: 'Features computed from the street photo by the first stage of a ResNet-50: 256 maps of 200×200, called C2. The three deeper and smaller maps (C3 to C5) are assumed.',
       visual: () => ({ kind: 'maps', maps: streetFeatures(80), total: 256, caption: 'Selected C2 channels · reduced preview' }) },
     steps: [pyramidStep()],
-    output: 'Five maps at different scales. A detection head can look for large and small objects on different levels.',
+    output: 'Five maps, from 200×200 to 13×13, each with 256 channels. A detector looks for small objects on the fine maps and for large ones on the coarse maps.',
   },
   {
     presetId: 'unet-2015', title: 'Trace cell boundaries with cropped skips',
-    input: { kind: 'image', description: 'One 572×572 microscopy tile with several overlapping cell-like structures.', visual: cellImage },
+    input: { kind: 'image', description: 'One 572×572 microscope image in grey levels, with cells that touch and overlap. The network must decide for each pixel whether it belongs to a cell.', visual: cellImage },
     steps: [
       { layerId: 'unet', part: 'Encoder', shape: [1, 1024, 28, 28],
-        text: 'Repeated pooling shrinks the tile. The bottleneck summarizes the position of cell clusters on a 28×28 grid.',
+        text: 'Four poolings shrink the image to 28×28 positions with 1,024 features. Each position sees a large area, enough to recognize a group of cells, but their exact outline is lost.',
         visual: () => {
           const feature = resize(cellImage().channels[0], 28, 28)
           return { kind: 'maps', maps: [conv(feature, kernels.blur), relu(conv(feature, kernels.edgeX))], total: 1024,
             caption: 'Two sample channels at the bottleneck' }
         } },
-      { layerId: 'unet', part: 'Decoder', text: 'The decoder upsamples and fuses each cropped skip at its matching scale. Those finer features help the prediction follow cell boundaries in the central tile.',
+      { layerId: 'unet', part: 'Decoder', text: 'The decoder doubles the size four times. At each level it joins the features that the encoder had saved at that size, cropped to fit. They bring back the precise outlines of the cells.',
         visual: semanticMask },
     ],
-    output: 'Cell and background logits for every pixel of the central 388×388 tile.',
+    output: 'Two scores, cell and background, for every pixel of the central 388×388 area. The border is missing because the convolutions use no padding.',
   },
   {
     presetId: 'mask-rcnn', title: 'Turn one person box into a pixel mask', input: streetInput(800),
     steps: [
       pyramidStep(), ...rpnSteps, boxStep,
       { layerId: 'roi_heads', part: 'Mask crop', shape: [1, 1000, 256, 14, 14],
-        text: 'The mask branch uses a 14×14 RoIAlign crop so more spatial detail survives. Here is a visual proxy for one proposal around the person.', visual: roiCrop },
+        text: 'To draw an outline, the mask branch needs more detail than the classifier, so each box is resampled to 14×14 instead of 7×7. The picture shows one box, around the person.', visual: roiCrop },
       { layerId: 'roi_heads', part: 'Mask logits', shape: [1, 1000, 91, 28, 28],
-        text: 'Convolution and learned upsampling give a 28×28 mask for each class. This preview thresholds the person channel for one proposal.',
+        text: 'Four convolutions and a learned enlargement give one 28×28 mask per class. Only the mask of the predicted class is used: here “person”, with the pixels above the threshold shown.',
         visual: instanceMask },
     ],
-    output: 'Class and box predictions plus a 28×28 mask for each modeled region and class.',
+    output: 'For each detected object: a class, a box, and a mask that is stretched to the size of the box to outline the object in the photo.',
   },
 ]
