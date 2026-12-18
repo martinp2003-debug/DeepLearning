@@ -7,7 +7,6 @@ import {
   listLayerDefs,
   parsePyTorch,
   type PyTorchImport,
-  type Unsupported,
 } from '@/engine'
 import { PRESET_GROUPS, presets } from '@/presets'
 import { extCategoryKey as categoryKey, extCategoryOf as categoryOf, orderByCategory } from '../categories'
@@ -352,7 +351,7 @@ export function ImportPyTorchSheet({
   onClose,
 }: {
   currentInput: string[]
-  onApply: (layers: Draft['layers'], input: string[], skipped: Unsupported[]) => void
+  onApply: (layers: Draft['layers'], input: string[], report: PyTorchImport) => void
   onClose: () => void
 }) {
   const [code, setCode] = useState('')
@@ -366,6 +365,7 @@ export function ImportPyTorchSheet({
   }
 
   const unknownTypes = parsed?.layers.filter((l) => !getLayerDef(l.type)).map((l) => l.type) ?? []
+  const notes = parsed?.warnings.filter((warning) => !parsed.parameterWarnings.includes(warning)) ?? []
   const known = parsed?.layers.filter((l) => getLayerDef(l.type)) ?? []
   const dims = splitShape(shape)
   const first = known[0]?.type
@@ -408,6 +408,14 @@ export function ImportPyTorchSheet({
           {unknownTypes.length > 0 && (
             <p className="text-destructive">Unsupported layer types: {unknownTypes.join(', ')}</p>
           )}
+          {parsed.unverifiedForward && (
+            <p className="font-medium text-destructive">Partial preview: layer order comes from __init__. Forward execution is unverified.</p>
+          )}
+          {parsed.parameterWarnings.length > 0 && (
+            <ul className="list-disc space-y-0.5 pl-5 text-destructive">
+              {parsed.parameterWarnings.map((warning) => <li key={warning}>{warning}</li>)}
+            </ul>
+          )}
           {parsed.unsupported.length > 0 && (
             <div>
               <p className="font-medium text-destructive">
@@ -422,11 +430,11 @@ export function ImportPyTorchSheet({
               </ul>
             </div>
           )}
-          {parsed.warnings.length > 0 && (
+          {notes.length > 0 && (
             <details className="text-[11px] text-muted-foreground">
-              <summary className="cursor-pointer">{parsed.warnings.length} notes</summary>
+              <summary className="cursor-pointer">{notes.length} notes</summary>
               <ul className="mt-1 list-disc pl-4">
-                {parsed.warnings.map((w, i) => (
+                {notes.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
               </ul>
@@ -480,7 +488,7 @@ export function ImportPyTorchSheet({
           disabled={!ready}
           onClick={() => {
             if (!parsed || !ready) return
-            onApply(draftFromLayers(known), dims, parsed.unsupported)
+            onApply(draftFromLayers(known), dims, parsed)
             onClose()
           }}
         >

@@ -12,6 +12,8 @@ import {
   type DraftValue,
   type DType,
   type Framework,
+  readImportNotes,
+  readInputConstraints,
   type LayerInstance,
   type LayerResult,
   type ParamValue,
@@ -19,15 +21,11 @@ import {
 } from '@/engine'
 import { referenceCnn } from '@/presets'
 
-export interface DraftLayer {
-  id: string
-  type: string
+export interface DraftLayer extends Pick<LayerInstance, 'id' | 'type' | 'inputConstraints'> {
   params: Record<string, DraftValue>
 }
 
-export interface Draft {
-  name?: string
-  framework: Framework
+export interface Draft extends Pick<Architecture, 'name' | 'framework' | 'importNotes'> {
   /** Input shape, batch included, raw strings. */
   input: string[]
   layers: DraftLayer[]
@@ -105,12 +103,12 @@ export function draftFromLayers(layers: LayerInstance[]): DraftLayer[] {
     let id = l.id
     if (!id || seen.has(id)) id = newId()
     seen.add(id)
-    return { id, type: l.type, params: draftParamsFor(l.type, l.params) }
+    return { ...l, id, params: draftParamsFor(l.type, l.params) }
   })
 }
 
 export function draftFromArchitecture(a: Architecture): Draft {
-  return { name: a.name, framework: a.framework, input: a.input.map(String), layers: draftFromLayers(a.layers) }
+  return { name: a.name, framework: a.framework, importNotes: a.importNotes, input: a.input.map(String), layers: draftFromLayers(a.layers) }
 }
 
 const coreKey = (d: Draft) => JSON.stringify([d.framework, d.input, d.layers])
@@ -138,10 +136,10 @@ export function buildArchitecture(d: Draft): { arch: Architecture | null; errors
     }
     const r = parseParams(def, l.params)
     if (Object.keys(r.errors).length) errors.layers[l.id] = r.errors
-    layers.push({ id: l.id, type: l.type, params: r.params })
+    layers.push({ ...l, params: r.params })
   })
   if (listErrors(d, errors).length) return { arch: null, errors }
-  return { arch: { version: 1, name: d.name, framework: d.framework, input, layers }, errors }
+  return { arch: { version: 1, name: d.name, framework: d.framework, importNotes: d.importNotes, input, layers }, errors }
 }
 
 /** Errors in visual order. Derived from the draft, so fixed fields and deleted layers drop out at once. */
@@ -252,7 +250,7 @@ export function reducer(s: State, a: Action): State {
     case 'setDtype':
       return { ...s, dtype: a.dtype }
     case 'addLayer':
-      return setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, params: draftParamsFor(a.layerType) }] })
+      return setDraft({ ...d, layers: [...d.layers, { id: a.id ?? newId(), type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) }] })
     case 'removeLayer':
       return withUndo('delete', { ...s, draft: { ...d, layers: d.layers.filter((l) => l.id !== a.id) } })
     case 'duplicateLayer': {
@@ -273,7 +271,7 @@ export function reducer(s: State, a: Action): State {
     }
     case 'changeType':
       return setDraft(
-        { ...d, layers: d.layers.map((l) => (l.id === a.id ? { ...l, type: a.layerType, params: draftParamsFor(a.layerType) } : l)) },
+        { ...d, layers: d.layers.map((l) => (l.id === a.id ? { ...l, type: a.layerType, inputConstraints: undefined, params: draftParamsFor(a.layerType) } : l)) },
         { ...s.errors, layers: { ...s.errors.layers, [a.id]: {} } },
       )
     case 'load': {
@@ -283,7 +281,7 @@ export function reducer(s: State, a: Action): State {
     case 'reset':
       return calculate(withUndo('reset', { ...s, draft: s.origin, errors: emptyErrors() }))
     case 'clearLayers':
-      return calculate(withUndo('clear', { ...s, draft: { ...d, layers: [] }, errors: emptyErrors() }))
+      return calculate(withUndo('clear', { ...s, draft: { ...d, layers: [], importNotes: undefined }, errors: emptyErrors() }))
     case 'undoReset': {
       if (!s.undo) return s
       const back = { ...s, draft: s.undo.draft, undo: undefined, errors: emptyErrors() }
@@ -329,8 +327,11 @@ function normalizeDraft(dr: any): Draft {
   return {
     name: typeof dr.name === 'string' ? dr.name : undefined,
     framework: dr.framework,
+    importNotes: readImportNotes(dr.importNotes),
     input: dr.input.map(String),
-    layers: dr.layers.map((l: DraftLayer) => ({ id: String(l.id), type: String(l.type), params: { ...l.params } })),
+    layers: dr.layers.map((l: DraftLayer) => ({
+      id: String(l.id), type: String(l.type), params: { ...l.params }, inputConstraints: readInputConstraints(l.inputConstraints),
+    })),
   }
 }
 
