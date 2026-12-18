@@ -124,6 +124,8 @@ function preset(id: string, name: string, group: PresetGroup, description: strin
   return { id, name, group, description, architecture, objective }
 }
 
+const tail = (total: string, neck: string) =>
+  `The FPN row also contains ResNet-50 stages C3–C5 (13 bottlenecks, about 23.3M of its ${total} parameters), so it counts the backbone as well as the pyramid neck (about ${neck}).`
 const proposals = 'Models 1,000 proposals per image. Changing R changes activation shapes. The RoI heads share weights across all proposals.'
 export const visionPresets: Preset[] = [
   preset('alexnet', 'AlexNet', classification, 'Torchvision classifier with five convolutional and three fully connected layers.', alexnet),
@@ -135,9 +137,9 @@ export const visionPresets: Preset[] = [
   preset('se-resnet50', 'SE-ResNet-50', classification, 'ResNet-50 v1.5 with channel squeeze-and-excitation at reduction ratio 16.', makeResNet(true, 1, 64, 16)),
   preset('mobilenet-v2', 'MobileNetV2', classification, 'Inverted residuals with linear projections, depthwise convolutions and ReLU6.', mobile(false)),
   preset('efficientnet-b0', 'EfficientNet-B0', classification, 'MBConv blocks with SiLU, 3×3 or 5×5 depthwise kernels, and squeeze-and-excitation.', mobile(true)),
-  preset('faster-rcnn', 'Faster R-CNN', 'Detection', `ResNet-50 FPN. An RPN scores and refines anchors before RoIAlign, classification and box regression. ${proposals}`, detector('rpn'), detectionInput),
+  preset('faster-rcnn', 'Faster R-CNN', 'Detection', `ResNet-50 FPN. An RPN scores and refines anchors before RoIAlign, classification and box regression. ${tail('26.6M', '3.3M')} The RPN row carries P2 forward; its 1,000 proposals appear in the Inside view. ${proposals}`, detector('rpn'), detectionInput),
   preset('yolov1', 'YOLOv1', 'Detection', 'The original PASCAL VOC detector maps a 448×448 image to a 7×7 grid with two box predictions and 20 class scores per cell.', yolo(), [1, 3, 448, 448]),
-  preset('retinanet', 'RetinaNet', 'Detection', 'ResNet-50 FPN with nine anchors per location. Focal loss puts less weight on easy classifications.', detector('retina'), detectionInput,
+  preset('retinanet', 'RetinaNet', 'Detection', `ResNet-50 FPN with nine anchors per location. Focal loss puts less weight on easy classifications. ${tail('27.2M', '3.9M')}`, detector('retina'), detectionInput,
     '\\mathrm{FL}(p_t)=-\\alpha_t(1-p_t)^\\gamma\\log(p_t)'),
   preset('fpn', 'FPN', 'Detection', 'Standalone pyramid neck. Takes C2 and assumes ResNet-50-shaped C3–C5 taps. Shows lateral and top-down fusion into P2–P6.', [
     row('fpn', 'FPN'),
@@ -145,5 +147,5 @@ export const visionPresets: Preset[] = [
   preset('unet-2015', 'U-Net (2015)', 'Segmentation', 'Valid convolutions and cropped skip concatenations turn a 572×572 tile into 388×388 pixel logits.', [
     row('unet', 'UNetClassic'),
   ], [1, 1, 572, 572]),
-  preset('mask-rcnn', 'Mask R-CNN', 'Segmentation', `Faster R-CNN with the per-class mask branch enabled. ${proposals} The diagram applies the mask head to every modeled proposal.`, detector('rpn', true), detectionInput),
+  preset('mask-rcnn', 'Mask R-CNN', 'Segmentation', `Faster R-CNN with the per-class mask branch enabled. ${tail('26.6M', '3.3M')} The RPN row carries P2 forward. ${proposals} The diagram applies the mask head to every modeled proposal.`, detector('rpn', true), detectionInput),
 ]

@@ -1,6 +1,6 @@
 import { n } from '../tex'
-import { DimensionError, type LayerDef } from '../types'
-import { bool, choice, imageShape, imageWith, int, type Tensor, VisionGraph } from './vision-graph'
+import { DimensionError, type ExplainStep, type LayerDef, type Shape } from '../types'
+import { bool, choice, imageShape, imageWith, int, shapeStep, type Tensor, VisionGraph } from './vision-graph'
 
 interface ResidualOptions {
   planes: number
@@ -75,6 +75,44 @@ export function residual(g: VisionGraph, input: Tensor, o: ResidualOptions): Ten
   return g.activate('out', add, 'ReLU')
 }
 
+/** Channel and spatial transitions of a residual block, as formula + substitution + result. */
+function residualDimensions(input: Shape, o: ResidualOptions, output: Shape): ExplainStep[] {
+  const [, , h, w] = input
+  const channels = o.planes * (o.bottleneck ? 4 : 1)
+  const width = Math.floor(o.planes * o.width / 64) * o.groups
+  const project = o.shortcut === 'projection' || o.stride !== 1 || input[1] !== channels
+  const steps: ExplainStep[] = []
+  if (o.bottleneck) {
+    steps.push({
+      label: o.groups > 1 ? 'Width of the grouped 3×3 stage' : 'Width of the 3×3 stage',
+      formula: '\\lfloor \\text{planes}\\cdot\\frac{\\text{width\\_per\\_group}}{64}\\rfloor\\cdot G',
+      substitution: `\\lfloor ${n(o.planes)}\\cdot\\frac{${n(o.width)}}{64}\\rfloor\\cdot ${n(o.groups)}`,
+      result: n(width),
+    })
+  }
+  steps.push(
+    {
+      label: 'Output channels',
+      formula: o.bottleneck ? 'C_{out} = 4\\cdot\\text{planes}' : 'C_{out} = \\text{planes}',
+      substitution: o.bottleneck ? `4\\cdot ${n(o.planes)}` : n(o.planes),
+      result: n(channels),
+    },
+    {
+      label: 'Output size (3×3 convolution with padding 1)',
+      formula: '(H_{out}, W_{out}) = \\left(\\left\\lceil \\frac{H}{s}\\right\\rceil, \\left\\lceil \\frac{W}{s}\\right\\rceil\\right)',
+      substitution: `\\left(\\left\\lceil \\frac{${n(h)}}{${o.stride}}\\right\\rceil, \\left\\lceil \\frac{${n(w)}}{${o.stride}}\\right\\rceil\\right)`,
+      result: `(${n(output[2])}, ${n(output[3])})`,
+    },
+    shapeStep('Channel and spatial transition', '(C_{in}, H, W) \\to (C_{out}, H_{out}, W_{out})', input.slice(1), output.slice(1)),
+    {
+      label: project ? 'Shortcut: 1×1 convolution + BatchNorm, because the shape changes' : 'Shortcut: identity, the shape is unchanged',
+      formula: project ? 'y = F(x) + \\operatorname{BN}(W_s \\ast x)' : 'y = F(x) + x',
+      result: project ? '\\text{projection}' : '\\text{identity}',
+    },
+  )
+  return steps
+}
+
 export const RESNET50_STAGES = [[64, 3], [128, 4], [256, 6], [512, 3]] as const
 
 export function residualStage(parent: VisionGraph, input: Tensor, stage: number) {
@@ -116,7 +154,15 @@ function residualDef(bottleneck: boolean): LayerDef {
         width: bottleneck ? p.width_per_group as number : 64,
         reduction: p.se as number, shortcut: p.shortcut as string, bottleneck,
       })
-      const dimensions = groups > 1 ? [{ label: 'Cardinality', formula: 'G', result: n(groups) }] : []
+      const options: ResidualOptions = {
+        planes: p.planes as number, stride: p.stride as number, groups,
+        width: bottleneck ? p.width_per_group as number : 64,
+        reduction: p.se as number, shortcut: p.shortcut as string, bottleneck,
+      }
+      const dimensions = [
+        ...(groups > 1 ? [{ label: 'Cardinality', formula: 'G', result: n(groups) }] : []),
+        ...residualDimensions(x.shape, options, y.shape),
+      ]
       return g.finish(type, bottleneck ? type : 'Basic block', y, undefined, dimensions)
     },
   }
@@ -146,10 +192,31 @@ const invertedResidual: LayerDef = {
     x = normalizedConv(g, 'dw', `${kernel}×${kernel} depthwise`, x, expanded, kernel, stride, expanded, activation)
     if (reduction > 0) x = seBranch(g, x, Math.max(1, Math.floor(channels / reduction)), activation)
     const y = normalizedConv(g, 'project', '1×1 project', x, out, 1)
-    if (channels !== out || stride !== 1) return g.finish('mbconv', 'Inverted residual', y)
+    const shortcut = channels === out && stride === 1
+    const dimensions: ExplainStep[] = [
+      {
+        label: 'Depthwise channels',
+        formula: 'C_{mid} = t\\cdot C_{in}',
+        substitution: `${n(p.expansion as number)}\\cdot ${n(channels)}`,
+        result: n(expanded),
+      },
+      {
+        label: 'Output size (depthwise convolution with padding ⌊k/2⌋)',
+        formula: '(H_{out}, W_{out}) = \\left(\\left\\lceil \\frac{H}{s}\\right\\rceil, \\left\\lceil \\frac{W}{s}\\right\\rceil\\right)',
+        substitution: `\\left(\\left\\lceil \\frac{${n(input[2])}}{${stride}}\\right\\rceil, \\left\\lceil \\frac{${n(input[3])}}{${stride}}\\right\\rceil\\right)`,
+        result: `(${n(Math.ceil(input[2] / stride))}, ${n(Math.ceil(input[3] / stride))})`,
+      },
+      shapeStep('Channel and spatial transition', '(C_{in}, H, W) \\to (C_{out}, H_{out}, W_{out})', input.slice(1), [out, Math.ceil(input[2] / stride), Math.ceil(input[3] / stride)]),
+      {
+        label: shortcut ? 'Identity shortcut: stride 1 and the channel count is unchanged' : 'No shortcut: the stride or the channel count changes',
+        formula: shortcut ? 'y = F(x) + x' : 'y = F(x)',
+        result: shortcut ? '\\text{identity}' : '\\text{none}',
+      },
+    ]
+    if (!shortcut) return g.finish('mbconv', 'Inverted residual', y, undefined, dimensions)
     const sum = g.show('sum', 'Add shortcut', 'residual', y.shape, [y], { formula: 'y=F(x)+x' })
     g.edges.push({ from: source.id, to: sum.id, kind: 'residual' })
-    return g.finish('mbconv', 'Inverted residual', sum)
+    return g.finish('mbconv', 'Inverted residual', sum, undefined, dimensions)
   },
 }
 
@@ -174,18 +241,25 @@ const inception: LayerDef = {
       return g.block(id, label, [x], block, f(block, source))
     }
     const layer = (b: VisionGraph, id: string, source: Tensor, out: number, kernel: number) =>
-      b.activate(`${id}_relu`, convNorm(b, id, `${kernel}×${kernel} conv`, source, out, kernel), 'ReLU')
+      b.activate(`${id}_relu`, convNorm(b, id, id === 'reduce' ? '1×1 reduce' : id === 'project' ? '1×1 projection' : `${kernel}×${kernel} conv`, source, out, kernel), 'ReLU')
     const large = p.torchvision_3x3 ? 3 : 5
     const branches = [
       branch('branch1', '1×1', (b, s) => layer(b, 'conv', s, p.channels_1x1 as number, 1)),
       branch('branch2', '1×1 → 3×3', (b, s) => layer(b, 'conv', layer(b, 'reduce', s, p.reduce_3x3 as number, 1), p.channels_3x3 as number, 3)),
-      branch('branch3', `1×1 → ${large}×${large}`, (b, s) => layer(b, 'conv', layer(b, 'reduce', s, p.reduce_5x5 as number, 1), p.channels_5x5 as number, large)),
+      branch('branch3', p.torchvision_3x3 ? '1×1 → 3×3 (5×5 repl.)' : '1×1 → 5×5', (b, s) => layer(b, 'conv', layer(b, 'reduce', s, p.reduce_5x5 as number, 1), p.channels_5x5 as number, large)),
       branch('branch4', 'Pool → 1×1', (b, s) => layer(b, 'project',
         b.op('pool', '3×3 max pool', 'elementwise', s, 'MaxPool2d', { kernel_size: 3, stride: 1, padding: 1 }), p.pool_projection as number, 1)),
     ]
-    const output = g.show('out', 'Concatenate channels', 'concat', imageWith(input, branches.reduce((sum, b) => sum + b.shape[1], 0)), branches)
-    return g.finish('inception', 'Inception v1', output, undefined,
-      [{ label: 'Output channels', formula: 'C_{out}=C_1+C_2+C_3+C_4', substitution: branches.map((b) => n(b.shape[1])).join('+'), result: n(output.shape[1]) }])
+    const output = g.show('out', 'Concatenate channels', 'concat', imageWith(input, branches.reduce((sum, b) => sum + b.shape[1], 0)), branches,
+      { formula: 'y=[\\,b_1\\,\\Vert\\,b_2\\,\\Vert\\,b_3\\,\\Vert\\,b_4\\,]' })
+    return g.finish('inception', 'Inception v1', output, undefined, [
+      { label: 'Output channels', formula: 'C_{out}=C_1+C_2+C_3+C_4', substitution: branches.map((b) => n(b.shape[1])).join('+'), result: n(output.shape[1]) },
+      { label: 'Spatial size: every branch uses padding ⌊k/2⌋ and stride 1', formula: '(H_{out}, W_{out}) = (H, W)', result: `(${n(input[2])}, ${n(input[3])})` },
+      shapeStep('Channel and spatial transition', '(C_{in}, H, W) \\to (C_{out}, H, W)', input.slice(1), output.shape.slice(1)),
+      ...(p.torchvision_3x3
+        ? [{ label: 'Torchvision replaces the 5×5 kernel of branch 3 by a 3×3 kernel', formula: '5{\\times}5 \\to 3{\\times}3', result: `${n(p.channels_5x5 as number)}\\ \\text{channels}` }]
+        : []),
+    ])
   },
 }
 
