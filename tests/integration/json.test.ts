@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { exportArchitecture, importArchitecture, KNOWN_LAYER_TYPES } from './json'
-import '../index' // registers the built-in layers
-import { referenceCnn } from '../../presets'
+import { exportArchitecture, importArchitecture, KNOWN_LAYER_TYPES } from '@/engine/io/json'
+import '@/engine' // registers the built-in layers
+import { referenceCnn } from '@/presets'
 
 const valid = {
   version: 1,
