@@ -104,8 +104,25 @@ describe('BatchNorm', () => {
     const kr = run([8, 7, 5, 5], 'BatchNorm2d', {}, 'keras')
     expect(kr.totalTrainable + kr.totalNonTrainable).toBe(28) // Keras: 4C
     const label = (r: typeof pt) => r.layers[0].explain[1].steps.at(-1)!.label
-    expect(label(pt)).toBe('Total PyTorch')
-    expect(label(kr)).toBe('Total Keras')
+    expect(label(pt)).toBe('Buffers (not trained)')
+    expect(label(kr)).toBe('Total Keras (Param #)')
+  })
+  it('Keras separates trainable from non-trainable and agrees with the table', () => {
+    const kr = run([8, 7, 5, 5], 'BatchNorm2d', {}, 'keras')
+    const steps = kr.layers[0].explain[1].steps
+    const train = steps.find((x) => x.label.startsWith('Trainable'))!
+    const non = steps.find((x) => x.label.startsWith('Non-trainable'))!
+    expect(train.result).toBe(String(kr.totalTrainable))
+    expect(non.result).toBe(String(kr.totalNonTrainable))
+  })
+  it('formulas follow affine / track_running_stats instead of a hardcoded 4C', () => {
+    const tex = (o: Record<string, boolean>, fw: 'pytorch' | 'keras') => JSON.stringify(run([8, 7, 5, 5], 'BatchNorm2d', o, fw).layers[0].explain)
+    expect(tex({ affine: false }, 'keras')).not.toContain('4C')
+    expect(tex({ affine: false }, 'keras')).toContain('0 + 2C')
+    expect(tex({ track_running_stats: false }, 'keras')).toContain('2C + 0')
+    expect(tex({ affine: false }, 'pytorch')).not.toContain('2C \\\\;;')
+    const noAffine = run([8, 7, 5, 5], 'BatchNorm2d', { affine: false }).layers[0].explain[0].steps[0]
+    expect(noAffine.formula).not.toContain('\\gamma')
   })
   it('affine=False / track_running_stats=False', () => {
     const r = run([8, 7, 5, 5], 'BatchNorm2d', { affine: false })
@@ -124,6 +141,21 @@ describe('BatchNorm', () => {
     expect(r.layers[0].error).toMatch(/BatchNorm2d/)
     expect(run([1, 4, 2, 3, 3], 'BatchNorm3d').totalTrainable).toBe(8)
     expect(run([1, 4, 3, 3], 'BatchNorm3d').ok).toBe(false)
+  })
+})
+
+describe('LayerNorm explanation never chains into "= 0"', () => {
+  const steps = (p: Record<string, boolean>) => run([3, 4, 5], 'LayerNorm', { normalized_dims: 2, ...p }).layers[0].explain[1].steps
+  it.each([
+    [{ elementwise_affine: false }, 0],
+    [{ bias: false }, 20],
+  ])('%j', (p, gamma) => {
+    const [, g, b, total] = steps(p)
+    // a step with a substitution must not also be a disabled parameter (that rendered "20 = 0")
+    for (const st of [g, b]) if (st.result === '0') expect(st.substitution).toBeUndefined()
+    expect(Number(g.result)).toBe(gamma)
+    expect(b.result).toBe('0')
+    expect(total.result).toBe(String(gamma))
   })
 })
 

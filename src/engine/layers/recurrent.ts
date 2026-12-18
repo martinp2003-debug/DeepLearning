@@ -29,6 +29,9 @@ import {
 
 type Kind = 'RNN' | 'LSTM' | 'GRU'
 
+/** Unicode subscript digits for prose labels (labels are not TeX). */
+const sub = (i: number) => String(i).replace(/\d/g, (d) => '₀₁₂₃₄₅₆₇₈₉'[+d])
+
 const GATES: Record<Kind, number> = { RNN: 1, LSTM: 4, GRU: 3 }
 
 function baseParams(kind: Kind): ParamDef[] {
@@ -145,12 +148,13 @@ function makeRecurrent(kind: Kind): LayerDef {
           terms.push(n(total))
         }
         const per = GH * I + GH * Hout + (proj > 0 ? proj * H : 0) + biasCount
-        const projTex = proj > 0 ? ` + ${n(proj)} \\cdot ${n(H)}` : ''
-        const projSub = proj > 0 ? ` + ${n(proj * H)}` : ''
+        const projTex = proj > 0 ? ' + H_{out}\\,H' : ''
+        const projSub = proj > 0 ? ` + ${n(Hout)}\\cdot${n(H)}` : ''
+        const sizeLabel = l === 0 ? `I${sub(0)} = F = ${fmt(F)}` : `I${sub(l)} = D × output size = ${D} × ${fmt(Hout)}`
         layerSteps.push({
-          label: `Layer ${l} (I_${l} = ${fmt(I)}${l > 0 ? `, i.e. D·H_out = ${D}·${fmt(Hout)}` : ', i.e. F'}), per direction`,
+          label: `Layer ${l} (input size ${sizeLabel}), per direction`,
           formula: `G\\,H\\,(I_${l} + H_{out})${projTex} + \\text{biases}`,
-          substitution: `${G}\\cdot${n(H)}\\cdot(${n(I)} + ${n(Hout)})${projTex} + ${n(biasCount)} = ${n(GH * I)} + ${n(GH * Hout)}${projSub} + ${n(biasCount)}`,
+          substitution: `${G}\\cdot${n(H)}\\cdot(${n(I)} + ${n(Hout)})${projSub} + ${n(biasCount)}`,
           result: n(per),
         })
       }
@@ -174,12 +178,14 @@ function makeRecurrent(kind: Kind): LayerDef {
         : '\\text{bias=False}'
 
       const dimSteps: ExplainStep[] = [
+        { label: 'Directions D', formula: 'D', substitution: '1 + [\\text{bidirectional}]', result: String(D) },
         {
-          label: 'Output size per time step',
-          formula: 'D\\cdot H_{out},\\quad D = 1 + \\mathbb{1}_{\\text{bidirectional}},\\ H_{out} = \\text{proj\\_size} \\text{ if } > 0 \\text{ else } H',
-          substitution: `${D}\\cdot ${n(Hout)}`,
-          result: n(D * Hout),
+          label: proj > 0 ? 'Hidden output size (proj_size > 0)' : 'Hidden output size',
+          formula: 'H_{out}',
+          substitution: proj > 0 ? '\\text{proj\\_size}' : 'H',
+          result: n(Hout),
         },
+        { label: 'Output size per time step', formula: 'D\\cdot H_{out}', substitution: `${D}\\cdot ${n(Hout)}`, result: n(D * Hout) },
         {
           label: 'Output',
           formula: retSeq ? '(N, L, D\\cdot H_{out})' : '(N, D\\cdot H_{out})\\ \\text{(last time step)}',
@@ -189,7 +195,7 @@ function makeRecurrent(kind: Kind): LayerDef {
 
       const totalStep: ExplainStep = {
         label: 'Total: sum over layers and directions',
-        formula: '\\sum_{l=0}^{\\text{num\\_layers}-1}\\ \\sum_{d=1}^{D} \\left[ G\\,H\\,(I_l + H_{out}) + \\text{biases} \\right]',
+        formula: `\\sum_{l=0}^{\\text{num\\_layers}-1}\\ \\sum_{d=1}^{D} \\left[ G\\,H\\,(I_l + H_{out})${proj > 0 ? ' + H_{out}\\,H' : ''} + \\text{biases} \\right]`,
         substitution: terms.length > 1 ? terms.join(' + ') : terms[0],
         result: n(sum),
       }
@@ -206,10 +212,15 @@ function makeRecurrent(kind: Kind): LayerDef {
             },
             {
               label: 'General formula (one layer, one direction)',
-              formula: 'G\\,H\\,(I + H_{out}) + \\text{biases}',
-              substitution: `W_{ih} : G H \\cdot I,\\ \\ W_{hh} : G H \\cdot H_{out}${proj > 0 ? ',\\ \\ W_{hr} : \\text{proj\\_size}\\cdot H' : ''}`,
-              result: `I_0 = F = ${n(F)},\\ \\ I_{l\\ge 1} = D\\cdot H_{out} = ${n(D * Hout)}`,
+              formula: `G\\,H\\,(I + H_{out})${proj > 0 ? ' + H_{out}\\,H' : ''} + \\text{biases}`,
             },
+            { label: 'Input-to-hidden weights', formula: 'G\\,H\\cdot I' },
+            { label: 'Hidden-to-hidden weights', formula: 'G\\,H\\cdot H_{out}' },
+            ...(proj > 0 ? [{ label: 'Projection weights (hidden → proj_size)', formula: 'H_{out}\\cdot H', substitution: `${n(Hout)}\\cdot ${n(H)}`, result: n(Hout * H) }] : []),
+            { label: 'Input size of layer 0', formula: 'I_0', substitution: 'F', result: n(F) },
+            ...(layers > 1
+              ? [{ label: 'Input size of layers 1 and up', formula: 'I_{l\\ge 1}', substitution: `D\\cdot H_{out} = ${D}\\cdot ${n(Hout)}`, result: n(D * Hout) }]
+              : []),
             biasStep,
             ...layerSteps,
             totalStep,

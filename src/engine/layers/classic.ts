@@ -65,7 +65,7 @@ const linear: LayerDef = {
           {
             label: 'Output',
             formula: '(N, \\dots, F) \\to (N, \\dots, \\text{out})',
-            substitution: `${shapeTex(input)} \\to ${shapeTex(output)}`,
+            substitution: `${shapeTex(input)} \\to`,
             result: shapeTex(output),
           },
         ],
@@ -126,7 +126,7 @@ const flatten: LayerDef = {
             substitution: prodTex(merged),
             result: n(product(merged)),
           },
-          { label: 'Output', formula: 'S_{out}', substitution: `${shapeTex(input)} \\to ${shapeTex(output)}`, result: shapeTex(output) },
+          { label: 'Output', formula: 'S_{out}', substitution: `${shapeTex(input)} \\to`, result: shapeTex(output) },
         ],
       },
       noParams,
@@ -287,30 +287,42 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
       const nTrain = affine ? 2 * C : 0
       const nBuf = track ? 2 * C : 0
       const keras = ctx.framework === 'keras'
+      const off = '\\text{affine=False}'
+      const noTrack = '\\text{track\\_running\\_stats=False}'
       const steps: ExplainStep[] = [
-        { label: 'γ (scale)', formula: 'C', substitution: affine ? n(C) : '\\text{affine=False}', result: affine ? n(C) : '0' },
-        { label: 'β (shift)', formula: 'C', substitution: affine ? n(C) : '\\text{affine=False}', result: affine ? n(C) : '0' },
-        {
-          label: 'Running mean and variance',
-          formula: '2C \\ \\text{(non-trainable)}',
-          substitution: track ? `2 \\times ${n(C)}` : '\\text{track\\_running\\_stats=False}',
-          result: n(nBuf),
-        },
+        affine
+          ? { label: 'γ (scale)', formula: 'C', substitution: n(C), result: n(C) }
+          : { label: 'γ (scale)', formula: off, result: '0' },
+        affine
+          ? { label: 'β (shift)', formula: 'C', substitution: n(C), result: n(C) }
+          : { label: 'β (shift)', formula: off, result: '0' },
+        track
+          ? {
+              label: 'Running mean and variance (non-trainable)',
+              formula: '2C',
+              substitution: `2 \\times ${n(C)}`,
+              result: n(nBuf),
+            }
+          : { label: 'Running mean and variance', formula: noTrack, result: '0' },
       ]
+      const trainTex = affine ? '2C' : '0'
+      const bufTex = track ? '2C' : '0'
       if (keras) {
-        steps.push({
-          label: 'Total Keras',
-          formula: '4C = 2C \\ (\\text{trainable}) + 2C \\ (\\text{non-trainable})',
-          substitution: `${n(nTrain)} + ${n(nBuf)}`,
-          result: n(nTrain + nBuf),
-        })
+        steps.push(
+          { label: 'Trainable params (Keras table column)', formula: trainTex, substitution: affine ? `2 \\times ${n(C)}` : undefined, result: n(nTrain) },
+          { label: 'Non-trainable params (moving mean and variance)', formula: bufTex, substitution: track ? `2 \\times ${n(C)}` : undefined, result: n(nBuf) },
+          {
+            label: 'Total Keras (Param #)',
+            formula: `P_{\\text{train}} + P_{\\text{non-train}} = ${trainTex} + ${bufTex}`,
+            substitution: `${n(nTrain)} + ${n(nBuf)}`,
+            result: n(nTrain + nBuf),
+          },
+        )
       } else {
-        steps.push({
-          label: 'Total PyTorch',
-          formula: '\\text{parameters()} = 2C \\;;\\; \\text{buffers} = 2C',
-          substitution: `${n(nTrain)} \\text{ trainable} \\;;\\; ${n(nBuf)} \\text{ buffers}`,
-          result: n(nTrain),
-        })
+        steps.push(
+          { label: 'Trainable (parameters())', formula: trainTex, substitution: affine ? `2 \\times ${n(C)}` : undefined, result: n(nTrain) },
+          { label: 'Buffers (not trained)', formula: bufTex, substitution: track ? `2 \\times ${n(C)}` : undefined, result: n(nBuf) },
+        )
       }
       return {
         output: [...input],
@@ -318,7 +330,7 @@ function makeBatchNorm(dims: 1 | 2 | 3): LayerDef {
         explain: [
           identityDims(input, {
             label: 'Normalization',
-            formula: '\\hat{x} = \\frac{x - \\mu_B}{\\sqrt{\\sigma_B^2 + \\varepsilon}}, \\quad y = \\gamma\\,\\hat{x} + \\beta',
+            formula: `\\hat{x} = \\frac{x - \\mu_B}{\\sqrt{\\sigma_B^2 + \\varepsilon}}, \\quad y = ${affine ? '\\gamma\\,\\hat{x} + \\beta' : '\\hat{x}'}`,
           }),
           { title: 'Parameters', steps },
         ],
@@ -358,15 +370,19 @@ const layerNorm: LayerDef = {
       explain: [
         identityDims(input, {
           label: 'Normalization',
-          formula: 'y = \\frac{x - \\mathrm{E}[x]}{\\sqrt{\\mathrm{Var}[x] + \\varepsilon}}\\,\\gamma + \\beta',
+          formula: `y = \\frac{x - \\mathrm{E}[x]}{\\sqrt{\\mathrm{Var}[x] + \\varepsilon}}${affine ? '\\,\\gamma' : ''}${bias ? ' + \\beta' : ''}`,
         }),
         {
           title: 'Parameters',
           steps: [
             { label: 'Normalized shape', formula: '\\text{normalized\\_shape}', result: shapeTex(shape) },
-            { label: 'γ', formula: '\\prod \\text{normalized\\_shape}', substitution: prodTex(shape), result: affine ? n(m) : '0' },
-            { label: 'β', formula: '\\prod \\text{normalized\\_shape}', substitution: prodTex(shape), result: bias ? n(m) : '0' },
-            { label: 'Total', formula: '\\gamma + \\beta', result: n(total) },
+            affine
+              ? { label: 'γ', formula: '\\prod \\text{normalized\\_shape}', substitution: prodTex(shape), result: n(m) }
+              : { label: 'γ', formula: '\\text{elementwise\\_affine = False}', result: '0' },
+            bias
+              ? { label: 'β', formula: '\\prod \\text{normalized\\_shape}', substitution: prodTex(shape), result: n(m) }
+              : { label: 'β', formula: affine ? '\\text{bias = False}' : '\\text{elementwise\\_affine = False}', result: '0' },
+            { label: 'Total', formula: '\\gamma + \\beta', substitution: `${affine ? n(m) : 0} + ${bias ? n(m) : 0}`, result: n(total) },
           ],
         },
       ],
