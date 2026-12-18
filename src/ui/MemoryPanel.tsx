@@ -22,10 +22,11 @@ interface Props {
   onDtype: (dtype: DType) => void
 }
 
+/** Element count times bytes per element: the only formulas that need a trailing "B" (bytes per element is a count, so the result is in bytes). */
 function term(symbol: string, count: number, dtype: DType, copies?: number) {
   const grouped = String(count).replace(/\B(?=(\d{3})+(?!\d))/g, '\\,')
   const factors = copies === undefined ? [grouped] : [copies, grouped]
-  return `${symbol}=${[...factors, BYTES_PER_ELEMENT[dtype]].join('\\cdot ')}`
+  return `${symbol}=${[...factors, BYTES_PER_ELEMENT[dtype]].join('\\cdot ')}\\ \\text{B}`
 }
 
 function amount(value: number) {
@@ -34,7 +35,7 @@ function amount(value: number) {
 
 export function MemoryPanel({ result, dtype, onDtype }: Props) {
   const [training, setTraining] = useState(false)
-  const [optimizer, setOptimizer] = useState<Optimizer>('sgd')
+  const [optimizer, setOptimizer] = useState<Optimizer>('adam')
   const [trainingPrecision, setTrainingPrecision] = useState<TrainingPrecision>('fp32')
   const mixedPrecision = training ? MIXED.find((d) => trainingPrecision === `mixed-${d}`) : undefined
   const workingDtype = training ? FLOATS.find((d) => d === trainingPrecision) : dtype
@@ -106,7 +107,7 @@ export function MemoryPanel({ result, dtype, onDtype }: Props) {
                   <tr key={id} className={id === 'memory-total' ? 'border-t border-border font-medium' : ''}>
                     <th scope="row" className="py-1 text-left font-medium">
                       {label}
-                      <div className="font-normal text-muted-foreground"><Tex tex={formula} /> <span className="text-[11px]">B</span></div>
+                      <div className="font-normal text-muted-foreground"><Tex tex={formula} /></div>
                     </th>
                     <td className="py-1 text-right font-mono tabular-nums" data-testid={id}>
                       {amount(toMB(bytes))} MB · {amount(toMiB(bytes))} MiB
