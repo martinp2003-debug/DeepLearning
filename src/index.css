@@ -198,3 +198,14 @@ html.dark { color-scheme: dark; }
 @theme inline {
   --font-hand: 'Excalifont', 'Comic Shanns', 'Segoe Print', cursive;
 }
+
+
+/* The Layers sidebar supplies names and shapes. Keep only the active layer's number in 3D. */
+[data-layer-details] { display: contents; }
+[data-layer-number] { display: none; }
+[data-compact-layer-labels] [data-layer-details] { display: none; }
+[data-compact-layer-labels] [data-layer-number] {
+  display: inline;
+  font-family: var(--font-hand);
+  font-size: 15px;
+}

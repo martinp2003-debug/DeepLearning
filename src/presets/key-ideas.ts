@@ -13,7 +13,7 @@ export interface Loss {
   /** A few words. */
   name: string
   /** What the output is compared with. Often a target from the data; for a GAN, the other network. */
-  against: { title: string; detail: string }
+  against: { title: string; detail: string; kind?: 'token-ids' | 'external-model' | 'noise-slice' }
 }
 
 export interface KeyIdea {
@@ -60,7 +60,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'transformer-full': {
     headline: 'Attention lets every token look directly at every other one, with no recurrence.',
-    blocks: ['Transformer'], formula: 'loss', loss: target('cross-entropy per word', 'the correct next word'),
+    blocks: ['Transformer'], formula: 'loss', loss: { name: 'cross-entropy per word', against: { title: 'Target token IDs', detail: 'one correct ID per position', kind: 'token-ids' } },
     terms: [
       { tex: 'y_{<t}', meaning: 'the correct previous words. In training the decoder receives them all at once, and a mask hides the future.' },
       { tex: 'x', meaning: 'the source sentence, read through cross-attention.' },
@@ -139,7 +139,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'dcgan-generator': {
     headline: 'The generator never sees a real image: it learns only from a discriminator trying to catch it.',
-    blocks: [], formula: 'loss', loss: { name: 'fool the discriminator', against: { title: 'Discriminator', detail: 'the other network: real or fake?' } },
+    blocks: [], formula: 'loss', loss: { name: 'fool the discriminator', against: { title: 'Discriminator', detail: 'scores the generated image', kind: 'external-model' } },
     terms: [
       { tex: '\\log D(x)', meaning: 'the discriminator wants a high score for real images.' },
       { tex: '\\log(1-D(G(z)))', meaning: 'it wants a low score for generated ones, and the generator wants the opposite.' },
@@ -147,7 +147,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'wgan-gp-critic': {
     headline: 'The idea is in the loss: the critic gives a score, not a probability, and its slope is kept near 1.',
-    blocks: [], formula: 'loss', loss: { name: 'score gap + gradient penalty', against: { title: 'Fake image', detail: 'its score, from the same critic' } },
+    blocks: [], formula: 'loss', loss: { name: 'score gap + gradient penalty', against: { title: 'Fake score', detail: 'same critic on a generated image' } },
     terms: [
       { tex: '\\mathbb{E}[D(G(z))]-\\mathbb{E}[D(x)]', meaning: 'minimizing it widens the gap between the scores of real and fake images. The gap estimates the distance between the two distributions.' },
       { tex: '\\lambda\\,\\mathbb{E}(\\lVert\\nabla_{\\hat{x}}D(\\hat{x})\\rVert_2-1)^2', meaning: 'gradient penalty: a slope near 1 keeps the estimate valid and the generator always gets a useful gradient.' },
@@ -163,7 +163,7 @@ export const keyIdeas: Record<string, KeyIdea> = {
   },
   'dit-s2': {
     headline: 'A plain Transformer replaces the U-Net, and the timestep steers it through its normalizations.',
-    blocks: ['DiTBlock'], formula: 'loss', loss: DENOISING, terms: NOISE,
+    blocks: ['DiTBlock'], formula: 'loss', loss: { name: DENOISING.name, against: { title: 'Noise target', detail: 'compared with 4 of 8 channels', kind: 'noise-slice' } }, terms: NOISE,
   },
   'ldm-sd15-unet': {
     headline: 'Predicting noise is a simple regression, and doing it in a small latent makes it affordable.',
