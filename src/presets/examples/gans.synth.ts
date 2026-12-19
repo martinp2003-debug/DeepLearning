@@ -4,6 +4,7 @@
  */
 import type { Grid } from './types'
 import { conv, gauss, grid, kernels, luminance, mix, rng } from './synth'
+import { blurEdge } from './autoencoders.synth'
 
 type Rgb = [number, number, number]
 
@@ -115,9 +116,7 @@ export function leaky(g: Grid, slope = 0.2): Grid {
 }
 
 export function blurImage(img: Grid[], passes: number): Grid[] {
-  let out = img
-  for (let i = 0; i < passes; i++) out = out.map((g) => conv(g, kernels.blur))
-  return out
+  return img.map((g) => blurEdge(g, passes))
 }
 
 // ---------- generator / synthesis feature maps ----------
@@ -185,4 +184,38 @@ export function criticTrace(img: Grid[], seed: number): CriticTrace {
 export function noiseVector(n: number, seed: number): Float32Array {
   const r = rng(seed)
   return Float32Array.from({ length: n }, () => gauss(r))
+}
+
+// ---------- pictures that tell a story ----------
+
+/** What a layer's maps "say" so far: the final picture at r×r, with noise that fades as layers refine it. */
+export function preview(face: Grid[], r: number, noise: number, seed: number): Grid[] {
+  const rnd = rng(seed)
+  return face.map((g) => {
+    const s = resample(g, r, r)
+    return grid(r, r, (x, y) => clamp01(s.data[y * r + x] + noise * gauss(rnd)))
+  })
+}
+
+/** One heat picture for a stack of maps: where, on average, the maps respond (absolute value). */
+export function responseMap(maps: Grid[]): Grid {
+  const { w, h } = maps[0]
+  return grid(w, h, (x, y) => maps.reduce((s, m) => s + Math.abs(m.data[y * w + x]), 0) / maps.length)
+}
+
+/** The same face layout with another look (colours, hair): what a different style w does to the same input. */
+export const styleB = (size: number): Grid[] =>
+  faceImage(size, { skin: [0.97, 0.8, 0.66], hair: [0.88, 0.68, 0.28], smile: 0.95, bg: [0.93, 0.78, 0.72], shirt: [0.22, 0.35, 0.72], eye: [0.5, 0.32, 0.15], hairLen: 0.15 })
+
+/** Per-channel scales s = A·w for a style: some channels amplified, others muted. */
+export function styleScales(n: number, seed: number): Float32Array {
+  const rnd = rng(seed)
+  return Float32Array.from({ length: n }, () => 0.2 + 1.6 * rnd())
+}
+
+/** How strongly a picture changes from pixel to pixel: a stand-in for |∇ score| on the pixels. */
+export function gradientMap(img: Grid[]): Grid {
+  const lum = luminance(img)
+  const gx = conv(lum, kernels.edgeX), gy = conv(lum, kernels.edgeY)
+  return conv(grid(lum.w, lum.h, (x, y) => Math.hypot(gx.data[y * lum.w + x], gy.data[y * lum.w + x])), kernels.blur)
 }
