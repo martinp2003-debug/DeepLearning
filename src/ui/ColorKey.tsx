@@ -22,6 +22,11 @@ export function ColorKey() {
                 </li>
               ))}
             </ul>
+            <div className="mt-2 border-t border-dashed border-border pt-2 text-[12px]">
+              <p>3D shapes omit the batch. Box sizes are compressed to fit.</p>
+              <p>Images show channels × height × width. Channels run along the chain, except for U-Net’s rotated preview. Sequences show positions × features, mapped to depth and height.</p>
+              <p>Highlighted windows show one representative input patch and output position. Small patches are enlarged for visibility.</p>
+            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
