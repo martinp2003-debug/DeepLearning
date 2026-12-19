@@ -193,3 +193,67 @@ export function greyOf(latent: Grid[]): Grid {
 export function trajectory(x0: Grid[], eps: Grid[], steps: number[]): Grid[] {
   return steps.map((t) => greyOf(noisy(x0, eps, t === 0 ? 0.9999 : alphaBar(t))))
 }
+
+// ---------- pictures that tell a story ----------
+
+/** A latent (or a noise) as colours: the first three channels. Gain 0.45 keeps the clean latent close to its picture. */
+export const latentRgb = (latent: Grid[], gain = 0.45, grey = 0.35): Grid[] => showRgb(latent, gain, grey)
+
+/** x_t at several steps, as colour pictures: the sampler's trajectory from static to picture. */
+export function rgbPath(x0: Grid[], eps: Grid[], steps: number[]): Grid[][] {
+  return steps.map((t) => noisyRgb(x0, eps, t))
+}
+
+/** x_t as colours. The noisier it is, the more it is shown in grey, so that colour static does not hide the shapes. */
+export function noisyRgb(x0: Grid[], eps: Grid[], t: number): Grid[] {
+  const ab = alphaBar(t)
+  return latentRgb(noisy(x0, eps, ab), 0.45, 0.8 * (1 - ab))
+}
+
+/** x̂₀ = (x_t − √(1−ᾱ)·ε̂) / √ᾱ: the clean latent that a prediction ε̂ implies, if all of it were removed at once. */
+export function cleanGuess(xt: Grid[], epsHat: Grid[], ab: number): Grid[] {
+  const a = Math.sqrt(ab), b = Math.sqrt(1 - ab)
+  return xt.map((g, c) => grid(g.w, g.h, (x, y) => Math.max(-1, Math.min(1, (at(g, x, y) - b * at(epsHat[c], x, y)) / a))))
+}
+
+/** Mean over channels of the squared difference of two stacks of maps. */
+export function squaredGap(a: Grid[], b: Grid[]): Grid {
+  return grid(a[0].w, a[0].h, (x, y) => a.reduce((s, g, c) => s + (at(g, x, y) - at(b[c], x, y)) ** 2, 0) / a.length)
+}
+
+export const meanOf = (g: Grid): number => g.data.reduce((s, v) => s + v, 0) / g.data.length
+
+/** One heat picture for a stack of maps: the mean of their values. */
+export function meanMap(maps: Grid[]): Grid {
+  return grid(maps[0].w, maps[0].h, (x, y) => maps.reduce((s, m) => s + at(m, x, y), 0) / maps.length)
+}
+
+/** Where one patch looks among all the patches of the 16×16 grid, scaled so that the strongest is 1. */
+export function patchHeat(latent: Grid[], from: Patch, seed: number, sigma = 4, content = 3.5, n = 16): Grid {
+  const r = rng(seed)
+  const f = patchContent(latent, from.r, from.c)
+  const raw = grid(n, n, (c, rr) => {
+    const d2 = (from.r - rr) ** 2 + (from.c - c) ** 2
+    return -d2 / (2 * sigma * sigma) + content * likeness(f, patchContent(latent, rr, c)) + 0.3 * r()
+  })
+  const w = softmax(Array.from(raw.data))
+  const top = Math.max(...w)
+  return { ...raw, data: Float32Array.from(w, (v) => v / top) }
+}
+
+/** Cross-attention of one prompt token (here "eyes") over the 16×16 grid: strong on the two eyes of the cat, weak elsewhere. */
+export function eyesHeat(seed: number, n = 16): Grid {
+  const r = rng(seed)
+  return grid(n, n, (x, y) => Math.min(1, Math.max(0, Math.max(...[6.1, 9.9].map((ex) => Math.exp(-((x + 0.5 - ex) ** 2 + (y + 0.5 - 8) ** 2) / 1.6))) + 0.08 * r())))
+}
+
+/** One map per U-Net level: what the features at this size look like (several maps averaged). */
+export function levelMap(xt: Grid[], x0: Grid[], size: number, seed: number, clean: number, soft: number): Grid {
+  return meanMap(levelMaps(xt, x0, size, 6, seed, clean, soft))
+}
+
+/** Edge sketch of the cat as a mask for `overlay` (0 or 1), drawn a little thicker so it stays visible. */
+export function edgeMask(size: number): Grid {
+  const e = edgeHint(size)[0]
+  return grid(size, size, (x, y) => (at(e, x, y) || at(e, x + 1, y) || at(e, x, y + 1) ? 1 : 0))
+}

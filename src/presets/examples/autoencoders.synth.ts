@@ -2,7 +2,7 @@
  * Helpers for the auto-encoder demos (AE, VAE, VQ-VAE). Pure TS, seeded, cheap.
  * Everything here *approximates* what a trained model would produce: right sizes, plausible look.
  */
-import type { Grid } from './types'
+import type { Grid, Point2 } from './types'
 import { conv, gauss, grid, kernels, mix, relu, resize, rng } from './synth'
 
 export function lazy<T>(f: () => T): () => T {
@@ -30,25 +30,60 @@ export function firstMaps(src: Grid, count = 8): Grid[] {
   })
 }
 
-/** A deeper stride-2 conv: each output map mixes some input maps, then filters them with a random 3×3 kernel. */
+/** A deeper stride-2 conv: each output map mixes some input maps, then filters them with a random 3×3 kernel. Draws again when ReLU would leave an empty map. */
 export function stridedMaps(prev: Grid[], count: number, seed: number): Grid[] {
   const r = rng(seed)
-  return Array.from({ length: count }, () => {
+  const draw = () => {
     const w = prev.map(() => (r() < 0.4 ? gauss(r) : 0))
     const k = Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => gauss(r) / 2))
     return relu(conv(mix(prev, w), k, 2, 1))
+  }
+  return Array.from({ length: count }, () => {
+    let m = draw()
+    for (let i = 0; i < 12 && m.data.filter((v) => v > 0).length < 0.15 * m.data.length; i++) m = draw()
+    return m
   })
 }
 
-/** Maps of a decoder stage: the picture seen at size `s`, re-weighted per channel (+ a little noise). Sharper as `s` grows. */
-export function decoderMaps(target: Grid, size: number, count: number, seed: number, noise = 0.08): Grid[] {
+/** Maps of a decoder stage before the ReLU: the picture seen at size `s`, re-weighted per channel (+ a little noise). Sharper as `s` grows. */
+export function decoderMapsRaw(target: Grid, size: number, count: number, seed: number, noise = 0.08): Grid[] {
   const r = rng(seed)
   const base = resize(blurEdge(target, size <= 7 ? 2 : 1), size, size)
   return Array.from({ length: count }, () => {
     const a = r() < 0.5 ? 1 : -0.4
-    const b = gauss(r) * 0.3
-    return relu(grid(size, size, (x, y) => a * base.data[y * size + x] + b + noise * gauss(r)))
+    // The bias keeps inverted maps mostly positive: ReLU would empty them.
+    const b = a > 0 ? gauss(r) * 0.15 : 0.45 + gauss(r) * 0.05
+    return grid(size, size, (x, y) => a * base.data[y * size + x] + b + noise * gauss(r))
   })
+}
+
+export const decoderMaps = (target: Grid, size: number, count: number, seed: number, noise = 0.08): Grid[] =>
+  decoderMapsRaw(target, size, count, seed, noise).map(relu)
+
+/** Squared difference of two pictures, as one grid. */
+export const squaredError = (a: Grid, b: Grid): Grid => grid(a.w, a.h, (x, y) => (a.data[y * a.w + x] - b.data[y * a.w + x]) ** 2)
+
+/** Nearest-neighbour enlargement of a small picture, so each cell stays a sharp square. */
+export const cells = (rgb: Grid[], size: number): Grid[] => rgb.map((g) => resize(g, size, size))
+
+/**
+ * A 2-D slice of a VQ-VAE codebook: `count` entries on a jittered lattice, and a few encoder vectors
+ * placed near some of them. The code of a vector is its nearest entry in this slice, by construction.
+ */
+export function codebookSlice(count: number, picks: number[], seed: number): { codes: Point2[]; vectors: { at: Point2; code: number }[] } {
+  const r = rng(seed)
+  const side = Math.ceil(Math.sqrt(count))
+  const codes: Point2[] = Array.from({ length: count }, (_, i) => [
+    ((i % side) - (side - 1) / 2) * 0.9 + (r() - 0.5) * 0.5,
+    (Math.floor(i / side) - (side - 1) / 2) * 0.9 + (r() - 0.5) * 0.5,
+  ])
+  const vectors = picks.map((p) => {
+    const at: Point2 = [codes[p][0] + (r() - 0.5) * 0.7, codes[p][1] + (r() - 0.5) * 0.7]
+    let best = 0
+    codes.forEach((c, i) => { if (Math.hypot(c[0] - at[0], c[1] - at[1]) < Math.hypot(codes[best][0] - at[0], codes[best][1] - at[1])) best = i })
+    return { at, code: best }
+  })
+  return { codes, vectors }
 }
 
 /** What the decoder paints: the digit, slightly blurred (the code lost the fine details) and re-contrasted. */
