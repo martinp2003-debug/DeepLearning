@@ -9,10 +9,7 @@ export function fitScene(camera: THREE.PerspectiveCamera, controls: OrbitControl
   const center = box.getCenter(new THREE.Vector3())
   const dir = new THREE.Vector3(...viewDir).normalize()
   if (diagram) return fitDiagram(camera, controls, box, center, dir, width, height, diagram.items, diagram.framePoints)
-  const corners: THREE.Vector3[] = []
-  for (const x of [box.min.x, box.max.x])
-    for (const y of [box.min.y, box.max.y])
-      for (const z of [box.min.z, box.max.z]) corners.push(new THREE.Vector3(x, y, z))
+  const corners = cornersOf(box.min.toArray(), box.max.toArray())
   camera.aspect = width / height
   camera.updateProjectionMatrix()
   let dist = 1

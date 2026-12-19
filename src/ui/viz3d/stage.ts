@@ -6,7 +6,8 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { type StageItem, type V3, type ThemeName, THEMES, disposeTree, highlightItems } from './stage/scene'
+import { type StageItem, type V3, type ThemeName, THEMES, disposeTree } from './stage/scene'
+import { highlightItems, pulseItems, type Pulse } from './stage/highlights'
 import type { Rect } from './labels'
 import { type PointerPress, pick, isClick } from './stage/picking'
 import { createOverlay, updateLabels } from './stage/overlay'
@@ -14,6 +15,8 @@ import { fitScene } from './stage/camera'
 
 export { type ThemeName, THEMES, type V3, type Solid, type StageItem, lineGeometry, addSolid, disposeTree } from './stage/scene'
 export { HAND_FONT, MONO_FONT, labelStyle } from './stage/overlay'
+
+const DEFAULT_VIEW_DIR: V3 = [0.35, 0.5, 1]
 
 export interface StageOptions {
   /** Labels take pointer events (click = click on the block). */
@@ -39,14 +42,17 @@ export class Stage {
   private content: THREE.Group | null = null
   private items: StageItem[] = []
   private meshes: THREE.Mesh[] = []
+  private fallbackMeshes: THREE.Mesh[] = []
   private keyOfMesh = new Map<THREE.Object3D, string>()
   private readonly bounds = new THREE.Box3()
   /** Points fit() keeps in view besides the items (curves between the blocks). */
   private framePoints: V3[] = []
   private labelObstacles: [V3, V3][] = []
+  private spreadLabels = false
   /** Screen rectangles (px, relative to the host) that labels must not cover: floating demo card, buttons. */
   screenObstacles: () => Rect[] = () => []
-  private viewDir: V3 = [0.35, 0.5, 1]
+  compactLayerLabels = false
+  private viewDir: V3 = DEFAULT_VIEW_DIR
   private raf = 0
   private fitPending = false
   /** The user has not moved the camera since the last fit: a new size re-fits the diagram. */
@@ -58,6 +64,7 @@ export class Stage {
   private stickyKey: string | null = null
   private selectedKey: string | null = null
   private theme: ThemeName = 'light'
+  private pulses: ReadonlyMap<string, Pulse> = new Map()
   private readonly ro: ResizeObserver
   private readonly raycaster = new THREE.Raycaster()
   private readonly target: HTMLElement
@@ -68,7 +75,12 @@ export class Stage {
   /** A genuine click (not a drag or orbit) on empty space. */
   onBackground: () => void = () => {}
   /** Called after the highlights changed, to restyle things that are not items (edges). */
-  onHighlight: (selected: string | null, theme: ThemeName) => void = () => {}
+  onHighlight: (selected: string | null, theme: ThemeName, hovered: string | null) => void = () => {}
+
+  /** After fit() framed the scene, before the frame is drawn: the place to move the view away from an overlay. */
+  onFit: () => void = () => {}
+  /** After each frame, with the camera up to date: the place to move HTML that follows a block. */
+  onFrame: () => void = () => {}
 
   constructor(private readonly host: HTMLDivElement, private readonly options: StageOptions = {}) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -107,7 +119,7 @@ export class Stage {
   /* ---------- scene content ---------- */
 
   /** Replace the content. `bounds` is what fit() frames, seen from `viewDir`. The stage owns and disposes `group`. */
-  setContent(group: THREE.Group, items: StageItem[], bounds: { min: V3; max: V3; points?: V3[]; labelObstacles?: [V3, V3][] }, theme: ThemeName, fit: boolean, viewDir?: V3): void {
+  setContent(group: THREE.Group, items: StageItem[], bounds: { min: V3; max: V3; points?: V3[]; labelObstacles?: [V3, V3][]; spreadLabels?: boolean }, theme: ThemeName, fit: boolean, viewDir?: V3): void {
     this.clearContent()
     this.theme = theme
     this.scene.background = new THREE.Color(THEMES[theme].bg)
@@ -119,14 +131,16 @@ export class Stage {
     for (const it of items) {
       if (it.label) this.overlay.appendChild(it.label)
       for (const s of it.solids) {
-        this.meshes.push(s.mesh)
+        const picks = it.fallbackPick ? this.fallbackMeshes : this.meshes
+        picks.push(s.mesh)
         this.keyOfMesh.set(s.mesh, it.key)
       }
     }
     this.framePoints = bounds.points ?? []
     this.labelObstacles = bounds.labelObstacles ?? []
+    this.spreadLabels = !!bounds.spreadLabels
     this.bounds.set(new THREE.Vector3(...bounds.min), new THREE.Vector3(...bounds.max))
-    if (viewDir) this.viewDir = viewDir
+    this.viewDir = viewDir ?? DEFAULT_VIEW_DIR
     if (fit) this.fitPending = true
     this.applyHighlights()
     this.requestRender()
@@ -140,6 +154,7 @@ export class Stage {
     }
     this.items = []
     this.meshes = []
+    this.fallbackMeshes = []
     this.keyOfMesh.clear()
     this.overlay.replaceChildren()
   }
@@ -148,13 +163,21 @@ export class Stage {
 
   private applyHighlights(): void {
     highlightItems(this.items, this.theme, this.selectedKey, this.hoverKey, this.stickyKey)
-    this.onHighlight(this.selectedKey, this.theme)
+    pulseItems(this.items, this.pulses)
+    this.onHighlight(this.selectedKey, this.theme, this.hoverKey)
   }
 
   /** Keep a block highlighted like a hovered one after the pointer left it (the app remembers the last hovered block). */
   setSticky(key: string | null): void {
     if (key === this.stickyKey) return
     this.stickyKey = key
+    this.applyHighlights()
+    this.requestRender()
+  }
+
+  /** Swell and tint blocks, by key, until the next call. An empty map puts everything back to rest. */
+  setPulses(pulses: ReadonlyMap<string, Pulse>): void {
+    this.pulses = pulses
     this.applyHighlights()
     this.requestRender()
   }
@@ -171,10 +194,12 @@ export class Stage {
   fit(): void {
     if (this.width === 0 || this.height === 0 || this.items.length === 0) return
     this.untouched = true
+    this.camera.clearViewOffset()
     fitScene(this.camera, this.controls, this.bounds, this.viewDir, this.width, this.height, this.options.diagram ? {
       items: this.items,
       framePoints: this.framePoints,
     } : undefined)
+    this.onFit()
     this.requestRender()
   }
 
@@ -212,24 +237,25 @@ export class Stage {
     }
     this.renderer.render(this.scene, this.camera)
     updateLabels({
-      camera: this.camera, width: this.width, height: this.height, diagram: this.options.diagram,
+      camera: this.camera, width: this.width, height: this.height, diagram: this.options.diagram, spread: this.spreadLabels, compact: this.compactLayerLabels,
       items: this.items, labelObstacles: this.labelObstacles, screenObstacles: () => this.screenObstacles(),
       hoverKey: this.hoverKey, selectedKey: this.selectedKey, leadersPath: this.leaders, theme: this.theme,
     })
+    this.onFrame()
   }
 
 
   /* ---------- pointer interaction ---------- */
 
   private pick(e: MouseEvent): string | null {
-    return pick(e, this.options.interactiveLabels ? this.items : [], this.renderer.domElement, this.camera, this.raycaster, this.meshes, this.keyOfMesh)
+    return pick(e, this.options.interactiveLabels ? this.items : [], this.renderer.domElement, this.camera, this.raycaster, this.meshes, this.keyOfMesh, this.fallbackMeshes)
   }
 
   private onGesture = (): void => {
     this.untouched = false
   }
 
-  private setHover(key: string | null): void {
+  setHover(key: string | null): void {
     if (key === this.hoverKey) return
     this.hoverKey = key
     this.target.style.cursor = key ? 'pointer' : 'grab'
