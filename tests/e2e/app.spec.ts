@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { openInput, openLayer } from './helpers'
+import { openInput, openLayer, revealLayers } from './helpers'
 
 /** Conv-only draft so the tests do not depend on other layer types being registered. */
 const draft = {
@@ -122,7 +122,10 @@ test('emptying a field is allowed; Calculate reports the error and keeps old res
   await expect(field).toHaveValue('')
   await expect(field).toBeFocused()
   await expect(total(page)).toHaveText('9 472')
+  await page.getByTestId('panel-toggle').click()
+  await expect(page.getByTestId('left-panel')).toBeHidden()
   await page.getByTestId('calc-button').click()
+  await expect(page.getByTestId('left-panel')).toBeVisible()
   await expect(page.getByTestId('parse-errors')).toBeVisible()
   await expect(field).toHaveAttribute('aria-invalid', 'true')
   await expect(total(page)).toHaveText('9 472')
@@ -230,6 +233,7 @@ test('PyTorch import follows LeNet forward and calculates both uses of its pool'
   await expect(page.getByTestId('import-pytorch-report')).toContainText('12 layers recognized')
   await expect(page.getByTestId('import-pytorch-unsupported')).toHaveCount(0)
   await page.getByTestId('import-pytorch-apply').click()
+  await revealLayers(page)
   await expect(page.getByTestId('layer-row-pool')).toBeVisible()
   await expect(page.getByTestId('layer-row-pool_2')).toBeVisible()
   await expect(page.getByTestId('summary-total-params')).toHaveText('61 706')
@@ -309,6 +313,7 @@ test('reset restores the loaded preset, clear removes all layers, undo reverts',
   await page.reload()
   const params = page.getByTestId('summary-total-params')
   await expect(params).toContainText('1 676 602')
+  await revealLayers(page)
   await page.getByTestId('clear-layers').click()
   await expect(page.getByTestId('layer-count')).toHaveText('0 layers')
   await page.getByTestId('undo-reset').click()

@@ -55,6 +55,7 @@ test('Mask R-CNN demo steps from anchor scores to an instance mask', async ({ pa
   await expect(shape).toHaveText('(1, 1000, 256, 14, 14)')
   await next.click()
   await expect(shape).toHaveText('(1, 1000, 91, 28, 28)')
-  await expect(page.getByTestId('demo-frame').locator('canvas')).toHaveAttribute('width', '28')
+  await expect(page.getByTestId('demo-frame').locator('canvas').last()).toHaveAttribute('width', '28')
+  await next.click()
   await expect(page.getByTestId('demo-output')).toBeVisible()
 })

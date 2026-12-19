@@ -1,19 +1,21 @@
-import type { RunResult } from '@/engine'
+import type { Internals, LayerInstance, RunResult } from '@/engine'
 import type { Loss } from '@/presets/key-ideas'
-import { type DemoStop, demoCardWidth, useDemoOverlay } from './network/useDemoOverlay'
-import { useRef, useState, useMemo, useEffect } from 'react'
+import { type DemoStop, useDemoOverlay } from './network/useDemoOverlay'
+import { useRef, useState, useMemo, useEffect, type ReactNode } from 'react'
 import { Stage } from './stage'
 import { type Layout, LOSS_ID, computeLayout } from './layout'
-import type { Rect } from './labels'
-import * as THREE from 'three'
+import { CARD_INSET, useDemoDock } from './network/useDemoDock'
 import { buildNetwork, DENSE_BLOCKS } from './network/scene'
 import { type V3, THEMES } from './stage/scene'
 import { HAND_FONT } from './stage/overlay'
+import { ROLES } from '../palette'
 
 export type { DemoStop } from './network/useDemoOverlay'
 
 export interface Network3DProps {
   result: RunResult
+  layers?: readonly LayerInstance[]
+  compactLabels?: boolean
   theme: 'light' | 'dark'
   /** Layer types that make the loaded model special. Keep the reference stable: it rebuilds the scene. */
   keyBlocks: readonly string[]
@@ -26,26 +28,30 @@ export interface Network3DProps {
   onOpenLoss?: () => void
   /** The loss is being explained: keep the error visible on its way back. */
   lossOpen?: boolean
-  /** Worked demo: the input travels as a glowing packet, the current output floats above its block. */
+  /** Worked demo: the input travels as a glowing packet, then the error sweeps back over the blocks. */
   demo?: DemoStop | null
+  /** Card docked in the top right corner, given the room it may take. The network is framed around it. */
+  renderCard?: (room: { width: number; height: number }) => ReactNode
+  /** The card is unfolded: it needs room, and points at the current block. */
+  cardOpen?: boolean
 }
 
-export default function Network3D({ result, theme, keyBlocks, selectedId, onSelect, onOpenInside, loss, onOpenLoss, lossOpen, demo }: Network3DProps) {
+export default function Network3D({ result, layers, compactLabels = false, theme, keyBlocks, selectedId, onSelect, onOpenInside, loss, onOpenLoss, lossOpen, demo, renderCard, cardOpen = false }: Network3DProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const insideBtnRef = useRef<HTMLButtonElement>(null)
   const resetBtnRef = useRef<HTMLButtonElement>(null)
   const sceneRef = useRef<Stage | null>(null)
   const lastLayout = useRef<Layout | null>(null)
   const [unavailable, setUnavailable] = useState(false)
-  const layout = useMemo(() => computeLayout(result, loss), [result, loss])
-  const demoOn = !!demo
-  const lastDemoOn = useRef(false)
+  const layout = useMemo(() => computeLayout(result, loss, layers), [result, loss, layers])
+  const hasCard = !!demo && !!renderCard
+  const docked = hasCard && cardOpen
 
   // Mount: create the renderer once.
   useEffect(() => {
     let s: Stage
     try {
-      s = new Stage(hostRef.current!)
+      s = new Stage(hostRef.current!, { interactiveLabels: true })
     } catch {
       hostRef.current?.replaceChildren()
       setUnavailable(true)
@@ -59,50 +65,25 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
     }
   }, [])
 
-  // Labels never cover the floating demo card or the buttons: hand their screen rectangles to the stage.
   useEffect(() => {
-    const s = sceneRef.current
-    if (!s) return
-    s.screenObstacles = () => {
-      const host = hostRef.current
-      if (!host) return []
-      const hr = host.getBoundingClientRect()
-      const out: Rect[] = []
-      for (const b of [insideBtnRef.current, resetBtnRef.current]) {
-        if (!b) continue
-        const r = b.getBoundingClientRect()
-        out.push({ l: r.left - hr.left - 4, r: r.right - hr.left + 4, t: r.top - hr.top - 4, b: r.bottom - hr.top + 4 })
-      }
-      const card = demoObjects.current?.card
-      if (card) {
-        const cam = s.camera
-        cam.updateMatrixWorld()
-        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
-        const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
-        const pts = [-1, 1].flatMap((sx) =>
-          [-1, 1].map((sy) => {
-            const p = card.position.clone().addScaledVector(right, (sx * card.scale.x) / 2).addScaledVector(up, (sy * card.scale.y) / 2).project(cam)
-            return { x: (p.x * 0.5 + 0.5) * host.clientWidth, y: (-p.y * 0.5 + 0.5) * host.clientHeight }
-          }),
-        )
-        out.push({
-          l: Math.min(...pts.map((p) => p.x)) - 4,
-          r: Math.max(...pts.map((p) => p.x)) + 4,
-          t: Math.min(...pts.map((p) => p.y)) - 4,
-          b: Math.max(...pts.map((p) => p.y)) + 4,
-        })
-      }
-      return out
-    }
-    s.requestRender()
-  }, [])
+    const stage = sceneRef.current
+    if (!stage) return
+    stage.compactLayerLabels = compactLabels
+    stage.requestRender()
+  }, [compactLabels])
 
-  const hasInside = useMemo(() => new Set(result.layers.filter((l) => l.internals && !l.error).map((l) => l.id)), [result])
+  const hasInside = useMemo(() => {
+    const byId = new Map<string, Internals>()
+    for (const layer of result.layers) if (layer.internals && !layer.error) byId.set(layer.id, layer.internals)
+    return byId
+  }, [result])
 
   // Sticky hover: the last block with internals the pointer passed over drives the "Open inside view"
   // button, so the pointer can travel to it without a click. It never touches `selectedId` (the table).
   const [lossHovered, setLossHovered] = useState(false)
+  const training = !!demo && demo.phase !== 'forward'
   const showReturn = useRef<((visible: boolean) => void) | undefined>(undefined)
+  const setTransformerTraining = useRef<((training: boolean) => void) | undefined>(undefined)
   const [lastHoveredId, setLastHoveredId] = useState<string | null>(null)
   const stickyId = lastHoveredId && hasInside.has(lastHoveredId) ? lastHoveredId : null // gone after a Calculate
   useEffect(() => {
@@ -132,26 +113,40 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
   useEffect(() => {
     const s = sceneRef.current
     if (!s) return
-    const { group, items, showReturn: show } = buildNetwork(layout, theme, keyBlocks, { onOpen: () => onOpenLoss?.(), onHover: setLossHovered })
+    const { group, items, showReturn: show, setTransformerTraining: setTraining, emphasizeFeedback } = buildNetwork(layout, theme, keyBlocks,
+      { onOpen: () => onOpenLoss?.(), onHover: setLossHovered },
+      { onSelect: (id) => s.onSelect(id), onOpen: (id) => s.onOpen(id), onHover: (id) => s.setHover(id) }, hasInside,
+    )
+    s.onHighlight = (selected, _theme, hovered) => emphasizeFeedback(selected, hovered)
     showReturn.current = show
+    setTransformerTraining.current = setTraining
     s.setSelected(selectedId)
     // Extend below the ground: room for the (possibly staggered) labels.
-    // During a demo, keep room above the blocks for the floating output card.
-    const top = layout.max[1] + (demoOn ? demoCardWidth(layout) * 0.8 : 0)
-    const bounds = { min: [layout.min[0], layout.blocks.length > DENSE_BLOCKS ? -4 : -2.2, layout.min[2]] as V3, max: [layout.max[0], top, layout.max[2]] as V3 }
-    s.setContent(group, items, bounds, theme, lastLayout.current !== layout || lastDemoOn.current !== demoOn)
+    const unfolded = layout.transformers.size > 0
+    const bounds = {
+      min: [layout.min[0], layout.blocks.length > DENSE_BLOCKS ? -4 : unfolded ? -2.2 : -3.2, layout.min[2]] as V3,
+      max: layout.max,
+      spreadLabels: hasCard,
+    }
+    s.setContent(group, items, bounds, theme, lastLayout.current !== layout, unfolded ? [0.14, 0.52, 1] : [0.12, 0.42, 1])
     lastLayout.current = layout
-    lastDemoOn.current = demoOn
     // eslint-disable-next-line react-hooks/exhaustive-deps -- selectedId handled by the effect below
-  }, [layout, theme, demoOn, keyBlocks, onOpenLoss])
+  }, [layout, theme, hasCard, keyBlocks, onOpenLoss, hasInside])
 
   // Runs after a rebuild too: the new scene starts with the return path hidden.
   useEffect(() => {
-    showReturn.current?.(!!lossOpen || lossHovered)
+    const returning = !!lossOpen || lossHovered || training
+    showReturn.current?.(returning)
+    // The worked forward example supplies the correct prefix before it explains training loss.
+    setTransformerTraining.current?.(returning || (!!demo && demo.anchor !== undefined))
     sceneRef.current?.requestRender()
-  }, [lossOpen, lossHovered, layout, theme, demoOn, keyBlocks, onOpenLoss])
+  }, [lossOpen, lossHovered, training, demo, layout, theme, hasCard, keyBlocks, onOpenLoss])
 
-  const demoObjects = useDemoOverlay(sceneRef, layout, demo, theme)
+  useDemoOverlay(sceneRef, layout, demo, theme)
+
+  const { cardRef, tieRef, room } = useDemoDock({
+    sceneRef, hostRef, insideBtnRef, resetBtnRef, hasCard, docked, layout, demo,
+  })
 
   useEffect(() => {
     sceneRef.current?.setSelected(selectedId)
@@ -176,8 +171,19 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
     <div
       style={{ position: 'relative', width: '100%', height: '100%', minHeight: 240, background: t.bg, overflow: 'hidden' }}
       data-testid="network3d"
+      data-compact-layer-labels={compactLabels || undefined}
     >
       <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
+      {hasCard && (
+        <>
+          <svg aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', pointerEvents: 'none' }}>
+            <path ref={tieRef} fill="none" stroke={training ? ROLES.loss.color : t.accent} strokeWidth="1.75" strokeDasharray="2 5" strokeLinecap="round" />
+          </svg>
+          <div ref={cardRef} style={{ position: 'absolute', top: CARD_INSET, right: CARD_INSET }}>
+            {renderCard(room)}
+          </div>
+        </>
+      )}
       <button
         ref={resetBtnRef}
         type="button"
@@ -185,7 +191,8 @@ export default function Network3D({ result, theme, keyBlocks, selectedId, onSele
         onClick={() => sceneRef.current?.fit()}
         style={{
           position: 'absolute',
-          top: 8,
+          // The demo card takes the top corner.
+          ...(hasCard ? { bottom: 10 } : { top: 8 }),
           right: 8,
           font: `13px ${HAND_FONT}`,
           color: t.stroke,

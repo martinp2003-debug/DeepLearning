@@ -21,6 +21,7 @@ test('YOLOv1 states its key idea, and opens its loss term by term only on demand
   // Another model starts closed again; an emptied network has no key idea.
   await load(page, 'resnet50')
   await expect(page.getByTestId('key-idea-details')).toBeHidden()
+  await page.getByTestId('panel-toggle').click()
   await page.getByTestId('clear-layers').click()
   await expect(bar).toHaveCount(0)
 })

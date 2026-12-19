@@ -1,6 +1,6 @@
 /** Journeys of a first-time student (docs/ux-review.md). Real keys and clicks, no seeded shortcuts. */
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openInput, openLayer } from './helpers'
+import { openInput, openLayer, revealLayers } from './helpers'
 
 const rows = (page: Page) => page.locator('[data-layer-type]')
 const field = (row: Locator, key: string) => row.locator(`[id^="param-"][id$="-${key}"]`)
@@ -31,6 +31,7 @@ test('journey 1: build the reference CNN from scratch and match the preset', asy
   await page.goto('/#/model')
   await expect(page.getByTestId('intro')).toBeVisible()
   await page.getByTestId('intro-dismiss').click()
+  await revealLayers(page)
   await page.getByTestId('clear-layers').click()
 
   for (const [out, k, p] of [['64', '7', '3'], ['32', '5', '0'], ['16', '3', '0']]) {
@@ -174,6 +175,7 @@ test('a Linear head on a sequence is not flagged', async ({ page }) => {
 
 test('undo never loses work: clear, rebuild, undo, back; delete', async ({ page }) => {
   await seed(page, [conv('a'), linear('b')])
+  await revealLayers(page)
   await page.getByTestId('clear-layers').click()
   await add(page, 'lstm')
   const undo = page.getByTestId('undo-reset')
@@ -215,6 +217,7 @@ test('journey 7: a 3-layer MLP with the keyboard only', async ({ page }) => {
 
 test('layer search: arrow keys choose, duplicate focuses the copy', async ({ page }) => {
   await seed(page, [conv('a')])
+  await revealLayers(page)
   await page.getByTestId('add-layer').click()
   await page.keyboard.type('conv')
   await expect(page.getByRole('option', { selected: true })).toHaveAttribute('data-testid', 'add-Conv2d')
