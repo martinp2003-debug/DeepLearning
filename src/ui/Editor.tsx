@@ -1,7 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type Dispatch } from 'react'
-import { flushSync } from 'react-dom'
 import { PanelLeft } from 'lucide-react'
-import { exportArchitecture, pytorchImportNotes, type Unsupported } from '@/engine'
+import { pytorchImportNotes, type Unsupported } from '@/engine'
 import { presetInfo } from '@/presets'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { InputEditor } from '@/ui/InputEditor'
@@ -10,7 +9,7 @@ import { ResultsTable } from '@/ui/ResultsTable'
 import { SummaryStrip } from '@/ui/SummaryStrip'
 import { Topbar } from '@/ui/Topbar'
 import { ImportJsonDialog, ImportPyTorchDialog } from '@/ui/dialogs'
-import { buildArchitecture, draftKey, listErrors, type Action, type State } from '@/ui/draft'
+import { draftKey, listErrors, type Action, type State } from '@/ui/draft'
 import { useLayerListFocus } from '@/ui/layer-list/useLayerListFocus'
 import type { Theme } from '@/ui/theme'
 import { Intro } from '@/ui/Intro'
@@ -19,13 +18,14 @@ import { ColorKey } from '@/ui/ColorKey'
 import { NO_KEY_BLOCKS } from '@/ui/palette'
 import { readPanel, readTab, writePanel, writeTab, type ResultsTab } from '@/ui/preferences'
 import { InsideView } from '@/ui/inside/InsideView'
-import { DemoPlayer, type DemoState } from '@/ui/demo/DemoPlayer'
+import { DemoCard } from '@/ui/demo/DemoCard'
+import { DemoPlayer } from '@/ui/demo/DemoPlayer'
+import type { DemoState } from '@/ui/demo/frames'
 import { findExample } from '@/ui/demo/match'
+import { editorExport } from '@/ui/editorExport'
+import { INPUT_CARD, useEditorNavigation } from '@/ui/layer-list/useEditorNavigation'
 
 const Network3D = lazy(() => import('@/ui/viz3d/Network3D'))
-
-/** `openId` of the input tensor: at most one thing is unfolded in the panel. */
-export const INPUT_CARD = '__input__'
 
 interface Props {
   state: State
@@ -40,7 +40,7 @@ interface Props {
 /** The workspace of one network. Its view state (selection, dialogs, demo) ends when the user goes Home. */
 export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialOpenId }: Props) {
   const [openId, setOpenId] = useState(initialOpenId)
-  const [panel, setPanelState] = useState(readPanel)
+  const [panel, setPanelState] = useState(() => state.draft.layers.length === 0 || readPanel())
   const setPanel = (shown: boolean) => { setPanelState(shown); writePanel(shown) }
   const [ideaOpen, setIdeaOpen] = useState(false)
   const openLoss = useCallback(() => setIdeaOpen(true), [])
@@ -57,6 +57,7 @@ export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialO
     setDemo(d)
     setSelectedId(d?.layerId ?? null)
   }, [])
+  const [cardOpen, setCardOpen] = useState(true)
   const [skipped, setSkipped] = useState<Unsupported[]>([])
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
@@ -96,58 +97,8 @@ export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialO
     setSelectedId(id)
     setOpenId((o) => (o === id ? null : id))
   }, [])
-  const goToField = (fieldId: string, layerId: string = INPUT_CARD) => {
-    // The field exists only once its card is unfolded.
-    flushSync(() => setOpenId(layerId))
-    const el = document.getElementById(fieldId)
-    el?.focus()
-    if (el instanceof HTMLInputElement) el.select()
-    el?.closest('[data-layer-type]')?.scrollIntoView({ block: 'center' })
-  }
-  const goToLayer = (id: string) => {
-    flushSync(() => {
-      setPanel(true)
-      setSelectedId(id)
-      setOpenId(id)
-    })
-    document.getElementById(`layer-row-${id}`)?.scrollIntoView({ block: 'center' })
-  }
-  // After an explicit Calculate, unfold the first problem and bring it into view. Focus and caret stay where
-  // they are: a card being edited is not folded under the user.
-  const lastAttempt = useRef(state.attempt)
-  useEffect(() => {
-    if (state.attempt === lastAttempt.current) return
-    lastAttempt.current = state.attempt
-    const first = fieldErrors[0]
-    const failed = first ? (first.layerId ?? INPUT_CARD) : state.committed?.result.errors[0]?.id
-    if (!failed) return
-    setPanel(true)
-    const editing = document.activeElement?.closest('[data-testid="left-panel"] [data-card]')
-    if (!editing) setOpenId(failed)
-    requestAnimationFrame(() => {
-      const target = (first && document.getElementById(first.fieldId)) ?? document.getElementById(`layer-row-${failed}`)
-      target?.scrollIntoView({ block: 'center' })
-    })
-  }, [state.attempt]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const currentArchitecture = () => {
-    const { arch, errors } = buildArchitecture(state.draft)
-    if (!arch) {
-      flash('Cannot export: ' + listErrors(state.draft, errors)[0].message)
-      return null
-    }
-    return arch
-  }
-  const exportText = () => {
-    const arch = currentArchitecture()
-    if (!arch) return null
-    try {
-      return exportArchitecture(arch)
-    } catch (e) {
-      flash('Export failed: ' + (e instanceof Error ? e.message : String(e)))
-      return null
-    }
-  }
+  const { goToField, goToLayer } = useEditorNavigation(state, fieldErrors, setPanelState, setOpenId, setSelectedId)
+  const exportActions = editorExport(state.draft, flash)
 
   return (
     <>
@@ -163,25 +114,8 @@ export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialO
           onHome={onHome}
           onImportJson={() => setDialog('json')}
           onImportPyTorch={() => setDialog('pytorch')}
-          onExportDownload={() => {
-            const t = exportText()
-            if (!t) return
-            const a = document.createElement('a')
-            a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' }))
-            a.download = `${(state.draft.name ?? 'architecture').replace(/[^\w-]+/g, '_')}.json`
-            a.click()
-            URL.revokeObjectURL(a.href)
-          }}
-          onExportCopy={async () => {
-            const t = exportText()
-            if (!t) return
-            try {
-              await navigator.clipboard.writeText(t)
-              flash('JSON copied to clipboard')
-            } catch {
-              flash('Clipboard unavailable')
-            }
-          }}
+          onExportDownload={exportActions.download}
+          onExportCopy={exportActions.copy}
         />
         <SummaryStrip result={result} dtype={state.dtype} onGoToLayer={goToLayer} onDtype={(dtype) => dispatch({ type: 'setDtype', dtype })} />
         <div className={`grid min-h-0 flex-1 ${panel ? 'grid-cols-[18rem_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
@@ -247,8 +181,9 @@ export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialO
           <main className="flex min-h-0 min-w-0 flex-col">
             <Tabs value={tab} onValueChange={(v) => setTab(v === 'table' ? 'table' : '3d')} className="min-h-0 flex-1 gap-0">
               <div className="flex items-center gap-3 px-3 py-2">
-                <button type="button" className="btn-ghost -mr-1 size-7" aria-expanded={panel} aria-controls="layer-panel" aria-label={panel ? 'Hide the layers' : 'Show the layers'} title={panel ? 'Hide the layers' : 'Show the layers'} data-testid="panel-toggle" onClick={() => setPanel(!panel)}>
-                  <PanelLeft className="size-4" />
+                <button type="button" className={panel ? "btn-ghost -mr-1 size-7" : "btn h-8 gap-1.5 px-2.5"} aria-expanded={panel} aria-controls="layer-panel" aria-label={panel ? 'Hide the layers' : 'Show the layers'} title={panel ? 'Hide the layers' : 'Show the layers'} data-testid="panel-toggle" onClick={() => setPanel(!panel)}>
+                  <PanelLeft className="size-4" aria-hidden />
+                  {!panel && <span>Layers</span>}
                 </button>
                 <TabsList className="h-8 w-fit">
                   <TabsTrigger value="3d" data-testid="tab-3d" className="px-3 font-hand text-[15px] font-normal">3D view</TabsTrigger>
@@ -280,18 +215,18 @@ export function Editor({ state, dispatch, theme, onToggleTheme, onHome, initialO
               <TabsContent value="3d" className="relative min-h-0 overflow-hidden">
                 {state.draft.layers.length === 0 && (
                   <div className="absolute inset-x-0 bottom-[16%] z-10 flex justify-center">
-                    <button type="button" className="btn-primary h-10 px-5 font-hand text-[18px]" data-testid="add-first-layer" onClick={layerActions.openAdd}>Add your first layer</button>
+                    <button type="button" className="btn-primary h-10 px-5 font-hand text-[18px]" data-testid="add-first-layer" onClick={() => { setPanelState(true); layerActions.openAdd() }}>Add your first layer</button>
                   </div>
                 )}
                 {result && (
                   <Suspense fallback={<p className="p-4 text-muted-foreground">Loading 3D view…</p>}>
-                    <Network3D result={result} theme={theme} keyBlocks={keyBlocks} loss={model?.idea.loss} onOpenLoss={openLoss} lossOpen={ideaOpen} demo={exampleOpen ? demo : null} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
+                    <Network3D compactLabels={panel} result={result} layers={state.committed?.arch.layers} theme={theme} keyBlocks={keyBlocks} loss={model?.idea.loss} onOpenLoss={openLoss} lossOpen={ideaOpen} demo={exampleOpen ? demo : null} cardOpen={cardOpen} renderCard={(room) => demo && <DemoCard demo={demo} result={result} theme={theme} keyBlocks={keyBlocks} open={cardOpen} onOpenChange={setCardOpen} room={room} />} selectedId={selectedId} onSelect={setSelectedId} onOpenInside={setInsideId} />
                   </Suspense>
                 )}
               </TabsContent>
             </Tabs>
             {example && exampleOpen && result && (
-              <DemoPlayer key={example.example.presetId} match={example} result={result} onStep={onDemoStep} compact={tab === '3d'} onClose={() => setExampleOpen(false)} />
+              <DemoPlayer key={example.example.presetId} match={example} result={result} theme={theme} keyBlocks={keyBlocks} loss={model?.idea.loss} onStep={onDemoStep} compact={tab === '3d'} onClose={() => setExampleOpen(false)} />
             )}
           </main>
         </div>

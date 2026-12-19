@@ -8,7 +8,7 @@ Two screens, in the URL hash (`src/ui/route.ts`): **Home** (`#/`) and the **edit
 ┌─ ⌂ Home / Model name (· edited) · File (import/export) ··· PyTorch|Keras · shortcuts · theme · [Calculate ⌘↵] ─┐
 ├─ Summary strip: final shape · trainable params ··· [Memory] ──────────────────────────────────────┤
 ├─ Left panel (18rem, can be hidden) ──┬──────────── Results: most of the width ─────────────────────┤
-│ Input (16, 3, 128, 128)            ›  │ [◧] [3D view] [Table] [colour key] ··· ● out of date        │
+│ Input (16, 3, 128, 128)            ›  │ [Layers] [3D view] [Table] [colour key] ··· ● out of date        │
 │ [1] Conv2d        (64×128×128)     ›  │ Key idea · one line, opens on the loss                      │
 │ [2] MaxPool2d     (64×64×64)       ›  │ 3D network, its output compared with the target              │
 │ + Add a layer                         │ or the table: row click → KaTeX explanation                 │
@@ -17,6 +17,8 @@ Two screens, in the URL hash (`src/ui/route.ts`): **Home** (`#/`) and the **edit
 
 The panel is secondary to the 3D view: one line per layer, and one card unfolded at a time (`openId` in
 `Editor.tsx`) to edit its parameters. Selecting a block elsewhere highlights its row without unfolding it.
+The panel starts collapsed for presets unless the user has chosen to show it. The Layers button
+reveals it. While it is open, the 3D view shows the selected or hovered layer’s number and the panel shows its full name and dimensions. A new empty model and a failed Calculate open it automatically.
 
 ## Hard UX rules (tested by Playwright)
 
@@ -106,8 +108,7 @@ export default function Network3D(props: Network3DProps): JSX.Element
 
 Each layer output = a box sized by log-scaled (C, H, W) (or (L, F) for sequences), colored by
 role, sketchy edges (rough outlines on paper), labels with the shape. Orbit controls,
-click selects the layer (syncs the table). Labels are never hidden: colliding ones are
-staggered below the network with a dashed leader line (`viz3d/labels.ts`, pure and unit-tested). Imported with `React.lazy` so Three.js is only
+click selects the layer (syncs the table). Labels use free space around the network with a dashed leader line. In a crowded view, labels that cannot fit are deferred and can be found through the layer panel or by selecting the block (`viz3d/labels.ts`, pure and unit-tested). Imported with `React.lazy` so Three.js is only
 loaded when the tab opens. Without WebGL, the tab directs students to the table.
 
 ## Inside view (`src/ui/inside/`)
@@ -168,7 +169,10 @@ GRU, attention, FFN, Transformer encoder/decoder, full Transformer, Embedding). 
   `d_k = E / h`, the score matrix `(N, h, L, S)`, its element count and bytes in the selected precision.
 
 ## Worked demos (▶ Demo)
-- Data: `src/presets/examples/<family>.example.ts`, each exporting `examples: WorkedExample[]` (types in `types.ts`), collected by `import.meta.glob`. One demo per preset id; steps reference layer ids in order.
-- Each step has a lazy, deterministic `visual()` returning a `Visual` (`image`, `maps`, `vector`, `vectors`, `probs`, `tokens`, `attention`). Activations are **approximated** (hand-made filters, seeded noise, plausible attention), built with the pure helpers in `synth.ts` (conv, pool, mix, softmax, catImage, digitImage, noiseImage, blend, attentionPattern…). Model to copy: `classification.example.ts`.
-- UI: `src/ui/demo/` — `DemoPlayer` (docked under the results: play/pause/step, rail with a travelling packet, arrow keys, Esc) highlights the current layer in the table and the 3D view via `selectedId`; `VisualView` renders visuals on canvases. The "▶ Demo" button appears only when the committed network matches a preset (same layer ids and types) that has a demo.
-- Tests: `src/presets/examples/examples.test.ts` (ids, order, lengths, every visual builds deterministically with finite numbers); `tests/e2e/example.spec.ts`.
+- **Data:** `src/presets/examples/<family>.example.ts`, each exporting `examples: WorkedExample[]` (types in `types.ts`), collected by `import.meta.glob`. One demo per preset id; steps reference layer ids in order. Steps build their visuals lazily and deterministically. Activations are **approximated** (hand-made filters, seeded noise, plausible attention), built with the pure helpers in `synth.ts`. Model to copy: `classification.example.ts`.
+- **Stops** (`src/ui/demo/frames.ts`, pure): input → layers → output, then **Loss** and **Backprop** when the preset has a loss or the example a `training` note. Every step reads **before → operation → after**: `before` defaults to the visual of the previous stop, `op` to the layer type.
+- **Visuals** (`VisualView.tsx`, `visuals/`): `image`, `maps`, `vector`, `vectors`, `probs`, `tokens`, `attention`; `overlay` (boxes, lattice, masks, edge sketches on a picture); `compare` (before → after, or real vs fake); `strip` (2 to 5 stages); `latent` (Gaussian cloud, or codebook); `flow` (residual, branches, skips, bidirectional, generation). They are data only: annotation colours are names (`Tone`), mapped by `MARKS` in `palette.ts`. `Thumb.tsx` draws each one small, for the "before".
+- **Player** (`DemoPlayer.tsx`): a strip under the results with the phase, one dot per stop and two lines of text. ← → step, Esc closes. Keep step texts within about 230 characters, so that they fit.
+- **3D view:** the picture is in a card docked in the top right corner (`DemoCard.tsx`), tied to its block by a dashed line. `frameAround()` in `useDemoOverlay.ts` frames the network in the space left, with a view offset, so no block is under the card. Its header folds it. On the **Table**, the same picture is in the player.
+- **Backprop:** a pink wave goes from the loss to the input at constant speed; each block it reaches swells and springs back (`src/ui/demo/backprop.ts`, pure; `setPulses()` in `stage.ts`), clearly when it has weights to update, barely otherwise. Clicking Backprop again replays it. With `prefers-reduced-motion`, nothing moves: the blocks that learn are pink.
+- **Tests:** `examples.test.ts` (ids, order, lengths; every visual is deterministic, finite, and its references exist), `frames.test.ts`, `backprop.test.ts`, `tests/e2e/example.spec.ts`.

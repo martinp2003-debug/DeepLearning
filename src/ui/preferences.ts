@@ -22,7 +22,7 @@ function write(key: string, value: string): void {
 }
 
 /** The layer panel can be hidden to leave all the room to the 3D view. */
-export const readPanel = (): boolean => read(PANEL) !== 'hidden'
+export const readPanel = (): boolean => read(PANEL) === 'shown'
 export const writePanel = (shown: boolean): void => write(PANEL, shown ? 'shown' : 'hidden')
 
 /** The results tab last chosen, the 3D view by default because it shows the network at a glance. */

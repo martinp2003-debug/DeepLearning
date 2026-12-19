@@ -12,7 +12,9 @@ async function pick(page: Page, query: string) {
 
 test('create from nothing: the 3D network grows with every layer, without Calculate', async ({ page }) => {
   await page.goto('/')
+  await page.evaluate(() => localStorage.setItem('nn-dims:panel', 'hidden'))
   await page.getByTestId('create-image').click()
+  await expect(page.getByTestId('left-panel')).toBeVisible()
   await expect(page.getByTestId('model-title')).toHaveText('My model')
   await expect(rows(page)).toHaveCount(0)
   await expect(page.getByTestId('key-idea')).toHaveCount(0)
@@ -63,6 +65,25 @@ test('the panel shows parameters of one layer at a time, and can be hidden', asy
   await expect(page.getByTestId('left-panel')).toBeHidden()
   await page.getByTestId('panel-toggle').click()
   await expect(page.getByTestId('left-panel')).toBeVisible()
+})
+
+test('the 3D view shows only the active layer number while Layers is open', async ({ page }) => {
+  await page.goto('/')
+  await page.getByTestId('preset-reference-cnn').click()
+  await page.getByTestId('tab-3d').click()
+  const first = page.getByTestId('label3d-c1')
+  const second = page.getByTestId('label3d-c2')
+  await expect(first.locator('[data-layer-details]')).toBeVisible()
+  await page.getByTestId('panel-toggle').click()
+  await expect(first).toBeHidden()
+  await openLayer(page, 'c1')
+  await expect(first.locator('[data-layer-number]')).toHaveText('#1')
+  await expect(first.locator('[data-layer-number]')).toBeVisible()
+  await expect(first.locator('[data-layer-details]')).toBeHidden()
+  await expect(second).toBeHidden()
+  await page.getByTestId('panel-toggle').click()
+  await expect(first.locator('[data-layer-details]')).toBeVisible()
+  await expect(second.locator('[data-layer-details]')).toBeVisible()
 })
 
 test('the loss compares the output with a target; its label and its link both explain it', async ({ page }) => {
