@@ -8,7 +8,7 @@ No backend, no external API, no account: everything runs in your browser.
 
 **[▶ Try it live](https://martinp2003-debug.github.io/nn-dims/)**
 
-![NN Dims demo: building a model from nothing, a cat photo travelling through the 3D network, the loss of YOLO, the math for one layer, and the inside of a ResNet bottleneck](docs/media/demo.gif)
+![NN Dims demo: building a CNN from scratch, full-width Reference CNN with conv kernels and a Before → Operation → After demo with 3D backprop wave, unfolded Encoder–Decoder Transformer, perpendicular U-Net with translucent hover preview and Inside view, and ResNet KaTeX math](docs/media/demo.gif)
 
 <sub>Full-quality video: [docs/media/demo.mp4](docs/media/demo.mp4)</sub>
 
@@ -29,6 +29,17 @@ No backend, no external API, no account: everything runs in your browser.
   Open Inside to trace residual and depthwise blocks, pyramid levels, proposals, and masks.
   Turn off the RoI mask branch in Mask R-CNN to explore Faster R-CNN.
 - "Inside" view: open a composite layer and see its internals in 3D or 2D, sub-block by sub-block.
+  Hovering or selecting an openable block turns it gently translucent in 3D to preview its internal graph.
+- Full-width 3D view (Three.js) shown first with the `Layers` panel collapsed by default on presets
+  (expand it on demand from the left edge; empty models and failed calculations open it automatically).
+  Coherent tensor scaling, channels-along-X orientation, and face-aligned convolution, pooling,
+  transposed-conv, and upsample windows make spatial progression legible at a glance.
+- Unfolded Encoder–Decoder Transformer in 3D: separate source and shifted-target streams, cross-attention
+  memory, a blue dashed inference feedback loop, and a pink training-error branch; classic and diffusion
+  U-Nets sit perpendicular to both input and target so their internal skip graphs face the viewer.
+- Compact worked demos across all 21 presets: a foldable corner card shows **Before → Operation → After**
+  using rich visuals (`overlay`, `compare`, `strip`, `latent`, `flow`), followed by a Loss stop and a
+  3D pink backprop wave that elastically swells each block as gradients pass through.
 - Key idea of each model in one line, and its loss: the 3D view shows what the output is compared with
   and how the error goes back, and one click explains the formula term by term.
 - One colour code in every view: the type of operation, the boxes you can open, and the block that makes
@@ -38,7 +49,7 @@ No backend, no external API, no account: everything runs in your browser.
   activation tensor sizes.
 - PyTorch vs Keras conventions (e.g. RNN bias counting).
 - JSON import/export, static import of simple PyTorch code (never executed), presets.
-- 3D view of the network (Three.js), shown first, next to the table; light and dark themes.
+- Table view next to the 3D view; light and dark themes.
 - Edits compute on **Calculate** or <kbd>⌘/Ctrl</kbd>+<kbd>Enter</kbd>, so typing is never interrupted.
   Adding a layer updates the network at once.
 

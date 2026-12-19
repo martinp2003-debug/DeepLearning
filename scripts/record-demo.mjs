@@ -40,7 +40,7 @@ async function glide(target) {
   const b = await target.boundingBox()
   const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   const from = at
-  const steps = Math.max(12, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 28))
+  const steps = Math.max(12, Math.round(Math.hypot(to.x - from.x, to.y - from.y) / 32))
   for (let i = 1; i <= steps; i++) {
     const k = i / steps
     const e = k * k * (3 - 2 * k)
@@ -49,19 +49,19 @@ async function glide(target) {
   }
   at = to
 }
-async function click(target, after = 600) {
+async function click(target, after = 550) {
   await glide(target)
-  await hold(150)
+  await hold(140)
   await page.mouse.down()
   await page.mouse.up()
   await hold(after)
 }
 async function addLayer(button, query) {
-  await click(button, 350)
-  await page.keyboard.type(query, { delay: 70 })
-  await hold(350)
+  await click(button, 300)
+  await page.keyboard.type(query, { delay: 65 })
+  await hold(300)
   await page.keyboard.press('Enter')
-  await hold(1100)
+  await hold(850)
 }
 
 // Warm the cache, so the film does not open on "Loading 3D view". Then start as a first-time visitor.
@@ -69,7 +69,10 @@ await page.goto(`${url}/#/model`)
 await id('network3d').waitFor()
 await page.goto('about:blank')
 await page.goto(url)
-await page.evaluate(() => localStorage.removeItem('nn-dims:v1'))
+await page.evaluate(() => {
+  localStorage.removeItem('nn-dims:v1')
+  localStorage.removeItem('nn-dims:panel')
+})
 await page.reload()
 await page.evaluate(() => document.fonts.ready)
 
@@ -82,42 +85,55 @@ cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
   frames.push({ file, t: metadata.timestamp })
   void cdp.send('Page.screencastFrameAck', { sessionId })
 })
-await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: size.width, maxHeight: size.height })
+await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, maxWidth: size.width, maxHeight: size.height })
 
-// 1. Home: the known models, then one from nothing.
-await hold(900)
+// 1. Home gallery, then build a quick CNN from scratch.
+await hold(750)
 await glide(id('preset-resnet50'))
-await hold(700)
-await glide(id('preset-yolov1'))
-await hold(700)
-await click(id('create-image'), 900)
+await hold(550)
+await click(id('create-image'), 700)
 await addLayer(id('add-first-layer'), 'conv')
 await addLayer(id('add-layer'), 'maxpool')
 await addLayer(id('add-layer'), 'flatten')
 await addLayer(id('add-layer'), 'linear')
-await hold(700)
+await hold(550)
 
-// 2. A worked example travels through the network.
-await click(id('home-link'), 500)
-await click(id('preset-reference-cnn'), 1200)
-await click(id('example-button'), 900)
-await click(id('demo-play'), 300) // pause: step by hand
-for (let i = 0; i < 9; i++) await click(id('demo-next'), i === 8 ? 1900 : 600)
-await click(id('demo-close'), 300)
+// 2. Full-width 3D Reference CNN (Layers collapsed): conv kernel hover, compact Demo, Loss, and 3D backprop swell.
+await click(id('home-link'), 450)
+await click(id('preset-reference-cnn'), 950)
+await glide(id('label3d-c1'))
+await hold(900)
+await click(id('example-button'), 800)
+await click(id('demo-play'), 250) // pause: step by hand
+for (let i = 0; i < 4; i++) await click(id('demo-next'), 600)
+await click(id('demo-phase-loss'), 1100)
+await click(id('demo-phase-backprop'), 2400)
+await click(id('demo-close'), 250)
 
-// 3. What happens at the end: the loss.
-await click(id('home-link'), 500)
-await click(id('preset-yolov1'), 1300)
+// 3. Unfolded Encoder–Decoder Transformer: transparent enclosure and training error vs inference loop.
+await click(id('home-link'), 450)
+await click(id('preset-transformer-full'), 1000)
+await glide(id('label3d-transformer'))
+await hold(1100)
 await glide(id('label3d-loss'))
 await hold(1600)
-await click(id('label3d-loss'), 3000)
 
-// 4. The math of one layer, then the inside of a block.
-await click(id('home-link'), 500)
-await click(id('preset-resnet50'), 1200)
-await click(id('tab-table'), 600)
-await click(page.locator('[data-testid^="result-row-"]').first(), 2600)
-await click(page.locator('[data-testid^="inside-open-"]').first(), 3000)
+// 4. Perpendicular U-Net: translucent Inside-graph preview, then open the Inside view.
+await click(id('home-link'), 450)
+await click(id('preset-unet-2015'), 1000)
+await glide(id('label3d-unet'))
+await hold(1100)
+await click(id('label3d-unet'), 450)
+await click(id('open-inside-3d'), 2200)
+await page.keyboard.press('Escape')
+await hold(350)
+
+// 5. Reveal Layers on demand, then switch to Table for KaTeX math.
+await click(id('home-link'), 450)
+await click(id('preset-resnet50'), 950)
+await click(id('panel-toggle'), 650)
+await click(id('tab-table'), 500)
+await click(page.locator('[data-testid^="result-row-"]').first(), 2200)
 
 await cdp.send('Page.stopScreencast')
 const end = Date.now() / 1000
