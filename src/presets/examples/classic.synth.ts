@@ -1,8 +1,8 @@
 /**
- * Helpers for the classic-classification demos (LeNet-5 and MLP).
+ * Helpers for the classification demos (reference CNN, LeNet-5, MLP, ResNet…).
  * Pure TS, deterministic. Builds a "handwritten" digit and cheap stand-ins for trained layers.
  */
-import type { Grid } from './types'
+import type { Grid, Visual } from './types'
 import { at, conv, digitImage, gauss, grid, kernels, mix, rng } from './synth'
 
 /** Memoize a builder: the whole pipeline of a demo is computed once, on first use. */
@@ -99,4 +99,114 @@ export const dot = (a: ArrayLike<number>, b: ArrayLike<number>): number => {
   let s = 0
   for (let i = 0; i < a.length; i++) s += a[i] * b[i]
   return s
+}
+
+// ---------- shared by the classification demos (reference CNN, LeNet, MLP, ResNet…) ----------
+
+const unitSum = (k: number[][]): number[][] => {
+  const s = k.flat().reduce((a, v) => a + Math.abs(v), 0) || 1
+  return k.map((row) => row.map((v) => v / s))
+}
+
+/** Oriented edge detector (zero mean): θ = 0 reacts to vertical edges, π/2 to horizontal ones, π flips the sign. */
+export function gabor(size: number, theta: number): number[][] {
+  const c = (size - 1) / 2
+  const sigma = size / 3.5
+  return unitSum(Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => {
+    const u = (x - c) * Math.cos(theta) + (y - c) * Math.sin(theta)
+    return Math.exp(-((x - c) ** 2 + (y - c) ** 2) / (2 * sigma * sigma)) * Math.sin((2 * Math.PI * u) / (size * 0.9))
+  })))
+}
+
+/** Bright spot on a darker ring (zero mean). Negate it for dark spots. */
+export function blobKernel(size: number): number[][] {
+  const c = (size - 1) / 2
+  const raw = Array.from({ length: size }, (_, y) => Array.from({ length: size }, (_, x) => {
+    const r2 = (x - c) ** 2 + (y - c) ** 2
+    return Math.exp(-r2 / (2 * (size / 6) ** 2)) - 0.45 * Math.exp(-r2 / (2 * (size / 3.2) ** 2))
+  }))
+  const mean = raw.flat().reduce((a, v) => a + v, 0) / (size * size)
+  return unitSum(raw.map((row) => row.map((v) => v - mean)))
+}
+
+export const negate = (k: number[][]): number[][] => k.map((row) => row.map((v) => -v))
+export const boxKernel = (size: number): number[][] => Array.from({ length: size }, () => Array<number>(size).fill(1 / (size * size)))
+
+/** Divide by the largest value, so a map lies in 0..1 (an all-zero map stays zero). */
+export function unit(g: Grid): Grid {
+  let hi = 0
+  for (const v of g.data) hi = Math.max(hi, Math.abs(v))
+  return hi < 1e-9 ? g : { ...g, data: g.data.map((v) => v / hi) }
+}
+
+/** Both patterns present: the sum of two normalised maps, minus a threshold. */
+export function both(a: Grid, b: Grid, threshold = 0.6): Grid {
+  return mapGrid(mix([unit(a), unit(b)], [1, 1]), (v) => Math.max(0, v - threshold))
+}
+
+/** A w×h window of a grid. */
+export function cutout(g: Grid, x0: number, y0: number, w: number, h = w): Grid {
+  return grid(w, h, (x, y) => at(g, x0 + x, y0 + y))
+}
+
+/** Box average down to n×n (or nearest-neighbour up, when the grid is smaller). */
+export function fit(g: Grid, n: number): Grid {
+  if (g.w <= n) return grid(n, n, (x, y) => at(g, Math.floor((x * g.w) / n), Math.floor((y * g.h) / n)))
+  return grid(n, n, (x, y) => {
+    const x0 = Math.floor((x * g.w) / n), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * g.w) / n))
+    const y0 = Math.floor((y * g.h) / n), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * g.h) / n))
+    let s = 0
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) s += at(g, i, j)
+    return s / ((x1 - x0) * (y1 - y0))
+  })
+}
+
+/** Max pooling with padding (ResNet and GoogLeNet pool 3×3, stride 2). */
+export function maxPoolPad(g: Grid, k: number, stride: number, pad: number): Grid {
+  const n = Math.floor((g.w + 2 * pad - k) / stride) + 1
+  return grid(n, n, (x, y) => {
+    let m = -Infinity
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) {
+      const sx = x * stride - pad + i, sy = y * stride - pad + j
+      if (sx >= 0 && sy >= 0 && sx < g.w && sy < g.h) m = Math.max(m, g.data[sy * g.w + sx])
+    }
+    return m
+  })
+}
+
+/** Equal tiles side by side, 1 value apart, on a background of 0. One picture: they share one scale. */
+export function mosaic(tiles: Grid[], cols: number): Grid {
+  const { w, h } = tiles[0]
+  const rows = Math.ceil(tiles.length / cols)
+  return grid(cols * (w + 1) - 1, rows * (h + 1) - 1, (x, y) => {
+    const tx = Math.floor(x / (w + 1)), ty = Math.floor(y / (h + 1))
+    const px = x - tx * (w + 1), py = y - ty * (h + 1)
+    return px < w && py < h ? at(tiles[ty * cols + tx] ?? tiles[0], px, py) : 0
+  })
+}
+
+/** Mean of a grid. */
+export const mean = (g: Grid): number => g.data.reduce((a, v) => a + v, 0) / g.data.length
+
+/**
+ * A pooling shown on a zoomed window, big enough to see the coarser pixels: the k×k squares drawn on what comes in,
+ * and what comes out. The window is `n`×`n` pixels of the map, from (x0, y0); coordinates should be multiples of k.
+ */
+export function poolZoom(map: Grid, x0: number, y0: number, n: number, k: number, pooled: (g: Grid) => Grid, op: string): Visual {
+  const crop = cutout(map, x0, y0, n)
+  return {
+    kind: 'compare', relation: 'becomes', op,
+    left: { label: `zoom: ${n} × ${n}`, visual: { kind: 'overlay', base: [crop], scale: 'heat', lattice: { cols: n / k, rows: n / k } } },
+    right: { label: `${n / k} × ${n / k}`, visual: { kind: 'image', channels: [pooled(crop)], scale: 'heat' } },
+    caption: `${k} × ${k} squares become one pixel`,
+  }
+}
+
+/** A convolution layer that reads every input map: output j = Σ over input maps of (map ∗ its own random k×k kernel). */
+export function convFull(prev: Grid[], count: number, k: number, seed: number): Grid[] {
+  const r = rng(seed)
+  return Array.from({ length: count }, () => {
+    const parts = prev.map((g) => conv(g, Array.from({ length: k }, () => Array.from({ length: k }, () => gauss(r) / k)), 1, 0))
+    return mix(parts, parts.map(() => 1))
+  })
 }
