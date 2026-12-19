@@ -40,12 +40,14 @@ export function createOverlay(host: HTMLDivElement) {
   return { overlay, leaderSvg, leaders }
 }
 
-/** Project labels to screen and place them without overlap; none is ever hidden (the selected one wins the best slot). */
-export function updateLabels({ camera, width, height, diagram, items, labelObstacles, screenObstacles, hoverKey, selectedKey, leadersPath, theme }: {
+/** Project labels to screen and place them without overlap, prioritizing the current interaction. */
+export function updateLabels({ camera, width, height, diagram, spread, compact, items, labelObstacles, screenObstacles, hoverKey, selectedKey, leadersPath, theme }: {
   camera: THREE.PerspectiveCamera
   width: number
   height: number
   diagram?: boolean
+  spread?: boolean
+  compact?: boolean
   items: StageItem[]
   labelObstacles: [V3, V3][]
   screenObstacles: () => Rect[]
@@ -66,6 +68,8 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
     return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) }
   }
   const labelled = items.filter((it): it is StageItem & { label: HTMLElement } => !!it.label)
+  const focusedLayer = compact && labelled.some((it) => it.key === hoverKey && it.label.hasAttribute('data-numbered-layer'))
+    ? hoverKey : selectedKey
   const placedItems = labelled.map((it) => {
     const { min, max, label, labelOffset = 0, labelAbove } = it
     const cx = (min[0] + max[0]) / 2
@@ -74,7 +78,9 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
     const top = Math.min(project(cx, max[1], max[2]).y, project(cx, max[1], min[2]).y)
     const size = { w: label.offsetWidth, h: label.offsetHeight, prio: Number(label.dataset.priority ?? 0) }
     // Quiet labels show only for the hovered or selected block.
-    const hidden = !label.textContent || (!!it.quiet && it.key !== hoverKey && it.key !== selectedKey)
+    const numbered = label.hasAttribute('data-numbered-layer')
+    const quiet = it.quiet || (spread && width < 960 && it.compactQuiet)
+    const hidden = !label.textContent || (compact && numbered ? it.key !== focusedLayer : quiet && it.key !== hoverKey && it.key !== selectedKey)
     if (diagram) {
       // Hang from the outline on screen, so that a label never counts as covering its own block.
       const r = screenBox(it)
@@ -98,8 +104,10 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
     ],
     area: { l: 0, t: 0, r: width, b: height },
   }
-  const limits = { area: { l: 0, t: 0, r: width, b: height }, obstacles: [...screenObstacles(), ...items.filter((it) => it.labelAbove).map(screenBox)] }
-  const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined, limits)
+  const protectedItems = items.filter((it) => !diagram && it.solids.length && !it.fallbackPick)
+  const area = { l: 0, t: 0, r: width, b: height }
+  const limits = { area, obstacles: screenObstacles(), spread }
+  const placements = placeLabels(placedItems.filter((it) => it.visible), room || undefined, { ...limits, avoid: protectedItems.map(screenBox) })
   const leaders: string[] = []
   let k = 0
   placedItems.forEach((it, i) => {
@@ -109,8 +117,12 @@ export function updateLabels({ camera, width, height, diagram, items, labelObsta
       return
     }
     const pl = placements[k++]
+    if (pl.hidden) {
+      label.style.visibility = 'hidden'
+      return
+    }
     label.style.visibility = 'visible'
-    label.style.transform = `translate(${Math.round(pl.x)}px, ${Math.round(pl.y)}px)`
+    label.style.transform = `translate(${pl.x}px, ${pl.y}px)`
     if (pl.leader) leaders.push(`M${pl.leader.from.x.toFixed(1)} ${pl.leader.from.y.toFixed(1)}L${pl.leader.to.x.toFixed(1)} ${pl.leader.to.y.toFixed(1)}`)
   })
   leadersPath.setAttribute('d', leaders.join(''))

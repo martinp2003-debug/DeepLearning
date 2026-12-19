@@ -7,6 +7,7 @@
  * the training objective, drawn after the output.
  */
 import type { InternalKind, InternalNode } from '@/engine'
+import type { Tone } from '@/presets/examples'
 
 export type Role = 'key' | 'open' | 'loss' | 'conv' | 'linear' | 'pooling' | 'activation' | 'norm' | 'fixed' | 'state' | 'tensor'
 
@@ -28,6 +29,16 @@ export const ROLES: Record<Role, RoleStyle> = {
   fixed: { color: '#e3d5bd', name: 'Fixed operation: sum, product, reshape, dropout…' },
   state: { color: '#d8f5a2', name: 'Memory carried between time steps' },
   tensor: { color: '#e9ecef', name: 'Input or output tensor' },
+}
+
+/** Annotations of the worked demos (boxes, masks, branches): saturated enough to read on a photo in both themes. */
+export const MARKS: Record<Tone, string> = {
+  violet: '#7367f0',
+  orange: '#e8710a',
+  blue: '#1c7ed6',
+  green: '#2b9a44',
+  pink: '#e0559a',
+  grey: '#868e96',
 }
 
 /** Layer types with an Inside diagram. A unit test compares this list with what the engine returns. */

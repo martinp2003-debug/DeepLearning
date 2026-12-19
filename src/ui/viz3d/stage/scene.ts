@@ -19,6 +19,8 @@ export interface Solid {
   mats: THREE.MeshBasicMaterial[]
   baseColors: THREE.Color[]
   strokeMat: THREE.LineBasicMaterial
+  /** Sketchy strokes, in scene coordinates like `extra`. Absent when nothing is drawn around the mesh. */
+  outline?: THREE.LineSegments
   /** Wider-wobbling strokes, shown for hover / selection ("thicker" outline). */
   extra: THREE.LineSegments
 }
@@ -35,10 +37,20 @@ export interface StageItem {
   labelOffset?: number
   /** The label sits over the box rather than under it, and is placed first. */
   labelAbove?: boolean
+  /** Relative priority when nearby labels compete for the same space. */
+  labelPriority?: number
   /** Boilerplate label (activation, norm, dropout): hidden on dense networks unless hovered or selected. */
   quiet?: boolean
+  /** Repeated labels can move to hover/selection when a card crowds a long chain. */
+  compactQuiet?: boolean
   /** Persistent accent outline and bold label (e.g. a block that changed between stacked layers). */
   accent?: boolean
+  /** Update contextual geometry with the same interaction state as the box. */
+  onHighlight?: (active: boolean) => void
+  /** Keep attached geometry in sync with the elastic pulse. */
+  onPulseScale?: (scale: number) => void
+  /** Enclosures take the pointer where no ordinary solid was hit. */
+  fallbackPick?: boolean
 }
 
 export function lineGeometry(pos: number[]): THREE.BufferGeometry {
@@ -67,7 +79,7 @@ export function addSolid(group: THREE.Group, center: V3, size: V3, color: string
   const extra = new THREE.LineSegments(lineGeometry(sketchBoxEdges(center, size, seed + '!', 2, amp * 1.85)), strokeMat)
   extra.visible = false
   group.add(extra)
-  return { mesh, mats, baseColors, strokeMat, extra }
+  return { mesh, mats, baseColors, strokeMat, outline, extra }
 }
 
 /** Free the GPU memory of an object tree (geometries, materials, textures). */
@@ -80,30 +92,4 @@ export function disposeTree(root: THREE.Object3D): void {
       mat.dispose()
     }
   })
-}
-
-export function highlightItems(items: StageItem[], theme: ThemeName, selectedKey: string | null, hoverKey: string | null, stickyKey: string | null): void {
-  const t = THEMES[theme]
-  const white = new THREE.Color('#ffffff')
-  const accent = new THREE.Color(t.accent)
-  for (const it of items) {
-    const selected = !!it.key && it.key === selectedKey
-    const hovered = !!it.key && (it.key === hoverKey || it.key === stickyKey)
-    const emphasized = selected || !!it.accent || (!!it.key && it.key === stickyKey)
-    for (const s of it.solids) {
-      s.mats.forEach((m, i) => {
-        m.color.copy(s.baseColors[i])
-        if (hovered) m.color.lerp(white, 0.35)
-        if (selected) m.color.lerp(accent, 0.28)
-      })
-      s.extra.visible = emphasized || hovered
-      s.strokeMat.color.set(emphasized ? t.accent : t.stroke)
-    }
-    if (it.label) {
-      it.label.style.fontWeight = emphasized ? '700' : '400'
-      it.label.style.color = emphasized ? t.accent : t.stroke
-      it.label.dataset.priority = selected || it.labelAbove ? '1' : '0' // hover never reshuffles labels
-      if (it.label.hasAttribute('aria-pressed')) it.label.setAttribute('aria-pressed', String(selected))
-    }
-  }
 }
